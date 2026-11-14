@@ -1,21 +1,27 @@
-// tyson-loops MOCKUP: every running tyson loop across repos, with sample data (./data.js). Not wired to anything.
+// tyson-loops: every tyson loop across repos, read from the hub's API (./api.js, polled every 3 s). Read-only.
 // One mod, two copies in the layout: props.part "list" (Loops / Log views) and "detail" (the selected
 // loop: its steps and the selected step's feed, coloured like loop-watch). The copies talk through shared state.
 
 import { View, div, svg, list } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar } from "gpui-base";
-import { props, shared, setShared, theme, notify, settings, exec } from "herdr";
-import { LOOPS, feedFor, agentsFor, issueFor, buildLog, issueUrl } from "./data.js";
+import { props, shared, setShared, theme, settings, exec } from "herdr";
+import { LOOPS, HUB, DEFAULT_HUB, feedFor, agentsFor, issueFor, buildLog, issueUrl, refresh } from "./api.js";
 
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const GROUPS = [
   { id: "needs-you", label: "Needs you", empty: "Nothing needs you" },
   { id: "running", label: "Running", empty: "Nothing running" },
   { id: "waiting", label: "Waiting (not on you)", empty: "Nothing waiting" },
+  { id: "crashed", label: "Crashed", empty: "Nothing crashed" },
   { id: "done", label: "Done / stopped", empty: "Nothing finished" },
 ];
 const VIEWS = ["Loops", "Log"];
-const groupOf = (l) => (l.state === "stopped" ? "done" : l.state);
+const groupOf = (l) => (l.state === "stopped" ? "done" : l.state === "crashed" ? "crashed" : l.state);
+// The order loops are listed in (the API's own order); an unknown state sorts last, so the comparator never sees NaN.
+const RANK = { "needs-you": 0, running: 1, waiting: 2, crashed: 3, stopped: 4, done: 5 };
+const rank = (l) => RANK[l.state] ?? 9;
+// A loop with no steps yet still draws: its row and header fall back to the loop's own item.
+const lastStep = (l) => l.steps?.[l.steps.length - 1] ?? { n: l.step, item: l.item, what: l.title, end: "live", mins: 0, cost: 0 };
 
 function dur(ms) {
   const m = Math.floor(ms / 60000);
@@ -27,20 +33,20 @@ function dur(ms) {
 
 // The colours a state draws in, from the theme so it follows the user's.
 function stateColor(t, s) {
-  return { running: t.working, "needs-you": t.blocked, waiting: t.ansi3 ?? t.muted, done: t.done, stopped: t.dim }[s] ?? t.dim;
+  return { running: t.working, "needs-you": t.blocked, crashed: t.blocked, waiting: t.ansi3 ?? t.muted, done: t.done, stopped: t.dim }[s] ?? t.dim;
 }
 
 function mark(t, s) {
   if (s === "running") return svg("mods/tyson-loops/icons/ring.svg").size(13).flex_none().text_color(t.working).spin(900);
   if (s === "stopped") return svg("mods/tyson-loops/icons/stop.svg").size(13).flex_none().text_color(t.dim);
-  if (s === "needs-you") return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
+  if (s === "needs-you" || s === "crashed") return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
   if (s === "waiting") return div().size(8).mx(2).flex_none().rounded(4).border(1.5).border_color(stateColor(t, s));
   return div().size(8).mx(2).flex_none().rounded(4).bg(stateColor(t, s));
 }
 
 // A step's result as one glyph, for the history strip on each card.
 function stepGlyph(t, end) {
-  const [g, c] = { ok: ["✓", t.done], sidelined: ["✗", t.blocked], waits: ["!", t.blocked], waiting: ["…", t.ansi3 ?? t.muted], live: ["●", t.working] }[end] ?? ["·", t.dim];
+  const [g, c] = { ok: ["✓", t.done], sidelined: ["✗", t.blocked], waits: ["!", t.blocked], waiting: ["…", t.ansi3 ?? t.muted], live: ["●", t.working], cut: ["✂", t.ansi3 ?? t.muted], blocked: ["■", t.blocked] }[end] ?? ["·", t.dim];
   return div().text_color(c).child(g);
 }
 
@@ -62,6 +68,8 @@ function openUrl(url) {
 const ROLE = { coordinator: "#5b9cff", implementer: "#c678dd", reviewer: "#ff7eb6", gate: "#3fb8af", compare: "#4fc1e9" };
 const roleColor = (t, who) => ROLE[who] ?? t.muted;
 
+const ICONS = new Set(["coordinator", "implementer", "reviewer", "gate", "compare", "you", "hourglass", "land", "stop", "alert"]);
+
 const clock = (ms) => new Date(ms).toTimeString().slice(0, 8);
 
 // Each repo keeps one colour in the Log, so mixed lines can be told apart at a glance.
@@ -78,13 +86,23 @@ function pill(t, text, color) {
 export default class TysonLoops extends View {
   init(_props, cx) {
     this.part = props()?.part ?? "list";
-    cx.timer.every(30000, (cx) => cx.notify()); // only the "12m" labels move
+    cx.timer.every(3000, (cx) => this.poll(cx));
+    this.poll(cx);
   }
 
-  sel() { return shared("tyson.selected") ?? LOOPS[0].id; }
+  hubUrl() { return shared("tyson.hub") ?? DEFAULT_HUB; }
+
+  // One fetch round. The detail copy also asks for the shown loop's step; the list copy needs only the list.
+  poll(cx) {
+    cx.spawn(async (cx) => {
+      await refresh(this.hubUrl(), this.part === "detail" ? this.sel() : null, shared("tyson.step") ?? 0);
+      cx.notify();
+    });
+  }
+
+  sel() { return shared("tyson.selected") ?? LOOPS[0]?.id; }
   view() { const v = shared("tyson.view"); return VIEWS.includes(v) ? v : "Loops"; }
   select(id) { setShared("tyson.selected", id); setShared("tyson.step", null); setShared("tyson.agent", null); }
-  mock(what) { notify({ title: "Mockup", body: `${what}: not wired yet (sample data)`, level: "info", timeout: 2500 }); }
 
   // ---- list copy ---------------------------------------------------------------------------------------------
 
@@ -108,7 +126,6 @@ export default class TysonLoops extends View {
     return v_flex().flex_none().bg(t.chrome).border_b(1).border_color(t.border)
       .child(h_flex().h(44).px(14).gap(10).items_center()
         .child(div().text_size(14).font_bold().text_color(t.foreground).child("Loops"))
-        .child(pill(t, "SAMPLE DATA", t.ansi3 ?? t.accent))
         .child(div().flex_1())
         .child(h_flex().gap(2).p(2).rounded(8).bg(t.surface).children(VIEWS.map((v) =>
           div().id(`view-${v}`).px(10).h(24).rounded(6).flex().items_center().text_size(12).cursor_pointer()
@@ -121,25 +138,36 @@ export default class TysonLoops extends View {
         .child(this.chip(t, "needs-you", `${counts["needs-you"]} need you`, t.blocked))
         .child(this.chip(t, "running", `${counts.running} running`, t.working))
         .child(this.chip(t, "waiting", `${counts.waiting} waiting`, t.ansi3 ?? t.muted))
+        .when(counts.crashed > 0, (el) => el.child(this.chip(t, "crashed", `${counts.crashed} crashed`, t.blocked)))
         .child(this.chip(t, "done", `${counts.done} done`, t.done))
         .when(Boolean(this.filter()), (el) => el.child(div().id("chip-clear").cursor_pointer().text_color(t.accent).hover((s) => s.underline()).on_click(() => setShared("tyson.filter", null)).child("show all")))
         .child(div().flex_1())
-        .child(div().child("hub: up 3d · 7 repos + 1 found by scan")));
+        .child(this.footer(t)));
+  }
+
+  // The hub's /api/health in one line, or where it was looked for when it cannot be reached.
+  footer(t) {
+    if (!HUB.ok) return div().text_color(t.blocked).child(`hub not reachable at ${this.hubUrl()}`);
+    const h = HUB.health ?? {};
+    return div().child(`hub: up ${h.up ?? "?"} · ${h.repos ?? 0} repos · ${h.loops ?? 0} loops${h.tailnet ? ` · ${h.tailnet}` : ""}`);
   }
 
   // ---- Loops: one simple row per loop ----
 
   // What the loop is at now: who works in its step (implementer, reviewer, gate…), or what it waits for.
   stage(l) {
-    const step = l.steps[l.steps.length - 1];
-    if (l.state === "needs-you") return { icon: "you", label: "you", doing: l.ask, color: "blocked" };
-    if (l.state === "waiting") return { icon: "hourglass", label: /usage/.test(l.phase) ? "usage limit" : "idle", doing: l.wait ? `${l.phase.replace(/^[^·]*· /, "")} · ${l.wait}` : l.phase, color: "wait" };
-    if (l.state === "done") return { icon: "land", label: "ready to land", doing: l.title, color: "done" };
-    if (l.state === "stopped") return { icon: "stop", label: "stopped", doing: l.phase, color: "dim" };
-    const ags = agentsFor(l, step);
-    const a = ags.filter((x) => x.state === "working").pop() ?? ags[0];
-    const icon = { implementer: "implementer", reviewer: "reviewer", gate: "gate", compare: "compare" }[a.who] ?? "coordinator";
-    return { icon, label: a.who, doing: a.doing, color: "working" };
+    const color = { "needs-you": "blocked", crashed: "blocked", waiting: "wait", done: "done" }[l.state] ?? "dim";
+    const st = l.stage;
+    if (st) {
+      const icon = ICONS.has(st.icon) ? st.icon : "coordinator";
+      return { icon, label: st.who, doing: st.doing, color: st.working ? "working" : color };
+    }
+    if (l.state === "needs-you") return { icon: "you", label: "you", doing: l.ask, color };
+    if (l.state === "waiting") return { icon: "hourglass", label: "idle", doing: l.wait ? `${l.phase} · ${l.wait}` : l.phase, color };
+    if (l.state === "done") return { icon: "land", label: "ready to land", doing: l.title, color };
+    if (l.state === "crashed") return { icon: "alert", label: "crashed", doing: l.note || l.phase, color };
+    if (l.state === "stopped") return { icon: "stop", label: "stopped", doing: l.phase, color };
+    return { icon: "coordinator", label: "coordinator", doing: l.phase, color: "working" };
   }
 
   // The state as one icon that moves while something happens: a spinning ring while it runs, a red pulse while
@@ -149,6 +177,7 @@ export default class TysonLoops extends View {
     switch (l.state) {
       case "running": return ic("ring").text_color(t.working).spin(900);
       case "needs-you": return ic("alert").text_color(t.blocked).loop("opacity", { from: 0.35, to: 1, period: 1400 });
+      case "crashed": return ic("alert").text_color(t.blocked); // still: it needs a look, but nothing is changing
       case "waiting": return ic("pause").text_color(t.ansi3 ?? t.muted).loop("opacity", { from: 0.3, to: 0.9, period: 2600 });
       case "done": return ic("done").text_color(t.done);
       default: return ic("stop").text_color(t.dim);
@@ -184,7 +213,7 @@ export default class TysonLoops extends View {
     const on = l.id === this.sel();
     const st = this.stage(l);
     const sc = st.color === "working" ? roleColor(t, st.label) : { blocked: t.blocked, wait: t.ansi3 ?? t.muted, done: t.done, dim: t.dim }[st.color];
-    const step = l.steps[l.steps.length - 1];
+    const step = lastStep(l);
     return h_flex().id(`row-${l.id}`).h(46).px(10).gap(10).items_center().rounded(6).cursor_pointer()
       .bg(on ? t.selected : t.canvas).hover((s) => s.bg(on ? t.selected : t.raised))
       .on_click(() => this.select(l.id))
@@ -207,10 +236,9 @@ export default class TysonLoops extends View {
   }
 
   loops(t, now) {
-    const order = { "needs-you": 0, running: 1, waiting: 2, done: 3, stopped: 4 };
-    const ls = [...this.shown()].sort((a, b) => order[a.state] - order[b.state] || a.since - b.since);
+    const ls = [...this.shown()].sort((a, b) => rank(a) - rank(b) || a.since - b.since);
     return v_flex().id("loops").flex_1().min_h(0).overflow_y_scrollbar().p(8).gap(1)
-      .when(ls.length === 0, (el) => el.child(div().p(8).text_size(12).text_color(t.dim).child("No loops in this filter")))
+      .when(ls.length === 0, (el) => el.child(div().p(8).text_size(12).text_color(HUB.ok ? t.dim : t.blocked).child(HUB.ok ? (LOOPS.length ? "No loops in this filter" : "No loops running") : `hub not reachable at ${this.hubUrl()}`)))
       .children(ls.map((l) => this.row(t, l, now)));
   }
 
@@ -242,6 +270,7 @@ export default class TysonLoops extends View {
     const [glyph, verb, color] = {
       started: ["▸", "started", t.working], ok: ["✓", "finished", t.done], sidelined: ["✗", "sidelined", t.blocked],
       waits: ["!", "waits on you", t.blocked], waiting: ["…", "waiting", t.ansi3 ?? t.muted],
+      cut: ["✂", "cut short", t.ansi3 ?? t.muted], blocked: ["■", "blocked", t.blocked],
     }[e.marker] ?? ["·", e.marker, t.muted];
     return v_flex().my(3).px(6).py(4).gap(2).rounded(6).min_w(0).cursor_pointer()
       .bg(ended ? color + "14" : t.background).border_l(2).border_color(color)
@@ -277,11 +306,11 @@ export default class TysonLoops extends View {
   logItems() {
     const mode = shared("tyson.logMode") ?? "Mixed";
     const repo = shared("tyson.logRepo") ?? null;
-    const key = `${mode}|${repo}|${this.filter()}`;
+    const entries = buildLog();
+    const key = `${mode}|${repo}|${this.filter()}|${entries.length}|${entries[entries.length - 1]?.at}|${LOOPS.length}`;
     if (this.logKey === key) return this.logRows;
-    this.logAll ??= buildLog();
     const ids = new Set(this.shown().filter((l) => !repo || l.repo === repo).map((l) => l.id));
-    const all = this.logAll.filter((e) => ids.has(e.loop));
+    const all = entries.filter((e) => ids.has(e.loop));
     this.logRows = mode === "Mixed"
       ? all.map((e) => ({ e, tagged: true }))
       : [...ids].flatMap((id) => {
@@ -322,10 +351,10 @@ export default class TysonLoops extends View {
 
   // ---- detail copy -------------------------------------------------------------------------------------------
 
-  button(t, label, what, danger) {
+  button(t, label, click) {
     return div().id(`btn-${label}`).px(10).h(26).rounded(6).flex().items_center().text_size(12).cursor_pointer()
-      .border(1).border_color(danger ? t.blocked + "80" : t.border).text_color(danger ? t.blocked : t.foreground)
-      .hover((s) => s.bg(t.raised)).on_click(() => this.mock(what)).child(label);
+      .border(1).border_color(t.border).text_color(t.foreground)
+      .hover((s) => s.bg(t.raised)).on_click(click).child(label);
   }
 
   feedLine(t, [time, who, kind, text], i) {
@@ -344,25 +373,26 @@ export default class TysonLoops extends View {
   issue(t, l) {
     const i = issueFor(l);
     const open = shared("tyson.issueOpen") ?? true;
-    const done = i.accept.filter(([d]) => d).length;
+    const accept = i.accept ?? [];
+    const done = accept.filter(([d]) => d).length;
     const link = (id, text, url) => div().id(id).flex_none().cursor_pointer().text_color(t.accent).hover((s) => s.underline()).on_click(() => openUrl(url)).child(text);
     return v_flex().flex_none().px(16).py(8).gap(6).border_b(1).border_color(t.border)
       .child(h_flex().gap(8).items_center().min_w(0)
         .child(div().id("issue-toggle").flex_none().w(12).cursor_pointer().text_color(t.dim).on_click(() => setShared("tyson.issueOpen", !open)).child(open ? "▾" : "▸"))
         .child(link("issue-ref", i.ref, i.url))
         .child(div().flex_1().min_w(0).truncate().text_size(13).font_medium().text_color(t.foreground).child(i.title))
-        .child(pill(t, i.status, i.status === "Waiting on you" ? t.blocked : i.status === "Done" ? t.done : t.working))
+        .when(Boolean(i.status), (el) => el.child(pill(t, i.status, i.status === "Waiting on you" ? t.blocked : i.status === "Done" ? t.done : t.working)))
         .child(link("issue-gh", "GitHub ↗", i.url)))
       .when(open, (el) => el
         .child(h_flex().gap(6).pl(20).items_center().flex_wrap().text_size(11.5)
-          .children(i.labels.map((x) => pill(t, x, t.muted)))
+          .children((i.labels ?? []).map((x) => pill(t, x, t.muted)))
           .child(div().text_color(t.dim).child(`· ${i.plan}`))
-          .child(div().text_color(t.dim).child(`· ${done}/${i.accept.length} done`)))
-        .child(v_flex().pl(20).gap(2).text_size(12).children(i.accept.map(([d, text], k) =>
+          .child(div().text_color(t.dim).child(`· ${done}/${accept.length} done`)))
+        .child(v_flex().pl(20).gap(2).text_size(12).children(accept.map(([d, text], k) =>
           h_flex().id(`acc-${k}`).gap(7).items_start().min_w(0)
             .child(div().flex_none().text_color(d ? t.done : t.dim).child(d ? "☑" : "☐"))
             .child(div().flex_1().min_w(0).text_color(d ? t.muted : t.foreground).child(text)))))
-        .when(Boolean(i.last[2]), (el) => el.child(h_flex().pl(20).gap(6).text_size(11.5).min_w(0)
+        .when(Boolean(i.last?.[2]), (el) => el.child(h_flex().pl(20).gap(6).text_size(11.5).min_w(0)
           .child(div().flex_none().text_color(t.dim).child(`last comment ${i.last[0]} · ${i.last[1]}:`))
           .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(i.last[2])))));
   }
@@ -391,12 +421,17 @@ export default class TysonLoops extends View {
 
   renderDetail(t) {
     const l = LOOPS.find((x) => x.id === this.sel()) ?? LOOPS[0];
-    const stepN = shared("tyson.step") ?? l.steps[l.steps.length - 1].n;
-    const step = l.steps.find((s) => s.n === stepN) ?? l.steps[l.steps.length - 1];
+    if (!l) {
+      return v_flex().size_full().min_w(0).bg(t.background).p(16)
+        .child(div().text_size(12.5).text_color(HUB.ok ? t.dim : t.blocked).child(HUB.ok ? "No loop to show" : `hub not reachable at ${this.hubUrl()}`));
+    }
+    const steps = l.steps ?? [];
+    const stepN = shared("tyson.step") ?? lastStep(l).n;
+    const step = steps.find((s) => s.n === stepN) ?? lastStep(l);
     const live = step.end === "live";
     const mono = settings()?.font_family ?? "JetBrains Mono";
     return v_flex().size_full().min_w(0).bg(t.background)
-      // Header: which loop, what state, what you can do.
+      // Header: which loop, what state.
       .child(v_flex().flex_none().px(16).py(12).gap(8).bg(t.chrome).border_b(1).border_color(t.border)
         .child(h_flex().gap(10).items_center()
           .child(mark(t, l.state))
@@ -411,19 +446,13 @@ export default class TysonLoops extends View {
           .when(l.restarts > 0, (el) => el.child(div().text_color(t.ansi3 ?? t.muted).child(`↻ restarted ${l.restarts}×`))))
         .when(Boolean(l.ask), (el) => el.child(h_flex().gap(10).items_center().px(10).py(8).rounded(8).bg(t.blocked + "18").border(1).border_color(t.blocked + "60")
           .child(div().flex_1().text_size(12.5).text_color(t.foreground).child(l.ask))
-          .child(this.button(t, "Open issue", `Open ${l.item}`))
-          .child(this.button(t, "Answer…", `Answer ${l.item}`))))
-        .when(Boolean(l.note), (el) => el.child(div().text_size(12).text_color(t.ansi3 ?? t.muted).child(l.note)))
-        .child(h_flex().gap(6)
-          .child(this.button(t, "Follow live", "Follow the live step"))
-          .child(this.button(t, "Open tab", "Open tyson watch in a tab"))
-          .child(this.button(t, "Stop after step", "Stop after this step"))
-          .child(this.button(t, "Restart", "Restart this loop", true))))
+          .child(this.button(t, "Open issue", () => openUrl(issueUrl(l.item))))))
+        .when(Boolean(l.note), (el) => el.child(div().text_size(12).text_color(t.ansi3 ?? t.muted).child(l.note))))
       // The issue being worked on.
       .child(this.issue(t, l))
       // Steps: the run's history; pick one to replay it.
       .child(h_flex().id("steps").flex_none().h(64).px(12).gap(6).items_center().overflow_x_scrollbar().border_b(1).border_color(t.border).bg(t.surface)
-        .children(l.steps.map((s) => {
+        .children(steps.map((s) => {
           const on = s.n === step.n;
           return v_flex().id(`step-${s.n}`).flex_none().w(170).px(9).py(6).gap(2).rounded(8).cursor_pointer()
             .bg(on ? t.selected : t.background).border(1).border_color(on ? t.accent : t.border)
