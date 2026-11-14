@@ -18,6 +18,8 @@ type Roots struct {
 	Home           string
 	RuntimeDir     string
 	CacheDir       string
+	StateDir       string // ~/.local/state/tyson-loop
+	ShareDir       string // ~/.local/share/tyson-loop
 	Now            func() time.Time
 }
 

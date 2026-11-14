@@ -69,3 +69,23 @@ func TestEngineSubcommandUsageErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestStopNeedsAfterStep(t *testing.T) {
+	var out, errb bytes.Buffer
+	if rc := run([]string{"stop", "shimmer-canvas"}, &out, &errb); rc == 0 {
+		t.Fatal("stop without --after-step succeeded")
+	}
+	if !strings.Contains(errb.String(), "phase 1 stops only after the step") {
+		t.Errorf("stderr = %q", errb.String())
+	}
+}
+
+func TestStartAttachUsage(t *testing.T) {
+	var out, errb bytes.Buffer
+	if rc := run([]string{"start"}, &out, &errb); rc != 2 {
+		t.Errorf("start rc = %d", rc)
+	}
+	if rc := run([]string{"attach"}, &out, &errb); rc != 2 {
+		t.Errorf("attach rc = %d", rc)
+	}
+}
