@@ -1,0 +1,39 @@
+{
+  "id": "root",
+  "type": "row",
+  "background": "canvas",
+  "divider": {
+    "width": 1,
+    "color": "border"
+  },
+  "children": [
+    {
+      "id": "loops",
+      "type": "block",
+      "size": {
+        "weight": 1.4
+      },
+      "min": 640,
+      "content": {
+        "mod": "tyson-loops",
+        "props": {
+          "part": "list"
+        }
+      }
+    },
+    {
+      "id": "loop",
+      "type": "block",
+      "size": {
+        "weight": 1
+      },
+      "min": 460,
+      "content": {
+        "mod": "tyson-loops",
+        "props": {
+          "part": "detail"
+        }
+      }
+    }
+  ]
+}
