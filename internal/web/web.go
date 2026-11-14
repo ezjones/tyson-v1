@@ -23,7 +23,7 @@ import (
 //go:embed page.html
 var pageHTML string
 
-//go:embed page.css
+//go:embed page.css page.js
 var static embed.FS
 
 var tmpl = template.Must(template.New("page").Funcs(template.FuncMap{
