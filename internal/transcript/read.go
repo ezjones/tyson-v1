@@ -227,7 +227,7 @@ func Agents(sessionPath string) ([]Agent, error) {
 		id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(mp), "agent-"), ".meta.json")
 		a := Agent{
 			ID: id, Path: filepath.Join(dir, "agent-"+id+".jsonl"),
-			Description: m.Description, AgentType: m.AgentType,
+			Description: Redact(m.Description, nil), AgentType: m.AgentType,
 			Finished: m.Finished, Model: m.Model,
 		}
 		if data, err := os.ReadFile(a.Path); err == nil {
