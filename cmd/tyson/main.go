@@ -3,17 +3,26 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/netip"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
+	"github.com/ezjones/tyson-loop/internal/api"
 	"github.com/ezjones/tyson-loop/internal/hc"
+	"github.com/ezjones/tyson-loop/internal/issues"
 	"github.com/ezjones/tyson-loop/internal/launch"
+	"github.com/ezjones/tyson-loop/internal/monitor"
 	"github.com/ezjones/tyson-loop/internal/paths"
 	"github.com/ezjones/tyson-loop/internal/procscan"
 	"github.com/ezjones/tyson-loop/internal/wrap"
@@ -22,7 +31,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = "usage: tyson version | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
+const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -35,6 +44,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "engine":
 		return runEngine(args[1:], stdout, stderr)
+	case "hub":
+		return runHub(args[1:], stderr)
 	case "start":
 		return runStart(args[1:], stdout, stderr)
 	case "stop":
@@ -45,6 +56,70 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "tyson: unknown subcommand %q\n%s", args[0], usage)
 		return 2
 	}
+}
+
+type hostFlags []string
+
+func (h *hostFlags) String() string     { return strings.Join(*h, ",") }
+func (h *hostFlags) Set(v string) error { *h = append(*h, v); return nil }
+
+// runHub serves the read-only API until HUP, TERM or INT.
+func runHub(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("hub", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	port := fs.Int("port", 7433, "TCP port on 127.0.0.1 and the tailnet address")
+	var allow hostFlags
+	fs.Var(&allow, "allow-host", "extra Host name to answer to, e.g. a MagicDNS name (repeatable)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 || *port < 0 || *port > 65535 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	roots := paths.Default()
+	if err := os.MkdirAll(filepath.Join(roots.RuntimeDir, "tyson-loop"), 0o700); err != nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	sock := filepath.Join(roots.RuntimeDir, "tyson-loop", "hub.sock")
+	iss := issues.NewCache(issues.GH{}, time.Now, filepath.Join(roots.CacheDir, "issues.json"))
+	mon := monitor.New(roots, iss, hc.DefaultSocket(roots.RuntimeDir))
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	go mon.Run(ctx)
+
+	hosts := api.NewHostSet()
+	ps := strconv.Itoa(*port)
+	hosts.Allow("127.0.0.1:" + ps)
+	hosts.Allow("localhost:" + ps)
+	for _, h := range allow {
+		if strings.Contains(h, ":") {
+			hosts.Allow(h)
+		} else {
+			hosts.Allow(h + ":" + ps)
+		}
+	}
+	logf := func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) }
+	tailnet := func() (netip.Addr, error) {
+		a, err := api.TailnetAddr(net.Interfaces, func(i net.Interface) ([]net.Addr, error) { return i.Addrs() })
+		if err == nil {
+			hosts.SetTailnet(a)
+			hosts.Allow(net.JoinHostPort(a.String(), ps))
+		}
+		return a, err
+	}
+	err := api.Listen(ctx, api.Handler(mon, hosts), sock, *port, tailnet, logf)
+	if errors.Is(err, api.ErrRunning) {
+		fmt.Fprintf(stderr, "tyson: hub already running (%s)\n", sock)
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {

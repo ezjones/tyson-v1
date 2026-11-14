@@ -144,8 +144,8 @@ func TestAPILoops(t *testing.T) {
 		t.Fatalf("loops: %v %v", ls, err)
 	}
 
-	var d model.LoopDetail
-	if err := json.NewDecoder(get(t, srv.URL+"/api/loops/b?step=3", "").Body).Decode(&d); err != nil || d.ID != "b" {
+	var d map[string]any
+	if err := json.NewDecoder(get(t, srv.URL+"/api/loops/b?step=3", "").Body).Decode(&d); err != nil || d["id"] != "b" {
 		t.Fatalf("detail: %+v %v", d, err)
 	}
 	if src.asked.step != 3 {

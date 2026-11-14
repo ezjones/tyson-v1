@@ -89,3 +89,10 @@ func TestStartAttachUsage(t *testing.T) {
 		t.Errorf("attach rc = %d", rc)
 	}
 }
+
+func TestHubRejectsStrayArgs(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"hub", "extra"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "hub [--port") {
+		t.Fatalf("code %d: %s", code, errb.String())
+	}
+}

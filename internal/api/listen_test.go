@@ -21,7 +21,7 @@ func TestTailnetPicksCGNAT32(t *testing.T) {
 	addrs := map[string][]net.Addr{
 		"lo":   {&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)}},
 		"eth0": {&net.IPNet{IP: net.ParseIP("192.168.1.5"), Mask: net.CIDRMask(24, 32)}, &net.IPNet{IP: net.ParseIP("100.63.255.1"), Mask: net.CIDRMask(32, 32)}, &net.IPNet{IP: net.ParseIP("100.128.0.1"), Mask: net.CIDRMask(32, 32)}},
-		"ts0": {&net.IPNet{IP: net.ParseIP("100.100.0.9"), Mask: net.CIDRMask(10, 32)}, &net.IPNet{IP: net.ParseIP("100.101.2.3"), Mask: net.CIDRMask(32, 32)}, &net.IPNet{IP: net.ParseIP("fd7a:115c:a1e0::1"), Mask: net.CIDRMask(128, 128)}},
+		"ts0":  {&net.IPNet{IP: net.ParseIP("100.100.0.9"), Mask: net.CIDRMask(10, 32)}, &net.IPNet{IP: net.ParseIP("100.101.2.3"), Mask: net.CIDRMask(32, 32)}, &net.IPNet{IP: net.ParseIP("fd7a:115c:a1e0::1"), Mask: net.CIDRMask(128, 128)}},
 	}
 	got, err := TailnetAddr(
 		func() ([]net.Interface, error) { return ifs, nil },

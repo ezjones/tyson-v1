@@ -1,0 +1,192 @@
+// Package api serves the read-only JSON and SSE API of the tyson hub.
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-loop/internal/monitor"
+)
+
+// Source is what the API reads; *monitor.Monitor implements it.
+type Source interface {
+	Snapshot() []model.Loop
+	Loop(id string, step int) (model.LoopDetail, bool)
+	Log(monitor.LogFilter) []model.LogEntry
+	Subscribe() (<-chan monitor.Event, func())
+}
+
+// pingEvery is the SSE keep-alive interval.
+var pingEvery = 15 * time.Second
+
+// HostSet is the set of Host header values the API answers to.
+type HostSet struct {
+	mu      sync.RWMutex
+	hosts   map[string]struct{}
+	tailnet string
+}
+
+// NewHostSet returns an empty set.
+func NewHostSet() *HostSet { return &HostSet{hosts: map[string]struct{}{}} }
+
+// Allow adds a host:port (compared case-insensitively).
+func (h *HostSet) Allow(hostport string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.hosts[strings.ToLower(hostport)] = struct{}{}
+}
+
+// OK says whether host (a Host header value) is allowed.
+func (h *HostSet) OK(host string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	_, ok := h.hosts[strings.ToLower(host)]
+	return ok
+}
+
+// SetTailnet records the tailnet address that /api/health reports.
+func (h *HostSet) SetTailnet(a netip.Addr) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.tailnet = a.String()
+}
+
+func (h *HostSet) tailnetAddr() string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.tailnet
+}
+
+// Handler serves the API. It leaves "/" and "/static/" unrouted for the web
+// page; every request still passes the Host and method checks.
+func Handler(src Source, hosts *HostSet) http.Handler {
+	started := time.Now()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/loops", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, nonNil(src.Snapshot()))
+	})
+	mux.HandleFunc("/api/loops/{id...}", func(w http.ResponseWriter, r *http.Request) {
+		step := 0
+		if s := r.URL.Query().Get("step"); s != "" {
+			n, err := strconv.Atoi(s)
+			if err != nil || n < 0 {
+				http.Error(w, "bad step", http.StatusBadRequest)
+				return
+			}
+			step = n
+		}
+		d, ok := src.Loop(r.PathValue("id"), step)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		writeJSON(w, d)
+	})
+	mux.HandleFunc("/api/log", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		f := monitor.LogFilter{Loop: q.Get("loop"), Repo: q.Get("repo")}
+		for _, p := range []struct {
+			key string
+			set func(int64)
+		}{
+			{"since", func(n int64) { f.Since = n }},
+			{"limit", func(n int64) { f.Limit = int(n) }},
+		} {
+			if s := q.Get(p.key); s != "" {
+				n, err := strconv.ParseInt(s, 10, 64)
+				if err != nil || n < 0 {
+					http.Error(w, "bad "+p.key, http.StatusBadRequest)
+					return
+				}
+				p.set(n)
+			}
+		}
+		writeJSON(w, nonNil(src.Log(f)))
+	})
+	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src) })
+	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
+		loops := src.Snapshot()
+		repos := map[string]struct{}{}
+		for _, l := range loops {
+			repos[l.Repo] = struct{}{}
+		}
+		writeJSON(w, map[string]any{
+			"ok": true, "repos": len(repos), "loops": len(loops),
+			"up":      time.Since(started).Round(time.Second).String(),
+			"tailnet": hosts.tailnetAddr(),
+		})
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hosts.OK(r.Host) {
+			http.Error(w, "misdirected request", http.StatusMisdirectedRequest)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "read-only", http.StatusMethodNotAllowed)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(b)
+}
+
+func serveSSE(w http.ResponseWriter, r *http.Request, src Source) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	ch, cancel := src.Subscribe()
+	defer cancel()
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	fl.Flush()
+	tick := time.NewTicker(pingEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-tick.C:
+			fmt.Fprint(w, ": ping\n\n")
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			b, err := json.Marshal(map[string]any{"loop": ev.Loop, "data": ev.Data})
+			if err != nil {
+				continue
+			}
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, b)
+		}
+		fl.Flush()
+	}
+}
