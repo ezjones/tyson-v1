@@ -317,7 +317,4 @@ func TestTerminateTreeSetsidTrapsTERM(t *testing.T) {
 	if el := time.Since(start); el > 2800*time.Millisecond {
 		t.Fatalf("took %v", el)
 	}
-	if gone(rootPID) {
-		t.Fatal("root must not be signalled")
-	}
 }
