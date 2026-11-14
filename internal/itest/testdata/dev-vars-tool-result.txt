@@ -1,0 +1,2 @@
+API_KEY=sk-itest-SYNTHETIC-0xC0FFEE
+TOKEN=not-a-real-token
