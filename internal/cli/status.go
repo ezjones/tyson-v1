@@ -1,0 +1,172 @@
+// Package cli is the read-only command-line view of the tyson hub. It only
+// issues GET requests over the hub's unix socket.
+package cli
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/ezjones/tyson-loop/internal/model"
+)
+
+// DefaultHost is the Host header sent over the socket; the hub answers to it
+// on its default port.
+const DefaultHost = "127.0.0.1:7433"
+
+// Client talks to the hub over its unix socket.
+type Client struct {
+	Sock string
+	// Host overrides the Host header (default DefaultHost).
+	Host string
+	// Now overrides the clock (tests).
+	Now func() time.Time
+}
+
+func (c Client) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+func (c Client) errDown() error { return fmt.Errorf("hub not running (no %s)", c.Sock) }
+
+// get opens path on the hub. The caller closes the body.
+func (c Client) get(ctx context.Context, path string) (*http.Response, error) {
+	if _, err := os.Stat(c.Sock); err != nil {
+		return nil, c.errDown()
+	}
+	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", c.Sock)
+	}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://hub"+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Host = c.Host
+	if req.Host == "" {
+		req.Host = DefaultHost
+	}
+	resp, err := (&http.Client{Transport: tr}).Do(req)
+	if err != nil {
+		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) {
+			return nil, c.errDown()
+		}
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("hub: %s %s", path, resp.Status)
+	}
+	return resp, nil
+}
+
+// getJSON decodes path into v.
+func (c Client) getJSON(ctx context.Context, path string, v any) error {
+	resp, err := c.get(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return json.NewDecoder(resp.Body).Decode(v)
+}
+
+// events calls fn for each SSE event until the stream ends or ctx is done.
+func events(r io.Reader, fn func(event string, data []byte)) error {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 4<<20)
+	var ev string
+	var data []byte
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case line == "":
+			if data != nil {
+				fn(ev, data)
+			}
+			ev, data = "", nil
+		case strings.HasPrefix(line, ":"):
+		case strings.HasPrefix(line, "event:"):
+			ev = strings.TrimSpace(line[len("event:"):])
+		case strings.HasPrefix(line, "data:"):
+			data = append(data, strings.TrimPrefix(line[len("data:"):], " ")...)
+		}
+	}
+	return sc.Err()
+}
+
+var icons = map[string]string{
+	"running": "▶", "needs-you": "!", "waiting": "…", "done": "✓", "stopped": "■", "crashed": "✗",
+}
+
+func icon(state string) string {
+	if i, ok := icons[state]; ok {
+		return i
+	}
+	return "?"
+}
+
+// since formats the time since unix-ms t as a short duration.
+func since(now time.Time, t int64) string {
+	if t == 0 {
+		return "-"
+	}
+	d := now.Sub(time.UnixMilli(t))
+	switch {
+	case d < time.Minute:
+		return "0m"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// Status prints one row per loop, or /api/loops as is with asJSON.
+func (c Client) Status(ctx context.Context, w io.Writer, asJSON bool) error {
+	if asJSON {
+		resp, err := c.get(ctx, "/api/loops")
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		_, err = io.Copy(w, resp.Body)
+		return err
+	}
+	var loops []model.Loop
+	if err := c.getJSON(ctx, "/api/loops", &loops); err != nil {
+		return err
+	}
+	now := c.now()
+	for _, l := range loops {
+		who, doing := "-", l.Phase
+		if l.Stage != nil {
+			who, doing = dash(l.Stage.Who), l.Stage.Doing
+		}
+		if l.State == "needs-you" && l.Ask != "" {
+			doing = l.Ask
+		}
+		fmt.Fprintf(w, "%s %s · %s  %s  %s  step %d · %s  %s  %s\n",
+			icon(l.State), l.Repo, l.Scope, who, dash(l.Item), l.Step, dash(doing), since(now, l.Since), l.ID)
+	}
+	return nil
+}

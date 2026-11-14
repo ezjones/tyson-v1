@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/ezjones/tyson-loop/internal/api"
+	"github.com/ezjones/tyson-loop/internal/cli"
 	"github.com/ezjones/tyson-loop/internal/hc"
 	"github.com/ezjones/tyson-loop/internal/install"
 	"github.com/ezjones/tyson-loop/internal/issues"
@@ -32,7 +33,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
+const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -53,6 +54,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runStop(args[1:], stdout, stderr)
 	case "attach":
 		return runAttach(args[1:], stderr, syscall.Exec)
+	case "status", "log", "watch":
+		return runCLI(args[0], args[1:], stdout, stderr)
 	case "install-herdr":
 		return runInstallHerdr(args[1:], stdout, stderr)
 	default:
@@ -299,6 +302,51 @@ func runInstallHerdr(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if err := install.Herdr(*src, "/mnt/c/Users", *dest, *dry, stdout); err != nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// runCLI runs the read-only commands over the hub's unix socket. Ctrl-C ends
+// a followed stream cleanly.
+func runCLI(cmd string, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var asJSON, follow bool
+	var repo, loop string
+	switch cmd {
+	case "status":
+		fs.BoolVar(&asJSON, "json", false, "print /api/loops as is")
+	case "log":
+		fs.BoolVar(&follow, "follow", false, "keep following new lines")
+		fs.StringVar(&repo, "repo", "", "only this repo")
+		fs.StringVar(&loop, "loop", "", "only this loop id")
+	}
+	pos, err := splitArgs(fs, args)
+	if err != nil {
+		return 2
+	}
+	if (cmd == "watch") != (len(pos) == 1) || (cmd != "watch" && len(pos) != 0) {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	c := cli.Client{Sock: filepath.Join(paths.Default().RuntimeDir, "tyson-loop", "hub.sock")}
+	color := false
+	if f, ok := stdout.(*os.File); ok {
+		color = cli.UseColor(f)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	switch cmd {
+	case "status":
+		err = c.Status(ctx, stdout, asJSON)
+	case "log":
+		err = c.Log(ctx, stdout, cli.LogOpts{Follow: follow, Repo: repo, Loop: loop, Color: color})
+	default:
+		err = c.Watch(ctx, stdout, launch.ResolveID(pos[0]), color)
+	}
+	if err != nil && ctx.Err() == nil {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)
 		return 1
 	}
