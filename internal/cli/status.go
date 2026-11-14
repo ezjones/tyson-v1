@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"syscall"
+	"unicode"
 	"time"
 
 	"github.com/ezjones/tyson-loop/internal/model"
@@ -166,7 +167,18 @@ func (c Client) Status(ctx context.Context, w io.Writer, asJSON bool) error {
 			doing = l.Ask
 		}
 		fmt.Fprintf(w, "%s %s · %s  %s  %s  step %d · %s  %s  %s\n",
-			icon(l.State), l.Repo, l.Scope, who, dash(l.Item), l.Step, dash(doing), since(now, l.Since), l.ID)
+			icon(l.State), clean(l.Repo), clean(l.Scope), clean(who), clean(dash(l.Item)), l.Step, clean(dash(doing)), since(now, l.Since), clean(l.ID))
 	}
 	return nil
+}
+
+// clean maps control characters (C0 except tab, DEL, C1, so ESC too) in
+// hub-supplied text to '?', so a transcript line cannot drive the terminal.
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\t' && unicode.IsControl(r) {
+			return '?'
+		}
+		return r
+	}, s)
 }

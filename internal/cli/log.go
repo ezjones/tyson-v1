@@ -68,7 +68,7 @@ func writeEntry(w io.Writer, e entry, color bool) {
 			text += " " + e.What
 		}
 	}
-	fmt.Fprintf(w, "%s %s %s %s\n", time.UnixMilli(e.At).Local().Format("15:04:05"), e.Repo, paint(color, who), text)
+	fmt.Fprintf(w, "%s %s %s %s\n", time.UnixMilli(e.At).Local().Format("15:04:05"), clean(e.Repo), paint(color, clean(who)), clean(text))
 }
 
 // followLog prints the backlog of query, then the log events of the hub that
