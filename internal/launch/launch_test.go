@@ -459,3 +459,35 @@ func TestStopNoRunYet(t *testing.T) {
 		t.Error("unknown loop accepted")
 	}
 }
+
+func TestStopIgnoresEarlierStartRecord(t *testing.T) {
+	r := testRoots(t)
+	dir := mkRepo(t, r, "shimmer", true)
+	started := r.Now() // start.json "started" is this instant
+	stamp := func(d time.Duration) string { return started.Add(d).In(time.Local).Format("20060102-150405") }
+	oldRun := stamp(-2 * time.Hour)
+	oldDir := filepath.Join(dir, ".superpowers", "loop", oldRun)
+	mkfile(t, filepath.Join(oldDir, "run.log"), "x\n")
+	stopFixture(t, r, "shimmer-canvas", dir, oldRun, oldRun, oldDir)
+	sj, _ := json.Marshal(map[string]any{"id": "shimmer-canvas", "repoDir": dir, "started": started.Format("2006-01-02T15:04:05Z07:00")})
+	mkfile(t, filepath.Join(r.StateDir, "loops", "shimmer-canvas", "start.json"), string(sj))
+
+	// Only the previous start's record exists: the new run has not started yet.
+	if _, err := Stop(r, "shimmer-canvas"); err == nil || !strings.Contains(err.Error(), "the run has not started yet") {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(oldDir, "STOP")); err == nil {
+		t.Error("STOP written into the earlier start's run folder")
+	}
+
+	// Once this start's record appears, it is used (a few seconds after start).
+	newRun := stamp(3 * time.Second)
+	newDir := filepath.Join(dir, ".superpowers", "loop", newRun)
+	mkfile(t, filepath.Join(newDir, "run.log"), "x\n")
+	stopFixture(t, r, "shimmer-canvas", dir, newRun, newRun, newDir)
+	mkfile(t, filepath.Join(r.StateDir, "loops", "shimmer-canvas", "start.json"), string(sj))
+	got, err := Stop(r, "shimmer-canvas")
+	if err != nil || got != filepath.Join(newDir, "STOP") {
+		t.Errorf("got %q, %v", got, err)
+	}
+}
