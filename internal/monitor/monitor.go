@@ -787,12 +787,16 @@ func (m *Monitor) rememberScope(i engine.Info) {
 // build fills in a candidate's steps and, when it is classified, its loop.
 func (m *Monitor) build(c *cand, tree *procscan.Tree, now time.Time, waits []string, nightly bool) {
 	c.liveN = map[int]bool{}
+	liveItem := map[int]string{} // item from a live step's --name; mediakit has no run.log to say it
 	for _, p := range c.procs {
 		if name, ok := procscan.StepName(p); ok {
 			f := strings.Fields(name)
 			if len(f) >= 3 && strings.HasPrefix(f[2], "#") {
 				if n, err := strconv.Atoi(f[2][1:]); err == nil {
 					c.liveN[n] = true
+					if len(f) >= 4 {
+						liveItem[n] = f[3]
+					}
 				}
 			}
 		}
@@ -801,6 +805,10 @@ func (m *Monitor) build(c *cand, tree *procscan.Tree, now time.Time, waits []str
 	if c.fam != nil {
 		wd := c.fam.Workdir(c.info, "")
 		find = func(prefix string) (string, bool) {
+			var n int
+			if _, err := fmt.Sscanf(prefix, "step-loop "+c.run.ID+" #%d ", &n); err == nil && liveItem[n] != "" {
+				return prefix + liveItem[n], true
+			}
 			_, title, ok := transcript.FindPrefix(m.roots.ClaudeProjects, wd, prefix)
 			return title, ok
 		}
