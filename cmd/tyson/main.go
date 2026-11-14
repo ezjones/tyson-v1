@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -27,6 +28,7 @@ import (
 	"github.com/ezjones/tyson-loop/internal/monitor"
 	"github.com/ezjones/tyson-loop/internal/paths"
 	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-loop/internal/web"
 	"github.com/ezjones/tyson-loop/internal/wrap"
 )
 
@@ -116,7 +118,7 @@ func runHub(args []string, stderr io.Writer) int {
 		}
 		return a, err
 	}
-	err := api.Listen(ctx, api.Handler(mon, hosts), sock, *port, tailnet, logf)
+	err := api.Listen(ctx, hubHandler(mon, hosts), sock, *port, tailnet, logf)
 	if errors.Is(err, api.ErrRunning) {
 		fmt.Fprintf(stderr, "tyson: hub already running (%s)\n", sock)
 		return 1
@@ -126,6 +128,11 @@ func runHub(args []string, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// hubHandler is the hub's whole HTTP surface: the API plus the web page.
+func hubHandler(src api.Source, hosts *api.HostSet) http.Handler {
+	return api.Handler(src, hosts, web.Handler(src))
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {
