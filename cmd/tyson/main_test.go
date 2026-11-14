@@ -2,9 +2,15 @@ package main
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ezjones/tyson-loop/internal/api"
+	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-loop/internal/monitor"
 )
 
 func TestVersion(t *testing.T) {
@@ -94,5 +100,41 @@ func TestHubRejectsStrayArgs(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"hub", "extra"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "hub [--port") {
 		t.Fatalf("code %d: %s", code, errb.String())
+	}
+}
+
+type emptySrc struct{}
+
+func (emptySrc) Snapshot() []model.Loop { return nil }
+func (emptySrc) Loop(string, int) (model.LoopDetail, bool) {
+	return model.LoopDetail{}, false
+}
+func (emptySrc) Log(monitor.LogFilter) []model.LogEntry { return nil }
+func (emptySrc) Subscribe() (<-chan monitor.Event, func()) {
+	return make(chan monitor.Event), func() {}
+}
+
+func TestHubHandlerServesPage(t *testing.T) {
+	hosts := api.NewHostSet()
+	hosts.Allow("127.0.0.1:7433")
+	h := hubHandler(emptySrc{}, hosts)
+	get := func(path, host string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Host = host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := get("/", "127.0.0.1:7433"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+		t.Errorf("/ = %d %q, want 200 text/html", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w := get("/static/page.js", "127.0.0.1:7433"); w.Code != 200 {
+		t.Errorf("/static/page.js = %d, want 200", w.Code)
+	}
+	if w := get("/api/loops", "127.0.0.1:7433"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+		t.Errorf("/api/loops = %d %q, want 200 json", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w := get("/", "evil.example"); w.Code != 421 {
+		t.Errorf("/ with evil Host = %d, want 421", w.Code)
 	}
 }
