@@ -29,7 +29,7 @@ type Config struct {
 	ProcRoot     string                                  // default /proc
 	Now          func() time.Time                        // default time.Now
 	Kill         func(pid int, sig syscall.Signal) error // default syscall.Kill
-	OnLine       func(line string)                       // each complete output line, raw; may be nil
+	OnLine       func(line string)                       // each output line, raw; may be nil (called before the line side)
 }
 
 // Outcome is <LogDir>/<start>.outcome.json.
@@ -156,11 +156,27 @@ func Run(ctx context.Context, cfg Config, stdin io.Reader, stdout io.Writer) (in
 	}
 	defer logf.Close()
 
+	var mu sync.Mutex // guards stdout, logf and closed
+	lines := NewLines(func(osc string) {
+		mu.Lock()
+		defer mu.Unlock()
+		_, _ = io.WriteString(stdout, osc) // stdout only, never the log
+	})
+	lines.OnRun = func(run, runDir string) { _ = writeRun(base+".run.json", run, runDir) }
+	userOnLine := cfg.OnLine
+	onLine := func(line string) {
+		if userOnLine != nil {
+			userOnLine(line)
+		}
+		lines.Feed(line)
+	}
+
 	var once sync.Once
 	finish := func(code, sig int) {
 		once.Do(func() {
+			final := lines.Exit(code)
 			_ = writeOutcome(base+".outcome.json", Outcome{
-				Loop: cfg.Loop, Started: started, Ended: cfg.Now(), ExitCode: code, Signal: sig,
+				Loop: cfg.Loop, Started: started, Ended: cfg.Now(), ExitCode: code, Signal: sig, Final: final,
 			})
 		})
 	}
@@ -198,7 +214,6 @@ func Run(ctx context.Context, cfg Config, stdin io.Reader, stdout io.Writer) (in
 		go io.Copy(master, stdin) // never raw; EOF or error just ends the pump
 	}
 
-	var mu sync.Mutex
 	closed := false
 	copyDone := make(chan struct{})
 	go func() {
@@ -216,18 +231,19 @@ func Run(ctx context.Context, cfg Config, stdin io.Reader, stdout io.Writer) (in
 				stdout.Write(buf[:n])
 				logf.Write(buf[:n])
 				mu.Unlock()
-				if cfg.OnLine != nil {
-					for _, b := range buf[:n] {
-						if b == '\n' {
-							cfg.OnLine(string(line))
-							line = line[:0]
-						} else {
-							line = append(line, b)
-						}
+				for _, b := range buf[:n] {
+					if b == '\n' {
+						onLine(string(line))
+						line = line[:0]
+					} else {
+						line = append(line, b)
 					}
 				}
 			}
 			if err != nil {
+				if len(line) > 0 {
+					onLine(string(line))
+				}
 				return // EIO on the master is EOF
 			}
 		}
