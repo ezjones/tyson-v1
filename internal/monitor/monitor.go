@@ -329,7 +329,7 @@ func (m *Monitor) Loop(id string, step int) (model.LoopDetail, bool) {
 		d.Feed = append(d.Feed, model.FeedLine{Time: l.At, Who: l.Who, Kind: l.Kind, Text: l.Text})
 	}
 	ags, _ := transcript.Agents(path)
-	d.Agents = AgentRows(Input{Now: m.roots.Now(), Act: act, Agents: ags})
+	d.Agents = redactRows(AgentRows(Input{Now: m.roots.Now(), Act: act, Agents: ags}), r.secrets)
 	return d, true
 }
 
@@ -481,6 +481,15 @@ func (m *Monitor) readWrapperLog(path string) []runlog.Event {
 	}
 	ls.off += int64(end)
 	return ls.evs
+}
+
+// redactRows applies the repo's own secret globs to agent rows; transcript.Agents
+// only knows the built-in ones.
+func redactRows(rows []model.Agent, secrets []string) []model.Agent {
+	for i := range rows {
+		rows[i].Doing = transcript.Redact(rows[i].Doing, secrets)
+	}
+	return rows
 }
 
 func secretsOf(repoDir string) []string {
@@ -846,7 +855,7 @@ func (m *Monitor) build(c *cand, tree *procscan.Tree, now time.Time, waits []str
 				r.feed = append(r.feed, model.FeedLine{Time: l.At, Who: l.Who, Kind: l.Kind, Text: l.Text})
 			}
 		}
-		r.agents = AgentRows(in)
+		r.agents = redactRows(AgentRows(in), r.secrets)
 	}
 	st, phase, item, ask, wait := Classify(in)
 	stage := Stage(in, st)
