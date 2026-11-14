@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tyson loops</title>
+<link rel="stylesheet" href="/static/page.css">
+</head>
+<body data-mode="{{.Mode}}">
+<header class="top">
+  <h1>tyson</h1>
+  <nav class="counts" aria-label="filter by state">
+    <a class="count state-needs-you{{if eq .Filter "need"}} on{{end}}" href="/?state=need" data-filter="need"><b>{{.Counts.Need}}</b> need you</a>
+    <a class="count state-running{{if eq .Filter "running"}} on{{end}}" href="/?state=running" data-filter="running"><b>{{.Counts.Running}}</b> running</a>
+    <a class="count state-waiting{{if eq .Filter "waiting"}} on{{end}}" href="/?state=waiting" data-filter="waiting"><b>{{.Counts.Waiting}}</b> waiting</a>
+    <a class="count state-done{{if eq .Filter "done"}} on{{end}}" href="/?state=done" data-filter="done"><b>{{.Counts.Done}}</b> done</a>
+    {{if or .Filter .Repo}}<a class="count clear" href="/">all</a>{{end}}
+  </nav>
+</header>
+<main class="cols">
+<section id="loops" class="panel" aria-label="Loops">
+  <h2>Loops</h2>
+  <ul class="loops">
+  {{range .Loops}}
+    <li class="loop state-{{.State}}{{if .Selected}} sel{{end}}" data-loop="{{.ID}}" data-state="{{.State}}">
+      <a class="open" href="{{.Href}}">
+        <span class="icon state-{{.State}}" aria-hidden="true"></span>
+        <span class="name">{{.Repo}} · {{.Scope}}{{if .Restarts}} <span class="restarts">↻{{.Restarts}}</span>{{end}}</span>
+        <span class="state-label state-{{.State}}">{{.State}}</span>
+        {{with .Stage}}<span class="stage role-{{.Who}}">{{.Icon}} {{.Who}}</span>{{end}}
+        <span class="what"><span class="item">{{.Item}}</span> {{.Title}}</span>
+        <span class="now">{{if .Stage}}step {{.Step}} · {{.Stage.Doing}}{{else}}step {{.Step}}{{end}}</span>
+        <span class="since">{{.Ago}}</span>
+      </a>
+      {{if .Ask}}<p class="ask">{{.Ask}}</p>{{end}}
+      {{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+    </li>
+  {{else}}
+    <li class="empty">No loops.</li>
+  {{end}}
+  </ul>
+</section>
+<section id="log" class="panel" aria-label="Log">
+  <h2>Log</h2>
+  <p class="tools">
+    <a class="mode{{if eq .Mode "mixed"}} on{{end}}" href="/?mode=mixed&amp;state={{.Filter}}&amp;repo={{.Repo}}">Mixed</a>
+    <a class="mode{{if eq .Mode "project"}} on{{end}}" href="/?mode=project&amp;state={{.Filter}}&amp;repo={{.Repo}}">By project</a>
+    {{range .Repos}}<a class="repo{{if eq . $.Repo}} on{{end}}" href="/?repo={{q .}}&amp;mode={{$.Mode}}&amp;state={{$.Filter}}">{{.}}</a>{{end}}
+  </p>
+  <ol class="log">
+  {{range .Log}}
+    <li class="entry{{if .Marker}} marker marker-{{.Marker}}{{end}}" data-loop="{{.Loop}}" data-step="{{.Step}}" data-at="{{.At}}">
+      <time>{{clock .At}}</time>
+      <span class="tag">{{.Repo}}</span>
+      {{if .Marker}}<span class="mk">{{.Marker}} {{.Item}} {{.What}}</span>{{if .Desc}} <span class="desc">{{.Desc}}</span>{{end}}
+      {{else}}<span class="who role-{{.Who}}">{{.Who}}</span> <span class="text">{{.Text}}</span>{{end}}
+    </li>
+  {{else}}
+    <li class="empty">Nothing logged.</li>
+  {{end}}
+  </ol>
+</section>
+<section id="detail" class="panel" aria-label="Detail">
+  <h2>Detail</h2>
+  {{with .Detail}}
+  <div class="head state-{{.State}}" data-loop="{{.ID}}">
+    <b class="state-label state-{{.State}}">{{.State}}</b> {{.Repo}} · {{.Scope}}
+    <span class="meta">run {{.Run}} · up {{.Up}} · {{cost .Cost}} · ↻{{.Restarts}}</span>
+    {{if .Ask}}<p class="ask">{{.Ask}}</p>{{end}}
+    {{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+  </div>
+  <div class="issue">
+    <a href="{{.Issue.URL}}" rel="noopener noreferrer">{{.Issue.Ref}} {{.Issue.Title}}</a>
+    <span class="status">{{.Issue.Status}}</span>
+    {{range .Issue.Labels}}<span class="label">{{.}}</span>{{end}}
+    <ul class="accept">{{range .Issue.Accept}}<li class="{{if .Done}}done{{else}}open{{end}}">{{if .Done}}☑{{else}}☐{{end}} {{.Text}}</li>{{end}}</ul>
+    {{with .Issue.Last.Text}}<p class="last">{{.}}</p>{{end}}
+  </div>
+  <ol class="strip">
+    {{$id := .ID}}{{$cur := .StepN}}
+    {{range .Steps}}<li class="s-{{.End}}{{if eq .N $cur}} cur{{end}}" data-step="{{.N}}"><a href="/?loop={{q $id}}&amp;step={{.N}}">{{.N}} {{.Item}} {{.What}}</a></li>{{end}}
+  </ol>
+  <ul class="agents">
+    {{range .Agents}}<li class="agent role-{{.Who}}" data-state="{{.State}}"><b>{{.Who}}</b> {{.Model}} · {{.State}} · {{.Doing}}</li>{{end}}
+  </ul>
+  <ol class="feed">
+    {{range .Feed}}<li class="line role-{{.Who}}"><time>{{.Time.Local.Format "15:04:05"}}</time> <span class="who">{{.Who}}</span> <span class="kind">{{.Kind}}</span> <span class="text">{{.Text}}</span></li>{{end}}
+  </ol>
+  {{else}}
+  <p class="empty">Pick a loop.</p>
+  {{end}}
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,78 @@
+:root {
+  --role-coordinator: #5b9cff;
+  --role-implementer: #c678dd;
+  --role-reviewer: #ff7eb6;
+  --role-gate: #3fb8af;
+  --role-compare: #4fc1e9;
+  --state-running: #4fc16d;
+  --state-needs-you: #ff5f5f;
+  --state-waiting: #e5c07b;
+  --state-done: #6fcf97;
+  --state-stopped: #8a8f98;
+  --state-crashed: #ff5f5f;
+  --bg: #12141a; --panel: #1a1d26; --fg: #dfe3ea; --dim: #8a8f98; --line: #2a2e3a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, sans-serif; }
+a { color: inherit; text-decoration: none; }
+.top { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
+.top h1 { margin: 0; font-size: 1.1rem; }
+.counts { display: flex; flex-wrap: wrap; gap: .4rem; }
+.count { padding: .25rem .6rem; border: 1px solid var(--line); border-radius: 1rem; }
+.count.on { background: var(--panel); }
+.count b { margin-right: .2rem; }
+.cols { display: grid; grid-template-columns: 1fr; gap: .8rem; padding: .8rem; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: .5rem; padding: .6rem .8rem; min-width: 0; }
+.panel h2 { margin: 0 0 .5rem; font-size: .8rem; text-transform: uppercase; color: var(--dim); }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+.loop { border-top: 1px solid var(--line); padding: .5rem 0; }
+.loop.sel { background: rgba(255, 255, 255, .04); }
+.loop .open { display: grid; grid-template-columns: 1.2rem 1fr auto; gap: .1rem .5rem; align-items: baseline; }
+.loop .icon { width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid currentColor; align-self: center; }
+.loop .stage, .loop .what, .loop .now { grid-column: 2 / 4; }
+.state-label, .icon, .count.state-running b { color: inherit; }
+.state-running { color: var(--state-running); }
+.state-needs-you { color: var(--state-needs-you); }
+.state-waiting { color: var(--state-waiting); }
+.state-done { color: var(--state-done); }
+.state-stopped { color: var(--state-stopped); }
+.state-crashed { color: var(--state-crashed); }
+.icon.state-running { border-top-color: transparent; animation: spin 1s linear infinite; }
+.icon.state-needs-you { background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
+.icon.state-crashed { background: currentColor; border-radius: 0; }
+.icon.state-done { background: currentColor; }
+.icon.state-stopped { border-radius: 0; background: currentColor; }
+.icon.state-waiting { animation: fade 2s ease-in-out infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: .3; } }
+@keyframes fade { 50% { opacity: .35; } }
+.role-coordinator { color: var(--role-coordinator); }
+.role-implementer { color: var(--role-implementer); }
+.role-reviewer { color: var(--role-reviewer); }
+.role-gate { color: var(--role-gate); }
+.role-compare { color: var(--role-compare); }
+.what, .text { color: var(--fg); overflow-wrap: anywhere; }
+.since, .now, .meta, time, .kind { color: var(--dim); font-size: .85em; }
+.ask, .note { margin: .3rem 0 0 1.7rem; color: var(--state-needs-you); }
+.note { color: var(--state-crashed); }
+.tools { display: flex; flex-wrap: wrap; gap: .4rem; font-size: .85em; }
+.tools a { padding: .1rem .5rem; border: 1px solid var(--line); border-radius: .8rem; }
+.tools a.on { background: var(--bg); }
+.entry { padding: .15rem 0; overflow-wrap: anywhere; }
+.entry .tag { color: var(--dim); }
+.log, .feed { max-height: 60vh; overflow: auto; }
+.strip { display: flex; gap: .3rem; overflow-x: auto; margin: .5rem 0; }
+.strip li { white-space: nowrap; padding: .15rem .5rem; border: 1px solid var(--line); border-radius: .8rem; }
+.strip li.cur { background: var(--bg); }
+.accept .done { color: var(--state-done); }
+.label, .status { margin-left: .4rem; padding: 0 .4rem; border: 1px solid var(--line); border-radius: .6rem; font-size: .8em; }
+.empty { color: var(--dim); }
+@media (min-width: 900px) {
+  .cols { grid-template-columns: 1.2fr 1fr 1fr; align-items: start; }
+  .loop .open { grid-template-columns: 1.2rem 1.4fr auto 1fr 2fr auto; }
+  .loop .stage, .loop .what, .loop .now { grid-column: auto; }
+}
+@media (max-width: 899px) {
+  .cols { grid-template-columns: 1fr; }
+  .loop .stage { padding-left: 0; }
+}

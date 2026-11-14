@@ -64,9 +64,10 @@ func (h *HostSet) tailnetAddr() string {
 	return h.tailnet
 }
 
-// Handler serves the API. It leaves "/" and "/static/" unrouted for the web
-// page; every request still passes the Host and method checks.
-func Handler(src Source, hosts *HostSet) http.Handler {
+// Handler serves the API. The optional page handler (web.Handler) takes "/"
+// and "/static/"; web imports api, so it is passed in, not imported. Every
+// request still passes the Host and method checks.
+func Handler(src Source, hosts *HostSet, page ...http.Handler) http.Handler {
 	started := time.Now()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/loops", func(w http.ResponseWriter, r *http.Request) {
@@ -110,6 +111,9 @@ func Handler(src Source, hosts *HostSet) http.Handler {
 		}
 		writeJSON(w, nonNil(src.Log(f)))
 	})
+	if len(page) > 0 && page[0] != nil {
+		mux.Handle("/", page[0])
+	}
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src) })
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		loops := src.Snapshot()
