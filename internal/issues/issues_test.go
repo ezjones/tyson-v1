@@ -47,11 +47,15 @@ func (f *fake) n() int {
 
 type clock struct{ t time.Time }
 
-func (c *clock) now() time.Time          { return c.t }
-func (c *clock) add(d time.Duration)     { c.t = c.t.Add(d) }
-func newClock() *clock                   { return &clock{time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)} }
-func viewKey(repo string, n int) string  { return fmt.Sprintf("issue view %d -R own/%s --json title,url,state,labels,body,comments,projectItems", n, repo) }
-func listKey(repo string) string         { return fmt.Sprintf("issue list -R own/%s --label waiting-on-you --state open --json number", repo) }
+func (c *clock) now() time.Time      { return c.t }
+func (c *clock) add(d time.Duration) { c.t = c.t.Add(d) }
+func newClock() *clock               { return &clock{time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)} }
+func viewKey(repo string, n int) string {
+	return fmt.Sprintf("issue view %d -R own/%s --json title,url,state,labels,body,comments,projectItems", n, repo)
+}
+func listKey(repo string) string {
+	return fmt.Sprintf("issue list -R own/%s --label waiting-on-you --state open --json number", repo)
+}
 
 const full = `{"title":"Shimmer: Task 3: glow","url":"https://example.invalid/own/shimmer/issues/3","state":"OPEN",
 "labels":[{"name":"bug"},{"name":"shimmer"},{"name":"other"}],
@@ -78,7 +82,7 @@ func TestSummaryFields(t *testing.T) {
 	if len(is.Labels) != 3 {
 		t.Fatalf("labels %v", is.Labels)
 	}
-	want := []model.Criterion{{false, "first"}, {true, "second"}, {true, "third"}}
+	want := []model.Criterion{{Done: false, Text: "first"}, {Done: true, Text: "second"}, {Done: true, Text: "third"}}
 	if fmt.Sprint(is.Accept) != fmt.Sprint(want) {
 		t.Fatalf("accept %v", is.Accept)
 	}
