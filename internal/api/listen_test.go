@@ -180,3 +180,71 @@ func TestListenRemovesStaleSocket(t *testing.T) {
 	_, stop, _ := startListen(t, sock, none, &logbuf{})
 	stop()
 }
+
+// startHub runs the real Handler behind listen() and returns the socket path
+// and the 127.0.0.1 address.
+func startHub(t *testing.T) (sock string, tcp net.Addr) {
+	t.Helper()
+	sock = shortSock(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan []net.Addr, 1)
+	done := make(chan error, 1)
+	h := Handler(&fakeSrc{}, NewHostSet())
+	lg := &logbuf{}
+	go func() {
+		done <- listen(ctx, h, sock, 0, func() (netip.Addr, error) { return netip.Addr{}, errors.New("none") }, lg.logf, func(a []net.Addr) { ready <- a })
+	}()
+	select {
+	case a := <-ready:
+		tcp = a[1]
+	case err := <-done:
+		cancel()
+		t.Fatalf("listen returned early: %v", err)
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("not ready")
+	}
+	t.Cleanup(func() { cancel(); <-done })
+	return sock, tcp
+}
+
+func sockDo(t *testing.T, sock, method, host string) int {
+	t.Helper()
+	c := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+	}}}
+	req, _ := http.NewRequest(method, "http://hub/api/loops", nil)
+	req.Host = host
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestUnixSocketSkipsHostCheck(t *testing.T) {
+	sock, _ := startHub(t)
+	for _, h := range []string{"127.0.0.1:7433", "whatever"} {
+		if c := sockDo(t, sock, "GET", h); c != 200 {
+			t.Errorf("Host %q over socket: %d, want 200", h, c)
+		}
+	}
+}
+
+func TestUnixSocketStillReadOnly(t *testing.T) {
+	sock, _ := startHub(t)
+	if c := sockDo(t, sock, "POST", "whatever"); c != 405 {
+		t.Fatalf("POST over socket: %d, want 405", c)
+	}
+}
+
+func TestTCPStillChecksHost(t *testing.T) {
+	_, tcp := startHub(t)
+	if c := get(t, "http://"+tcp.String()+"/api/loops", "evil.example").StatusCode; c != 421 {
+		t.Fatalf("evil host over TCP: %d, want 421", c)
+	}
+	if c := get(t, "http://"+tcp.String()+"/api/loops", "127.0.0.1:7433").StatusCode; c != 421 {
+		t.Fatalf("foreign-port host over TCP: %d, want 421", c)
+	}
+}
