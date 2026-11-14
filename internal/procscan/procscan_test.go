@@ -36,7 +36,7 @@ func writeRoot(t *testing.T, procs ...fakeProc) string {
 		}
 		// fields after comm: state(3) ppid(4) pgrp(5) ... starttime(22)
 		rest := []string{"S", fmt.Sprint(p.ppid), fmt.Sprint(p.pgid)}
-		for i := 6; i < 22; i++ {
+		for i := 6; i <= 22; i++ {
 			rest = append(rest, "0")
 		}
 		rest[len(rest)-1] = fmt.Sprint(p.start)
