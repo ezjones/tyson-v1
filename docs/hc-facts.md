@@ -41,7 +41,7 @@ programs now SURVIVE kill/exit (0.1.19, see 3); `server restart --fresh` (0.1.20
 - `terminal.wait {terminal|children, output, timeout}` -> `{ended, reason(status|exit|output|timeout|message|not_started|children), status, exit_code, signal, turn}`.
   Default check-in 180s (config `wait_timeout`). A plain program with no 7501 is "working" until exit. `output` matches text printed AFTER the wait starts.
 - `terminal.send` pastes text+Enter (waits for human draft up to 60s; refuses `blocked` unless force). `keys`, `interrupt` (esc if it reports status else ctrl+c).
-- Events: `events.subscribe {terminal?, children_of?, labels?, docs?}` -> `{seq, terminals:[snapshot], channel?}`. Plain mode: connection then
+- Events: `events.subscribe {terminal?, children_of?, labels?}` (0.1.16 schema has no `docs` param) -> `{seq, terminals:[snapshot], channel?}`. Plain mode: connection then
   carries only notifications: `{"method":"event","params":{"seq","type","terminal":"t7","data":{}}}`, `heartbeat {seq}` every 15s, `missed {seq,terminals}`
   (fell behind -> re-snapshot; drop events with seq <= snapshot's). schema/README.md "Events".
   Types/data: created(whole Terminal) | lost{reason,exit_code,signal,finished_ms:null} | restarted(Terminal) | keep{keep} |
