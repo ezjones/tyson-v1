@@ -231,7 +231,7 @@ func Start(ctx context.Context, c *hc.Client, roots paths.Roots, procs []procsca
 	}
 
 	loopState := filepath.Join(roots.StateDir, "loops", id)
-	if err := os.MkdirAll(loopState, 0o755); err != nil {
+	if err := os.MkdirAll(loopState, 0o700); err != nil {
 		return zero, err
 	}
 	argv := []string{o.Self, "engine", "--loop", id, "--log-dir", filepath.Join(roots.ShareDir, "logs", id)}
@@ -265,7 +265,7 @@ func Start(ctx context.Context, c *hc.Client, roots paths.Roots, procs []procsca
 	b, err := json.Marshal(startRecord{ID: id, Repo: repo, RepoDir: repoDir, Scope: o.Scope, Family: family,
 		Knobs: knobs, Started: roots.Now().Format("2006-01-02T15:04:05Z07:00"), Terminal: term.Address})
 	if err == nil {
-		err = writeFile(filepath.Join(loopState, "start.json"), b, 0o644)
+		err = writeFile(filepath.Join(loopState, "start.json"), b, 0o600)
 	}
 	if err != nil {
 		return term, fmt.Errorf("terminal %s started, but start.json: %w", term.Address, err)
