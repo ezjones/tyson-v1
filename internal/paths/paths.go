@@ -40,6 +40,8 @@ func Default() Roots {
 		Home:           home,
 		RuntimeDir:     run,
 		CacheDir:       filepath.Join(home, ".cache", "tyson-loop"),
+		StateDir:       filepath.Join(home, ".local", "state", "tyson-loop"),
+		ShareDir:       filepath.Join(home, ".local", "share", "tyson-loop"),
 		Now:            time.Now,
 	}
 }
