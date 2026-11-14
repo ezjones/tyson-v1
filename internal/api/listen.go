@@ -97,6 +97,11 @@ func listen(ctx context.Context, h http.Handler, sock string, port int, tailnet 
 	)
 	serve := func(l net.Listener) {
 		s := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+		if l.Addr().Network() == "unix" {
+			s.ConnContext = func(ctx context.Context, _ net.Conn) context.Context {
+				return context.WithValue(ctx, unixKey{}, true)
+			}
+		}
 		srvs = append(srvs, s)
 		wg.Add(1)
 		go func() { defer wg.Done(); s.Serve(l) }()

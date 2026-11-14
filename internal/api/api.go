@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -128,7 +129,7 @@ func Handler(src Source, hosts *HostSet, page ...http.Handler) http.Handler {
 		})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !hosts.OK(r.Host) {
+		if !onUnixSocket(r.Context()) && !hosts.OK(r.Host) {
 			http.Error(w, "misdirected request", http.StatusMisdirectedRequest)
 			return
 		}
@@ -140,6 +141,14 @@ func Handler(src Source, hosts *HostSet, page ...http.Handler) http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
+
+// unixKey marks requests that arrived on the hub's unix socket. Only the
+// server's ConnContext sets it; nothing a client sends can. The socket is
+// 0600 in a 0700 dir, so a browser cannot reach it and the DNS-rebinding
+// Host check does not apply.
+type unixKey struct{}
+
+func onUnixSocket(ctx context.Context) bool { v, _ := ctx.Value(unixKey{}).(bool); return v }
 
 func nonNil[T any](s []T) []T {
 	if s == nil {
