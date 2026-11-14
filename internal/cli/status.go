@@ -14,8 +14,8 @@ import (
 	"os"
 	"strings"
 	"syscall"
-	"unicode"
 	"time"
+	"unicode"
 
 	"github.com/ezjones/tyson-loop/internal/model"
 )
