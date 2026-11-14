@@ -385,7 +385,6 @@ type cand struct {
 	procs     []procscan.Proc
 	activity  time.Time // newest file change of the run
 	classify  bool
-	shown     bool
 	id        string
 	liveN     map[int]bool
 	loop      model.Loop
