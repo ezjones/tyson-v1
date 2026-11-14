@@ -313,13 +313,6 @@ func resetClock(text string) string {
 	return fmt.Sprintf("%02d:%02d", h, min)
 }
 
-// source is where the loop's current work shows: an agent, a child process
-// or the coordinator.
-type source struct {
-	who, icon, doing string
-	working          bool
-}
-
 func clip(s string, n int) string {
 	r := []rune(s)
 	if len(r) > n {
