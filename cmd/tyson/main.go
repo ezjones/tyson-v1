@@ -20,6 +20,7 @@ import (
 
 	"github.com/ezjones/tyson-loop/internal/api"
 	"github.com/ezjones/tyson-loop/internal/hc"
+	"github.com/ezjones/tyson-loop/internal/install"
 	"github.com/ezjones/tyson-loop/internal/issues"
 	"github.com/ezjones/tyson-loop/internal/launch"
 	"github.com/ezjones/tyson-loop/internal/monitor"
@@ -31,7 +32,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
+const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -52,6 +53,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runStop(args[1:], stdout, stderr)
 	case "attach":
 		return runAttach(args[1:], stderr, syscall.Exec)
+	case "install-herdr":
+		return runInstallHerdr(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "tyson: unknown subcommand %q\n%s", args[0], usage)
 		return 2
@@ -280,6 +283,26 @@ func runAttach(args []string, stderr io.Writer, execFn func(string, []string, []
 	err = execFn(hcPath, []string{"hc", "attach", "ty-" + launch.ResolveID(args[0])}, os.Environ())
 	fmt.Fprintf(stderr, "tyson: %v\n", err)
 	return 1
+}
+
+func runInstallHerdr(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("install-herdr", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	src := fs.String("src", ".", "repo checkout holding herdr/desktop")
+	dest := fs.String("dest", "", "herdr-app config dir (default: the single /mnt/c/Users/*/.config/herdr-app)")
+	dry := fs.Bool("dry-run", false, "print the paths without writing")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	if err := install.Herdr(*src, "/mnt/c/Users", *dest, *dry, stdout); err != nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 func main() {

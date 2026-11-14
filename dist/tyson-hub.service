@@ -1,0 +1,11 @@
+[Unit]
+Description=tyson hub
+
+[Service]
+ExecStart=%h/.local/bin/tyson hub
+Restart=on-failure
+RestartSec=10
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target
