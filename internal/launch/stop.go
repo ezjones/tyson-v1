@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/ezjones/tyson-loop/internal/paths"
 	"github.com/ezjones/tyson-loop/internal/wrap"
@@ -27,11 +29,13 @@ func Stop(roots paths.Roots, id string) (string, error) {
 	}
 	var sj struct {
 		RepoDir string `json:"repoDir"`
+		Started string `json:"started"`
 	}
 	if err := json.Unmarshal(b, &sj); err != nil || !filepath.IsAbs(sj.RepoDir) {
 		return "", fmt.Errorf("loop %q: bad start.json", id)
 	}
 	recs, _ := filepath.Glob(filepath.Join(roots.ShareDir, "logs", id, "*.run.json"))
+	recs = sinceStart(recs, sj.Started)
 	if len(recs) == 0 {
 		return "", errors.New("the run has not started yet; try again in a few seconds")
 	}
@@ -56,4 +60,26 @@ func Stop(roots paths.Roots, id string) (string, error) {
 		return "", err
 	}
 	return stop, nil
+}
+
+// startSlack is how far a run record's stamp may precede this start's time.
+const startSlack = 5 * time.Second
+
+// sinceStart drops run records written before this start (a loop id is reused
+// once its old terminal is gone). A record's name is its local-time stamp. An
+// unparseable start time keeps every record.
+func sinceStart(recs []string, started string) []string {
+	st, err := time.Parse(time.RFC3339, started)
+	if err != nil {
+		return recs
+	}
+	var out []string
+	for _, r := range recs {
+		stamp := strings.TrimSuffix(filepath.Base(r), ".run.json")
+		ts, err := time.ParseInLocation("20060102-150405", stamp, time.Local)
+		if err == nil && !ts.Before(st.Add(-startSlack)) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
