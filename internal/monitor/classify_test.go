@@ -364,3 +364,114 @@ func TestAgentRows(t *testing.T) {
 		}
 	}
 }
+
+// stepTree builds a synthetic tree under one step claude (pid 50).
+type stepTree struct {
+	procs []procscan.Proc
+	next  int
+}
+
+func newStepTree() *stepTree { return &stepTree{next: 100} }
+
+func (s *stepTree) add(ppid int, start time.Duration, argv ...string) int {
+	s.next++
+	s.procs = append(s.procs, procscan.Proc{PID: s.next, PPID: ppid, Argv: argv, Start: t0.Add(start)})
+	return s.next
+}
+
+// gate adds the betaweb e2e gate tree: 36 processes in all.
+func (s *stepTree) gate(start time.Duration) {
+	zsh := s.add(50, start, "zsh", "-c", "source env && tools/gate.sh --full")
+	g := s.add(zsh, start, "bash", "tools/gate.sh", "--full")
+	runner := s.add(g, start, "node", "/w/node_modules/.bin/playwright", "test")
+	for i := 0; i < 4; i++ {
+		w := s.add(runner, start, "node", "/w/node_modules/playwright/lib/workerProcessEntry.js")
+		c := s.add(w, start, "/home/u/.cache/ms-playwright/chrome-headless-shell", "--headless")
+		for j := 0; j < 6; j++ {
+			s.add(c, start, "/home/u/.cache/ms-playwright/chrome-headless-shell", "--type=renderer")
+		}
+	}
+	s.add(runner, start, "node", "wrangler", "dev")
+}
+
+func (s *stepTree) input() Input {
+	in := base()
+	in.Steps = steps(liveStep(4, "shimmer#4"))
+	in.StepProcs = []procscan.Proc{{PID: 50, Start: t0.Add(-12 * time.Minute)}}
+	in.Children = s.procs
+	return in
+}
+
+func processRows(in Input) []model.Agent {
+	var out []model.Agent
+	for _, r := range AgentRows(in) {
+		if r.Kind == "process" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func TestStepRowsGateGroupsE2E(t *testing.T) {
+	s := newStepTree()
+	s.gate(-3 * time.Minute)
+	rows := processRows(s.input())
+	if len(rows) != 1 {
+		t.Fatalf("want 1 process row, got %d: %+v", len(rows), rows)
+	}
+	r := rows[0]
+	if r.Who != "gate" || !strings.HasPrefix(r.Doing, "bash tools/gate.sh --full") || !strings.HasSuffix(r.Doing, " · 36 processes") {
+		t.Fatalf("row: %+v", r)
+	}
+	if r.Mins != 3 {
+		t.Fatalf("mins = %d", r.Mins)
+	}
+}
+
+func TestStepRowsSkipMCP(t *testing.T) {
+	s := newStepTree()
+	n := s.add(50, -time.Minute, "npm", "exec", "@playwright/mcp@latest")
+	m := s.add(n, -time.Minute, "node", "/w/node_modules/.bin/playwright-mcp")
+	s.add(m, -time.Minute, "/home/u/.cache/ms-playwright/chromium", "--headless")
+	in := s.input()
+	if rows := processRows(in); len(rows) != 0 {
+		t.Fatalf("want no process rows, got %+v", rows)
+	}
+	if got := Stage(in, "running"); got.Who == "compare" {
+		t.Fatalf("phase is compare: %+v", got)
+	}
+}
+
+func TestStepRowsStandaloneCompare(t *testing.T) {
+	s := newStepTree()
+	c := s.add(50, -time.Minute, "node", "scripts/compare.mjs")
+	s.add(c, -time.Minute, "/home/u/.cache/ms-playwright/chromium", "--headless")
+	rows := processRows(s.input())
+	if len(rows) != 1 || rows[0].Who != "compare" || !strings.HasSuffix(rows[0].Doing, " · 2 processes") {
+		t.Fatalf("rows: %+v", rows)
+	}
+}
+
+func TestStepRowsTwoStages(t *testing.T) {
+	s := newStepTree()
+	s.gate(-5 * time.Minute)
+	s.add(50, -time.Minute, "cargo", "build", "--release")
+	in := s.input()
+	rows := processRows(in)
+	if len(rows) != 2 {
+		t.Fatalf("want 2 rows, got %+v", rows)
+	}
+	gate, build := rows[0], rows[1]
+	if rows[0].Who == "build" {
+		gate, build = rows[1], rows[0]
+	}
+	if gate.Who != "gate" || !strings.HasSuffix(gate.Doing, " · 36 processes") {
+		t.Fatalf("gate: %+v", gate)
+	}
+	if build.Who != "build" || !strings.HasSuffix(build.Doing, " · 1 process") {
+		t.Fatalf("build: %+v", build)
+	}
+	if got := Stage(in, "running"); got.Who != "build" || got.Doing != "cargo build --release" {
+		t.Fatalf("phase: %+v", got)
+	}
+}
