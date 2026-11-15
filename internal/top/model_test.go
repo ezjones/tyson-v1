@@ -112,19 +112,19 @@ func TestHubDownRetries(t *testing.T) {
 	m, _ = step(t, m, logsMsg{entry(1, "one"), entry(2, "two")})
 	m, _ = step(t, m, logMsg(entry(3, "three")))
 
-	m, cmd := step(t, m, hubDownMsg{err: fmt.Errorf("hub not running (no /x.sock)")})
+	m, cmd := step(t, m, hubDownMsg{err: fmt.Errorf("hub not running (/x.sock)")})
 	if cmd == nil {
 		t.Fatal("hubDownMsg schedules a retry")
 	}
 	v := m.View().Content
-	if !strings.Contains(v, "hub not running (no /x.sock)") {
+	if !strings.Contains(v, "hub not running (/x.sock)") {
 		t.Fatalf("no hub-down line:\n%s", v)
 	}
 	if !strings.Contains(v, "r-a") {
 		t.Fatalf("last data dropped:\n%s", v)
 	}
 	// A second failure while a retry is pending does not stack another timer.
-	m, cmd = step(t, m, hubDownMsg{err: fmt.Errorf("hub not running (no /x.sock)")})
+	m, cmd = step(t, m, hubDownMsg{err: fmt.Errorf("hub not running (/x.sock)")})
 	if cmd != nil {
 		t.Fatal("second hubDownMsg while waiting schedules nothing")
 	}

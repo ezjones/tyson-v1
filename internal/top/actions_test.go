@@ -105,12 +105,12 @@ func TestStopFinishedRowRefused(t *testing.T) {
 		if strings.Contains(text(m), "y/n") {
 			t.Fatalf("%s: confirm offered:\n%s", st, text(m))
 		}
+		if !strings.Contains(text(m), "finished") {
+			t.Fatalf("%s: no refusal shown:\n%s", st, text(m))
+		}
 		m, _ = step(t, m, key("y"))
 		if len(c.stops) != 0 {
 			t.Fatalf("%s: Stop called", st)
-		}
-		if !strings.Contains(text(m), "finished") {
-			t.Fatalf("%s: no refusal shown:\n%s", st, text(m))
 		}
 	}
 }

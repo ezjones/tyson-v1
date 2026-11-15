@@ -28,6 +28,7 @@ import (
 	"github.com/ezjones/tyson-loop/internal/monitor"
 	"github.com/ezjones/tyson-loop/internal/paths"
 	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-loop/internal/top"
 	"github.com/ezjones/tyson-loop/internal/web"
 	"github.com/ezjones/tyson-loop/internal/wrap"
 )
@@ -35,7 +36,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
+const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | top | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -58,6 +59,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runAttach(args[1:], stderr, syscall.Exec)
 	case "status", "log", "watch":
 		return runCLI(args[0], args[1:], stdout, stderr)
+	case "top":
+		return runTop(args[1:], stdout, stderr)
 	case "install-herdr":
 		return runInstallHerdr(args[1:], stdout, stderr)
 	default:
@@ -360,9 +363,52 @@ func runCLI(cmd string, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// topStop is the Stop action of tyson top (stub).
+// topStop is the Stop action of tyson top: the row's run must be the loop's
+// current run; launch.Stop is the only writer.
 func topStop(roots paths.Roots) func(loopID, run string) (string, error) {
-	return func(loopID, run string) (string, error) { return "", nil }
+	return func(loopID, run string) (string, error) {
+		cur, err := launch.CurrentRun(roots, loopID)
+		if err != nil {
+			return "", err
+		}
+		if cur != run {
+			return "", fmt.Errorf("run %s is not loop %s's current run", run, loopID)
+		}
+		return launch.Stop(roots, loopID)
+	}
+}
+
+func runTop(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("top", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, "usage: tyson top\n\n"+top.HelpText)
+			return 0
+		}
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	roots := paths.Default()
+	c := cli.Client{Sock: filepath.Join(roots.RuntimeDir, "tyson-loop", "hub.sock")}
+	err = top.Run(c, top.Options{
+		Attach: func(id string) *exec.Cmd { return exec.Command(self, "attach", id) },
+		Stop:   topStop(roots),
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 func main() {

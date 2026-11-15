@@ -183,8 +183,32 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.query = m.input.Value()
 		return m.refit(), cmd
 	}
+	if m.confirm != nil {
+		return m.answerConfirm(s), nil
+	}
+	if m.help {
+		m.help = false
+		return m, nil
+	}
+	m.status = ""
+	switch s {
+	case "q":
+		m.cancel()
+		return m, tea.Quit
+	case "?":
+		m.help = true
+		return m, nil
+	case "r":
+		return m, m.fetchAll()
+	}
 	if m.view == "log" {
 		return m.logKey(s), nil
+	}
+	switch s {
+	case "a":
+		return m.attach()
+	case "s":
+		return m.askStop(), nil
 	}
 	v := m.visible()
 	idx := max(0, indexIn(v, m.selected))

@@ -93,6 +93,10 @@ type Model struct {
 	following bool
 	// retrying: a retry timer is pending.
 	retrying bool
+	opts     Options
+	help     bool
+	status   string   // the action line, shown on the last row
+	confirm  *confirm // a pending stop, answered with y
 }
 
 // New returns the model. Init starts the data commands and the follower.
@@ -100,7 +104,7 @@ func New(c cli.Client, o Options) Model {
 	ctx, cancel := context.WithCancel(context.Background())
 	in := textinput.New()
 	in.Prompt = "/ "
-	return Model{c: c, ctx: ctx, cancel: cancel, events: make(chan tea.Msg, 64), view: "list", following: true, input: in}
+	return Model{opts: o, c: c, ctx: ctx, cancel: cancel, events: make(chan tea.Msg, 64), view: "list", following: true, input: in}
 }
 
 // Run runs the dashboard until the user quits.
@@ -249,7 +253,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.health = Health(msg)
 		m.errLine = ""
 	case hubDownMsg:
-		m.errLine = msg.err.Error()
+		m.errLine = downLine(msg.err)
 		if !m.retrying {
 			m.retrying = true
 			return m, retryAfter()
@@ -260,13 +264,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil {
-			m.errLine = msg.err.Error()
+			m.errLine = downLine(msg.err)
 		} else {
 			m.errLine = "hub event stream ended"
 		}
 		if !m.retrying {
 			m.retrying = true
 			return m, retryAfter()
+		}
+	case attachDoneMsg:
+		if msg.err != nil {
+			m.status = "attach: " + msg.err.Error()
 		}
 	case retryMsg:
 		m.retrying = false
@@ -289,8 +297,18 @@ func (m Model) clip(s string) string {
 
 func (m Model) View() tea.View {
 	lines := m.screen()
+	if m.help {
+		lines = helpLines()
+	}
 	if m.height > 0 && len(lines) > m.height {
 		lines = lines[:m.height]
+	}
+	if line := m.actionLine(); line != "" {
+		if m.height > 0 && len(lines) >= m.height {
+			lines[len(lines)-1] = line
+		} else {
+			lines = append(lines, line)
+		}
 	}
 	for i := range lines {
 		lines[i] = m.clip(lines[i])
@@ -299,4 +317,10 @@ func (m Model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	return v
+}
+
+// downLine is the hub-down line: `hub not running (<socket>)` (the CLI's own
+// error says `(no <socket>)`).
+func downLine(err error) string {
+	return strings.Replace(err.Error(), "hub not running (no ", "hub not running (", 1)
 }
