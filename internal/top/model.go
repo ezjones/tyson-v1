@@ -3,14 +3,12 @@
 package top
 
 import (
+	"charm.land/bubbles/v2/textinput"
 	"context"
-	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/ezjones/tyson-loop/internal/cli"
 	"github.com/ezjones/tyson-loop/internal/model"
@@ -72,6 +70,11 @@ type Model struct {
 	height      int
 	errLine     string
 	stateFilter string
+	repoFilter  string
+	query       string
+	querying    bool
+	input       textinput.Model
+	top         int // scroll offset of the list, in rows
 	health      Health
 	// following: a follower goroutine is running (until its followDoneMsg).
 	following bool
@@ -82,7 +85,9 @@ type Model struct {
 // New returns the model. Init starts the data commands and the follower.
 func New(c cli.Client, o Options) Model {
 	ctx, cancel := context.WithCancel(context.Background())
-	return Model{c: c, ctx: ctx, cancel: cancel, events: make(chan tea.Msg, 64), view: "list", following: true}
+	in := textinput.New()
+	in.Prompt = "/ "
+	return Model{c: c, ctx: ctx, cancel: cancel, events: make(chan tea.Msg, 64), view: "list", following: true, input: in}
 }
 
 // Run runs the dashboard until the user quits.
@@ -161,17 +166,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return nm, tea.Batch(cmd, waitEvent(m.events))
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.input.SetWidth(max(1, msg.Width-3))
+		return m.refit(), nil
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			m.cancel()
-			return m, tea.Quit
-		}
+		return m.handleKey(msg)
+	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		return m.handleMouse(msg), nil
 	case loopsMsg:
 		old := m.indexOf(m.selected)
 		m.loops = append([]model.Loop(nil), msg...)
 		m.errLine = ""
-		return m.fixSelection(old), nil
+		return m.fixSelection(old).refit(), nil
 	case loopMsg:
 		old := m.indexOf(m.selected)
 		loops := append([]model.Loop(nil), m.loops...)
@@ -253,29 +258,12 @@ func (m Model) clip(s string) string {
 }
 
 func (m Model) View() tea.View {
-	head := fmt.Sprintf("tyson top  %d loops", len(m.loops))
-	if m.health.OK {
-		head += fmt.Sprintf("  hub up %s", cli.Clean(m.health.Up))
-	}
-	lines := []string{m.clip(lipgloss.NewStyle().Bold(true).Render(head))}
-	if m.errLine != "" {
-		lines = append(lines, m.clip(cli.Clean(m.errLine)))
-	}
-	now := m.c.Now
-	for _, l := range m.loops {
-		mark := " "
-		if l.ID == m.selected {
-			mark = ">"
-		}
-		t := time.Now()
-		if now != nil {
-			t = now()
-		}
-		lines = append(lines, m.clip(fmt.Sprintf("%s%s %s · %s  %s  %s  step %d  %s  %s", mark, cli.Icon(l.State),
-			cli.Clean(l.Repo), cli.Clean(l.Scope), cli.Clean(l.State), cli.Clean(l.Item), l.Step, cli.Since(t, l.Since), cli.Clean(l.ID))))
-	}
+	lines := m.listView()
 	if m.height > 0 && len(lines) > m.height {
 		lines = lines[:m.height]
+	}
+	for i := range lines {
+		lines[i] = m.clip(lines[i])
 	}
 	v := tea.NewView(strings.Join(lines, "\n"))
 	v.AltScreen = true

@@ -143,6 +143,7 @@ func TestFilterByStateRepoAndQuery(t *testing.T) {
 
 func TestKeysAndWheel(t *testing.T) {
 	m := newModel(t)
+	m, _ = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 11}) // room for 4 two-line rows
 	m, _ = step(t, m, loopsMsg(eight()))
 	m, _ = step(t, m, key("g"))
 	if m.selected != "n1" {
