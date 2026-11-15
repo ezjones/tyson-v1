@@ -26,6 +26,7 @@ type Info struct {
 	Source   string // hc (started by tyson start) or legacy
 	Terminal string // hc loops only
 	LoopID   string // hc loops only
+	Runner   string // from start.json: hc, tmux; empty means hc
 	LogPath  string // the wrapper log, hc loops only
 	PID      int
 	Started  time.Time

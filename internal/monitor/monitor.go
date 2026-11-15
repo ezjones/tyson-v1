@@ -894,7 +894,7 @@ func (m *Monitor) build(c *cand, tree *procscan.Tree, now time.Time, waits []str
 	stage := Stage(in, st)
 
 	l := model.Loop{LoopID: c.info.LoopID, Repo: c.repo, Host: c.info.Host, Scope: orAll(c.scope), State: st, Item: item, Phase: phase,
-		Ask: ask, Wait: wait, Note: c.info.Note, Run: c.run.ID, Cost: c.run.Cost(), Family: c.info.Family,
+		Ask: ask, Wait: wait, Note: c.info.Note, Run: c.run.ID, Cost: c.run.Cost(), Family: c.info.Family, Runner: c.info.Runner,
 		Stage: &stage, Steps: c.steps}
 	if l.Steps == nil {
 		l.Steps = []model.Step{}

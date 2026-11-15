@@ -50,6 +50,7 @@ type Loop struct {
 	Cost     float64 `json:"cost"`
 	Restarts int     `json:"restarts"`
 	Family   string  `json:"family,omitempty"`
+	Runner   string  `json:"runner,omitempty"` // hc or tmux; empty means hc or a loop tyson did not start
 	Stage    *Stage  `json:"stage,omitempty"`
 	Steps    []Step  `json:"steps"`
 }
