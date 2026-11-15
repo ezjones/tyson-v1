@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ezjones/tyson-loop/internal/api"
@@ -23,7 +24,7 @@ import (
 //go:embed page.html
 var pageHTML string
 
-//go:embed page.css page.js
+//go:embed page.css page.js icons
 var static embed.FS
 
 var tmpl = template.Must(template.New("page").Funcs(template.FuncMap{
@@ -39,7 +40,7 @@ const logLimit = 200
 // group maps a state to the count that holds it.
 func group(state string) string {
 	switch state {
-	case "needs-you", "crashed":
+	case "needs-you":
 		return "need"
 	case "done", "stopped":
 		return "done"
@@ -49,13 +50,19 @@ func group(state string) string {
 
 var stateRank = map[string]int{"needs-you": 0, "crashed": 1, "running": 2, "waiting": 3, "done": 4, "stopped": 5}
 
-type counts struct{ Need, Running, Waiting, Done int }
+type counts struct{ Need, Running, Waiting, Crashed, Done int }
 
 type row struct {
 	model.Loop
-	Ago      string
-	Selected bool
-	Href     string
+	Ago        string
+	Selected   bool
+	Href       string
+	StateIcon  string // icon file name (without .svg) for the state
+	StageIcon  string
+	StageLabel string
+	StageClass string // role-<who> while that agent works, else tone-<colour>
+	Doing      string // what line 2 says after "step N"
+	ItemURL    string // the GitHub issue, http(s) only, or ""
 }
 
 type view struct {
@@ -69,6 +76,115 @@ type view struct {
 	DetailAt string
 	Log      []model.LogEntry
 	Now      int64
+	Log_     bool // the Log tab is open
+	NRepos   int
+	NLoops   int
+}
+
+// Link builds a page URL that keeps the current view, filters and mode, with
+// the given key/value pairs overriding (empty value drops the key).
+func (v view) Link(kv ...string) string {
+	p := map[string]string{"state": v.Filter, "repo": v.Repo}
+	if v.Log_ {
+		p["view"] = "log"
+	}
+	if v.Mode == "project" {
+		p["mode"] = "project"
+	}
+	for i := 0; i+1 < len(kv); i += 2 {
+		p[kv[i]] = kv[i+1]
+	}
+	if p["mode"] == "mixed" {
+		delete(p, "mode")
+	}
+	var parts []string
+	for _, k := range []string{"view", "state", "repo", "mode", "loop", "step"} {
+		if p[k] != "" {
+			parts = append(parts, k+"="+url.QueryEscape(p[k]))
+		}
+	}
+	if len(parts) == 0 {
+		return "/"
+	}
+	return "/?" + strings.Join(parts, "&")
+}
+
+var knownIcons = map[string]bool{"coordinator": true, "implementer": true, "reviewer": true, "gate": true, "compare": true,
+	"you": true, "hourglass": true, "land": true, "stop": true, "alert": true}
+var knownRoles = map[string]bool{"coordinator": true, "implementer": true, "reviewer": true, "gate": true, "compare": true}
+
+// stateIcon is the one icon that stands for a state in a row.
+func stateIcon(state string) string {
+	switch state {
+	case "running":
+		return "ring"
+	case "needs-you", "crashed":
+		return "alert"
+	case "waiting":
+		return "pause"
+	case "done":
+		return "done"
+	}
+	return "stop"
+}
+
+// stage mirrors the herdr mod's stage(): the chip (icon, label, colour class)
+// and the line-2 text. The note never appears here; crashed shows its phase.
+func stage(l model.Loop) (icon, label, class, doing string) {
+	tone := map[string]string{"needs-you": "tone-blocked", "crashed": "tone-blocked", "waiting": "tone-wait", "done": "tone-done"}[l.State]
+	if tone == "" {
+		tone = "tone-dim"
+	}
+	if st := l.Stage; st != nil {
+		icon = st.Icon
+		if !knownIcons[icon] {
+			icon = "coordinator"
+		}
+		class = tone
+		if st.Working {
+			class = "role-muted"
+			if knownRoles[st.Who] {
+				class = "role-" + st.Who
+			}
+		}
+		return icon, st.Who, class, st.Doing
+	}
+	switch l.State {
+	case "needs-you":
+		return "you", "you", tone, l.Phase
+	case "waiting":
+		d := l.Phase
+		if l.Wait != "" {
+			d = l.Phase + " · " + l.Wait
+		}
+		return "hourglass", "idle", tone, d
+	case "done":
+		return "land", "ready to land", tone, l.Phase
+	case "crashed":
+		return "alert", "crashed", tone, l.Phase
+	case "stopped":
+		return "stop", "stopped", tone, l.Phase
+	}
+	return "coordinator", "coordinator", "role-coordinator", l.Phase
+}
+
+// itemURL is the GitHub issue of an item such as "repo#12" (the mod's rule:
+// owner ezjones unless the ref names owner/repo), or "" when it has no number.
+func itemURL(l model.Loop) string {
+	name, num, ok := strings.Cut(l.Item, "#")
+	if !ok || num == "" {
+		return ""
+	}
+	if _, err := strconv.Atoi(num); err != nil {
+		return ""
+	}
+	if name == "" {
+		name = l.Repo
+	}
+	if !strings.Contains(name, "/") {
+		name = "acme/" + name
+	}
+	return "https://github.com/" + name + "/issues/" + num
 }
 
 // Handler serves GET / and /static/*.
@@ -83,6 +199,7 @@ func Handler(src api.Source) http.Handler {
 func page(w http.ResponseWriter, r *http.Request, src api.Source) {
 	q := r.URL.Query()
 	v := view{Filter: q.Get("state"), Repo: q.Get("repo"), Mode: q.Get("mode"), Now: time.Now().UnixMilli()}
+	v.Log_ = q.Get("view") == "log"
 	if v.Mode != "project" {
 		v.Mode = "mixed"
 	}
@@ -98,6 +215,8 @@ func page(w http.ResponseWriter, r *http.Request, src api.Source) {
 			v.Counts.Running++
 		case "waiting":
 			v.Counts.Waiting++
+		case "crashed":
+			v.Counts.Crashed++
 		case "done":
 			v.Counts.Done++
 		}
@@ -108,9 +227,12 @@ func page(w http.ResponseWriter, r *http.Request, src api.Source) {
 		if (v.Filter != "" && group(l.State) != v.Filter) || (v.Repo != "" && l.Repo != v.Repo) {
 			continue
 		}
-		v.Loops = append(v.Loops, row{Loop: l, Ago: ago(v.Now - l.Since), Selected: l.ID == sel,
-			Href: "/?" + url.Values{"loop": {l.ID}, "state": {v.Filter}, "repo": {v.Repo}, "mode": {v.Mode}}.Encode()})
+		r := row{Loop: l, Ago: ago(v.Now - l.Since), Selected: l.ID == sel, Href: v.Link("loop", l.ID),
+			StateIcon: stateIcon(l.State), ItemURL: itemURL(l)}
+		r.StageIcon, r.StageLabel, r.StageClass, r.Doing = stage(l)
+		v.Loops = append(v.Loops, r)
 	}
+	v.NLoops, v.NRepos = len(loops), len(v.Repos)
 	sort.Strings(v.Repos)
 	if sel != "" {
 		step := 0

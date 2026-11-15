@@ -139,7 +139,7 @@ func TestCrashedRow(t *testing.T) {
 	if j := strings.Index(row, "</li>"); j > 0 {
 		row = row[:j]
 	}
-	for _, want := range []string{"state-crashed", "crashed", "exit 137 after step 4", "Broken run"} {
+	for _, want := range []string{"state-crashed", "crashed", "Broken run"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("crashed row lacks %q", want)
 		}
@@ -151,9 +151,16 @@ func TestCrashedRow(t *testing.T) {
 	if strings.Contains(row, "%!") || strings.Contains(row, "<nil>") {
 		t.Error("template artefact in crashed row")
 	}
-	// filtering by the need-you count shows crashed and needs-you, hides running
-	_, f, _ := fetch(t, Handler(&fakeSrc{loops: loopsFixture()}), "/?state=need")
-	if !strings.Contains(f, "example/gamma") || strings.Contains(f, "Add the thing") {
+	if strings.Contains(row, "exit 137 after step 4") {
+		t.Error("the note is in the row; it belongs to the detail only")
+	}
+	// crashed has its own count and filter; the need-you filter holds needs-you only
+	_, f, _ := fetch(t, Handler(&fakeSrc{loops: loopsFixture()}), "/?state=crashed")
+	if !strings.Contains(f, "Broken run") || strings.Contains(f, "Add the thing") || strings.Contains(f, "Pick a name") {
+		t.Error("state=crashed filter wrong")
+	}
+	_, f, _ = fetch(t, Handler(&fakeSrc{loops: loopsFixture()}), "/?state=need")
+	if !strings.Contains(f, "Pick a name") || strings.Contains(f, "Broken run") {
 		t.Error("state=need filter wrong")
 	}
 }

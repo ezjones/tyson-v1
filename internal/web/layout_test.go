@@ -191,9 +191,6 @@ func TestTabsAndBackLink(t *testing.T) {
 	if !strings.Contains(body, `href="/?view=log`) || !strings.Contains(body, `class="tab on"`) {
 		t.Error("Loops/Log tabs missing")
 	}
-	if strings.Contains(body, `class="back"`) {
-		t.Error("back link without an open loop")
-	}
 	_, open, _ := fetch(t, h, "/?loop=example/gamma%239")
 	if !strings.Contains(open, `class="back"`) || !strings.Contains(open, "has-detail") {
 		t.Error("open loop lacks the back link or the single-column marker")

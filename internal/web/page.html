@@ -6,46 +6,51 @@
 <title>tyson loops</title>
 <link rel="stylesheet" href="/static/page.css">
 </head>
-<body data-mode="{{.Mode}}">
+<body data-mode="{{.Mode}}" class="{{if .Detail}}has-detail{{end}}">
 <header class="top">
-  <h1>tyson</h1>
-  <nav class="counts" aria-label="filter by state">
-    <a class="count state-needs-you{{if eq .Filter "need"}} on{{end}}" href="/?state=need" data-filter="need"><b>{{.Counts.Need}}</b> need you</a>
-    <a class="count state-running{{if eq .Filter "running"}} on{{end}}" href="/?state=running" data-filter="running"><b>{{.Counts.Running}}</b> running</a>
-    <a class="count state-waiting{{if eq .Filter "waiting"}} on{{end}}" href="/?state=waiting" data-filter="waiting"><b>{{.Counts.Waiting}}</b> waiting</a>
-    <a class="count state-done{{if eq .Filter "done"}} on{{end}}" href="/?state=done" data-filter="done"><b>{{.Counts.Done}}</b> done</a>
-    {{if or .Filter .Repo}}<a class="count clear" href="/">all</a>{{end}}
-  </nav>
+  <div class="bar">
+    <h1>Loops</h1>
+    <nav class="tabs" aria-label="view">
+      <a class="tab{{if not .Log_}} on{{end}}" href="{{.Link "view" ""}}" data-view="loops">Loops</a>
+      <a class="tab{{if .Log_}} on{{end}}" href="{{.Link "view" "log"}}" data-view="log">Log</a>
+    </nav>
+  </div>
+  <div class="bar2">
+    <nav class="counts" aria-label="filter by state">
+      <a class="count state-needs-you{{if eq .Filter "need"}} on{{end}}" href="{{.Link "state" "need"}}" data-filter="need"><b>{{.Counts.Need}}</b> need you</a>
+      <a class="count state-running{{if eq .Filter "running"}} on{{end}}" href="{{.Link "state" "running"}}" data-filter="running"><b>{{.Counts.Running}}</b> running</a>
+      <a class="count state-waiting{{if eq .Filter "waiting"}} on{{end}}" href="{{.Link "state" "waiting"}}" data-filter="waiting"><b>{{.Counts.Waiting}}</b> waiting</a>
+      <a class="count state-crashed{{if eq .Filter "crashed"}} on{{end}}" href="{{.Link "state" "crashed"}}" data-filter="crashed"><b>{{.Counts.Crashed}}</b> crashed</a>
+      <a class="count state-done{{if eq .Filter "done"}} on{{end}}" href="{{.Link "state" "done"}}" data-filter="done"><b>{{.Counts.Done}}</b> done</a>
+      {{if or .Filter .Repo}}<a class="count clear" href="{{.Link "state" "" "repo" ""}}">show all</a>{{end}}
+    </nav>
+    <span class="hub" id="hub">hub: up · {{.NRepos}} repos · {{.NLoops}} loops</span>
+  </div>
 </header>
 <main class="cols">
-<section id="loops" class="panel" aria-label="Loops">
-  <h2>Loops</h2>
+<div class="pane left">
+<section id="loops" class="panel" aria-label="Loops"{{if .Log_}} hidden{{end}}>
   <ul class="loops">
   {{range .Loops}}
     <li class="loop state-{{.State}}{{if .Selected}} sel{{end}}" data-loop="{{.ID}}" data-state="{{.State}}">
-      <a class="open" href="{{.Href}}">
-        <span class="icon state-{{.State}}" aria-hidden="true"></span>
-        <span class="name">{{.Repo}} · {{.Scope}}{{if .Restarts}} <span class="restarts">↻{{.Restarts}}</span>{{end}}</span>
-        <span class="state-label state-{{.State}}">{{.State}}</span>
-        {{with .Stage}}<span class="stage role-{{.Who}}">{{.Icon}} {{.Who}}</span>{{end}}
-        <span class="what"><span class="item">{{.Item}}</span> {{.Title}}</span>
-        <span class="now">{{if .Stage}}step {{.Step}} · {{.Stage.Doing}}{{else}}step {{.Step}}{{end}}</span>
-        <span class="since">{{.Ago}}</span>
-      </a>
-      {{if .Ask}}<p class="ask">{{.Ask}}</p>{{end}}
-      {{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+      <span class="ic ic-{{.StateIcon}} state-{{.State}}" aria-hidden="true"></span>
+      <a class="open name" href="{{.Href}}"><b class="repo">{{.Repo}}</b> <span class="scope">{{.Scope}}</span>{{if .Restarts}} <span class="restarts"><span class="ic ic-restart" aria-hidden="true"></span>{{.Restarts}}</span>{{end}}</a>
+      <span class="stage {{.StageClass}}"><span class="ic ic-{{.StageIcon}}" aria-hidden="true"></span><span class="label">{{.StageLabel}}</span></span>
+      <span class="what">{{if .ItemURL}}<a class="gh" href="{{.ItemURL}}" rel="noopener noreferrer">{{.Item}}<span class="ic ic-external" aria-hidden="true"></span></a>{{else}}<span class="gh">{{.Item}}</span>{{end}}<span class="title">{{.Title}}</span></span>
+      <span class="now">step {{.Step}}{{if .Doing}} · {{.Doing}}{{end}}</span>
+      <span class="since">{{.Ago}}</span>
+      {{if .Ask}}<span class="ask">{{.Ask}}</span>{{end}}
     </li>
   {{else}}
-    <li class="empty">No loops.</li>
+    <li class="empty">{{if .Filter}}No loops in this filter{{else}}No loops running{{end}}</li>
   {{end}}
   </ul>
 </section>
-<section id="log" class="panel" aria-label="Log">
-  <h2>Log</h2>
+<section id="log" class="panel" aria-label="Log"{{if not .Log_}} hidden{{end}}>
   <p class="tools">
-    <a class="mode{{if eq .Mode "mixed"}} on{{end}}" href="/?mode=mixed&amp;state={{.Filter}}&amp;repo={{.Repo}}">Mixed</a>
-    <a class="mode{{if eq .Mode "project"}} on{{end}}" href="/?mode=project&amp;state={{.Filter}}&amp;repo={{.Repo}}">By project</a>
-    {{range .Repos}}<a class="repo{{if eq . $.Repo}} on{{end}}" href="/?repo={{q .}}&amp;mode={{$.Mode}}&amp;state={{$.Filter}}">{{.}}</a>{{end}}
+    <a class="mode{{if eq .Mode "mixed"}} on{{end}}" href="{{.Link "view" "log" "mode" "mixed"}}">Mixed</a>
+    <a class="mode{{if eq .Mode "project"}} on{{end}}" href="{{.Link "view" "log" "mode" "project"}}">By project</a>
+    {{range .Repos}}<a class="repo{{if eq . $.Repo}} on{{end}}" href="{{$.Link "view" "log" "repo" .}}">{{.}}</a>{{end}}
   </p>
   <ol class="log">
   {{range .Log}}
@@ -60,8 +65,10 @@
   {{end}}
   </ol>
 </section>
+</div>
+<div class="pane right">
+<a class="back" href="{{.Link "loop" ""}}">&larr; Loops</a>
 <section id="detail" class="panel" aria-label="Detail">
-  <h2>Detail</h2>
   {{with .Detail}}
   <div class="head state-{{.State}}" data-loop="{{.ID}}">
     <b class="state-label state-{{.State}}">{{.State}}</b> {{.Repo}} · {{.Scope}}
@@ -90,6 +97,7 @@
   <p class="empty">Pick a loop.</p>
   {{end}}
 </section>
+</div>
 </main>
 <script src="/static/page.js"></script>
 </body>

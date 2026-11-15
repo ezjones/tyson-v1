@@ -10,6 +10,7 @@
   var repoFilter = params.get("repo") || "";
   var selected = params.get("loop") || "";
   var selectedStep = parseInt(params.get("step") || "0", 10) || 0;
+  var viewLog = params.get("view") === "log";
   var loops = [];
   var loopState = {};
 
@@ -34,7 +35,7 @@
   }
 
   function group(state) {
-    if (state === "needs-you" || state === "crashed") return "need";
+    if (state === "needs-you") return "need";
     if (state === "done" || state === "stopped") return "done";
     return state;
   }
@@ -62,6 +63,7 @@
     var q = new URLSearchParams();
     q.set("loop", id);
     if (step) q.set("step", String(step));
+    if (viewLog) q.set("view", "log");
     if (filter) q.set("state", filter);
     if (repoFilter) q.set("repo", repoFilter);
     return "/?" + q.toString();
@@ -70,7 +72,7 @@
   // ---- Loops and counts ----
 
   function renderCounts() {
-    var c = { need: 0, running: 0, waiting: 0, done: 0 };
+    var c = { need: 0, running: 0, waiting: 0, crashed: 0, done: 0 };
     loops.forEach(function (l) { c[group(l.state)]++; });
     document.querySelectorAll(".counts .count[data-filter]").forEach(function (a) {
       var b = a.querySelector("b");
@@ -89,29 +91,85 @@
     });
     clear(ul);
     if (!shown.length) ul.appendChild(el("li", "empty", "No loops."));
-    shown.forEach(function (l) {
-      var li = el("li", "loop state-" + l.state + (l.id === selected ? " sel" : ""));
-      li.setAttribute("data-loop", l.id);
-      li.setAttribute("data-state", l.state);
-      var a = el("a", "open");
-      a.href = loopHref(l.id, 0);
-      a.appendChild(el("span", "icon state-" + l.state)).setAttribute("aria-hidden", "true");
-      var name = el("span", "name", l.repo + " · " + l.scope);
-      if (l.restarts) name.appendChild(el("span", "restarts", " ↻" + l.restarts));
-      a.appendChild(name);
-      a.appendChild(el("span", "state-label state-" + l.state, l.state));
-      if (l.stage) a.appendChild(el("span", "stage role-" + l.stage.who, l.stage.icon + " " + l.stage.who));
-      var what = el("span", "what");
-      what.appendChild(el("span", "item", l.item));
-      what.appendChild(document.createTextNode(" " + l.title));
-      a.appendChild(what);
-      a.appendChild(el("span", "now", "step " + l.step + (l.stage ? " · " + l.stage.doing : "")));
-      a.appendChild(el("span", "since", ago(now - l.since)));
-      li.appendChild(a);
-      if (l.ask) li.appendChild(el("p", "ask", l.ask));
-      if (l.note) li.appendChild(el("p", "note", l.note));
-      ul.appendChild(li);
-    });
+    shown.forEach(function (l) { ul.appendChild(loopRow(l, now)); });
+  }
+
+  var KNOWN_ICONS = { coordinator: 1, implementer: 1, reviewer: 1, gate: 1, compare: 1, you: 1, hourglass: 1, land: 1, stop: 1, alert: 1 };
+  var KNOWN_ROLES = { coordinator: 1, implementer: 1, reviewer: 1, gate: 1, compare: 1 };
+  var STATE_ICON = { running: "ring", "needs-you": "alert", crashed: "alert", waiting: "pause", done: "done" };
+  var TONE = { "needs-you": "tone-blocked", crashed: "tone-blocked", waiting: "tone-wait", done: "tone-done" };
+
+  function icon(name, extra) {
+    var s = el("span", "ic ic-" + name + (extra ? " " + extra : ""));
+    s.setAttribute("aria-hidden", "true");
+    return s;
+  }
+
+  // The chip and line 2, as the server renders them (web.go stage()): the note is never part of a row.
+  function stageOf(l) {
+    var tone = TONE[l.state] || "tone-dim";
+    var st = l.stage;
+    if (st) {
+      var cls = tone;
+      if (st.working) cls = KNOWN_ROLES[st.who] ? "role-" + st.who : "role-muted";
+      return { icon: KNOWN_ICONS[st.icon] ? st.icon : "coordinator", label: st.who, cls: cls, doing: st.doing };
+    }
+    switch (l.state) {
+      case "needs-you": return { icon: "you", label: "you", cls: tone, doing: l.phase };
+      case "waiting": return { icon: "hourglass", label: "idle", cls: tone, doing: l.wait ? l.phase + " · " + l.wait : l.phase };
+      case "done": return { icon: "land", label: "ready to land", cls: tone, doing: l.phase };
+      case "crashed": return { icon: "alert", label: "crashed", cls: tone, doing: l.phase };
+      case "stopped": return { icon: "stop", label: "stopped", cls: tone, doing: l.phase };
+    }
+    return { icon: "coordinator", label: "coordinator", cls: "role-coordinator", doing: l.phase };
+  }
+
+  function itemUrl(l) {
+    var p = String(l.item || "").split("#");
+    if (p.length !== 2 || !/^[0-9]+$/.test(p[1])) return "";
+    var name = p[0] || l.repo;
+    if (name.indexOf("/") < 0) name = "acme/" + name;
+    return "https://github.com/" + name + "/issues/" + p[1];
+  }
+
+  function loopRow(l, now) {
+    var li = el("li", "loop state-" + l.state + (l.id === selected ? " sel" : ""));
+    li.setAttribute("data-loop", l.id);
+    li.setAttribute("data-state", l.state);
+    li.appendChild(icon(STATE_ICON[l.state] || "stop", "state-" + l.state));
+    var a = el("a", "open name");
+    a.href = loopHref(l.id, 0);
+    a.appendChild(el("b", "repo", l.repo));
+    a.appendChild(document.createTextNode(" "));
+    a.appendChild(el("span", "scope", l.scope));
+    if (l.restarts) {
+      var r = el("span", "restarts");
+      r.appendChild(icon("restart"));
+      r.appendChild(document.createTextNode(String(l.restarts)));
+      a.appendChild(document.createTextNode(" "));
+      a.appendChild(r);
+    }
+    li.appendChild(a);
+    var sg = stageOf(l);
+    var stage = el("span", "stage " + sg.cls);
+    stage.appendChild(icon(sg.icon));
+    stage.appendChild(el("span", "label", sg.label));
+    li.appendChild(stage);
+    var what = el("span", "what");
+    var url = itemUrl(l);
+    var gh = el(url ? "a" : "span", "gh", l.item);
+    if (url) {
+      gh.href = url;
+      gh.rel = "noopener noreferrer";
+      gh.appendChild(icon("external"));
+    }
+    what.appendChild(gh);
+    what.appendChild(el("span", "title", l.title));
+    li.appendChild(what);
+    li.appendChild(el("span", "now", "step " + l.step + (sg.doing ? " \u00b7 " + sg.doing : "")));
+    li.appendChild(el("span", "since", ago(now - l.since)));
+    if (l.ask) li.appendChild(el("span", "ask", l.ask));
+    return li;
   }
 
   function refreshLoops() {
@@ -130,7 +188,6 @@
     var box = $("#detail");
     if (!box) return;
     clear(box);
-    box.appendChild(el("h2", "", "Detail"));
     var head = el("div", "head state-" + d.state);
     head.setAttribute("data-loop", d.id);
     head.appendChild(el("b", "state-label state-" + d.state, d.state));
@@ -198,6 +255,7 @@
   function openDetail(id, step) {
     selected = id;
     selectedStep = step || 0;
+    document.body.classList.add("has-detail");
     var url = "/api/loops/" + encodeURIComponent(id) + (selectedStep ? "?step=" + selectedStep : "");
     return getJSON(url).then(function (d) {
       renderDetail(d);
@@ -281,7 +339,19 @@
     es.addEventListener("open", function () { refreshLoops(); });
   }
 
+  // The hub line: the server prints repos and loops; uptime and tailnet come from /api/health.
+  function refreshHub() {
+    var h = $("#hub");
+    if (!h) return;
+    getJSON("/api/health").then(function (j) {
+      h.textContent = "hub: up " + (j.up || "?") + " \u00b7 " + (j.repos || 0) + " repos \u00b7 " + (j.loops || 0) +
+        " loops" + (j.tailnet ? " \u00b7 " + j.tailnet : "");
+    }).catch(function () { h.textContent = "hub not reachable"; });
+  }
+
   setInterval(renderLoops, 30000);
+  setInterval(refreshHub, 30000);
+  refreshHub();
   refreshLoops();
   connect();
 })();
