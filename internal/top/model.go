@@ -5,6 +5,7 @@ package top
 import (
 	"charm.land/bubbles/v2/textinput"
 	"context"
+	"os/exec"
 	"sort"
 	"strings"
 
@@ -14,8 +15,13 @@ import (
 	"github.com/ezjones/tyson-loop/internal/model"
 )
 
-// Options configure the dashboard. Task 4 adds fields.
-type Options struct{}
+// Options configure the dashboard.
+type Options struct {
+	// Attach returns the command that attaches to a loop (run in the foreground).
+	Attach func(loopID string) *exec.Cmd
+	// Stop creates the STOP file of the loop's run after checking that run is its current one.
+	Stop func(loopID, run string) (string, error)
+}
 
 // Health is /api/health.
 type Health struct {

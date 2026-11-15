@@ -31,6 +31,7 @@ type Step struct {
 // crashed.
 type Loop struct {
 	ID       string  `json:"id"`
+	LoopID   string  `json:"loopId,omitempty"` // the runner's loop id (tyson start), when there is one
 	Repo     string  `json:"repo"`
 	Host     string  `json:"host,omitempty"`
 	Scope    string  `json:"scope"`

@@ -360,6 +360,11 @@ func runCLI(cmd string, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// topStop is the Stop action of tyson top (stub).
+func topStop(roots paths.Roots) func(loopID, run string) (string, error) {
+	return func(loopID, run string) (string, error) { return "", nil }
+}
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }

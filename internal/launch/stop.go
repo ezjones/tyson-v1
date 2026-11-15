@@ -83,3 +83,6 @@ func sinceStart(recs []string, started string) []string {
 	}
 	return out
 }
+
+// CurrentRun is the run id of the loop's current run (stub).
+func CurrentRun(roots paths.Roots, id string) (string, error) { return "", nil }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/ezjones/tyson-loop/internal/api"
 	"github.com/ezjones/tyson-loop/internal/model"
 	"github.com/ezjones/tyson-loop/internal/monitor"
+	"github.com/ezjones/tyson-loop/internal/paths"
 )
 
 func TestVersion(t *testing.T) {
@@ -136,5 +138,55 @@ func TestHubHandlerServesPage(t *testing.T) {
 	}
 	if w := get("/", "evil.example"); w.Code != 421 {
 		t.Errorf("/ with evil Host = %d, want 421", w.Code)
+	}
+}
+
+func TestTopCommandWired(t *testing.T) {
+	var out, errb bytes.Buffer
+	if rc := run([]string{"top", "--help"}, &out, &errb); rc != 0 {
+		t.Fatalf("rc = %d, stderr %q", rc, errb.String())
+	}
+	s := out.String() + errb.String()
+	for _, w := range []string{"attach", "stop", "refresh", "quit", "filter"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("help lacks %q: %q", w, s)
+		}
+	}
+	if rc := run([]string{"top", "extra"}, &out, &errb); rc != 2 {
+		t.Errorf("top with a positional: rc = %d, want 2", rc)
+	}
+}
+
+func TestStopRefusesOtherRun(t *testing.T) {
+	root := t.TempDir()
+	roots := paths.Roots{StateDir: filepath.Join(root, "state"), ShareDir: filepath.Join(root, "share")}
+	repo := filepath.Join(root, "repo")
+	mk := func(p, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cur := "20261114-120000"
+	curDir := filepath.Join(repo, ".superpowers", "loop", cur)
+	mk(filepath.Join(curDir, "run.log"), "x\n")
+	mk(filepath.Join(roots.StateDir, "loops", "l1", "start.json"), `{"id":"l1","repoDir":"`+repo+`"}`)
+	mk(filepath.Join(roots.ShareDir, "logs", "l1", cur+".run.json"), `{"run":"`+cur+`","runDir":"`+curDir+`"}`)
+
+	stop := topStop(roots)
+	// a row of an earlier start
+	if _, err := stop("l1", "20261113-090000"); err == nil || !strings.Contains(err.Error(), "is not loop l1's current run") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(curDir, "STOP")); err == nil {
+		t.Fatal("STOP written for another run")
+	}
+	// the current run
+	p, err := stop("l1", cur)
+	if err != nil || p != filepath.Join(curDir, "STOP") {
+		t.Fatalf("current run: %q, %v", p, err)
 	}
 }

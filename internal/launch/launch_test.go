@@ -491,3 +491,40 @@ func TestStopIgnoresEarlierStartRecord(t *testing.T) {
 		t.Errorf("got %q, %v", got, err)
 	}
 }
+
+func TestCurrentRunMatchesStop(t *testing.T) {
+	r := testRoots(t)
+	dir := mkRepo(t, r, "shimmer", true)
+	run := "20261114-120000"
+	runDir := filepath.Join(dir, ".superpowers", "loop", run)
+	mkfile(t, filepath.Join(runDir, "run.log"), "x\n")
+	stopFixture(t, r, "shimmer-canvas", dir, run, run, runDir)
+
+	got, err := CurrentRun(r, "shimmer-canvas")
+	if err != nil || got != run {
+		t.Fatalf("CurrentRun = %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(runDir, "STOP")); err == nil {
+		t.Fatal("CurrentRun wrote STOP")
+	}
+	p, err := Stop(r, "shimmer-canvas")
+	if err != nil || filepath.Base(filepath.Dir(p)) != got {
+		t.Fatalf("Stop wrote %q, %v; CurrentRun said %q", p, err, got)
+	}
+
+	// The same refusals as Stop, for the same causes.
+	if _, err := CurrentRun(r, "nope"); err == nil || !strings.Contains(err.Error(), `no loop "nope" started by tyson`) {
+		t.Errorf("unknown loop: %v", err)
+	}
+	r2 := testRoots(t)
+	mkfile(t, filepath.Join(r2.StateDir, "loops", "x", "start.json"), `{"id":"x","repoDir":"`+dir+`"}`)
+	if _, err := CurrentRun(r2, "x"); err == nil || !strings.Contains(err.Error(), "the run has not started yet") {
+		t.Errorf("no record: %v", err)
+	}
+	bad := filepath.Join(dir, "elsewhere")
+	mkfile(t, filepath.Join(bad, "run.log"), "x\n")
+	stopFixture(t, r2, "x", dir, run, run, bad)
+	if _, err := CurrentRun(r2, "x"); err == nil || !strings.Contains(err.Error(), "refusing") {
+		t.Errorf("foreign run dir: %v", err)
+	}
+}
