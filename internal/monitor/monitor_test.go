@@ -670,3 +670,20 @@ func legacyRunningScope(t *testing.T, scope string) (*machine, string) {
 	m.procs(m.engineProcs("shimmer", id, scope, 1)...)
 	return m, id
 }
+
+// A scope that is not a plan label (mediakit#354) finds no task issues: no 0/0 progress.
+func TestLoopNoProgressWithoutTasks(t *testing.T) {
+	const bare = `{"title":"Shimmer: Task 3: glow","url":"u","state":"OPEN","labels":[],"body":"","comments":[],"projectItems":[]}`
+	m, _ := legacyRunningScope(t, "shimmer#9")
+	mon := New(m.roots, m.cache(map[string]string{
+		"issue view 3 -R acme/shimmer --json title,url,state,labels,body,comments,projectItems":         bare,
+		"issue list -R acme/shimmer --label shimmer#9 --state all --json number,state,title --limit 1000": "[]",
+		"issue list -R acme/shimmer --label waiting-on-you --state open --json number":                  "[]"}), "")
+	if err := mon.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	loops := mon.Snapshot()
+	if len(loops) != 1 || loops[0].Progress != nil {
+		t.Fatalf("loops = %+v, want one loop with no progress", loops)
+	}
+}
