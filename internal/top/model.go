@@ -58,20 +58,21 @@ type (
 
 // Model is the Bubble Tea model.
 type Model struct {
-	c        cli.Client
-	ctx      context.Context
-	cancel   context.CancelFunc
-	events   chan tea.Msg
-	loops    []model.Loop
-	selected string
-	detailID string
-	detail   *Detail
-	entries  []cli.Entry
-	view     string // list, detail or log
-	width    int
-	height   int
-	errLine  string
-	health   Health
+	c           cli.Client
+	ctx         context.Context
+	cancel      context.CancelFunc
+	events      chan tea.Msg
+	loops       []model.Loop
+	selected    string
+	detailID    string
+	detail      *Detail
+	entries     []cli.Entry
+	view        string // list, detail or log
+	width       int
+	height      int
+	errLine     string
+	stateFilter string
+	health      Health
 	// following: a follower goroutine is running (until its followDoneMsg).
 	following bool
 	// retrying: a retry timer is pending.
