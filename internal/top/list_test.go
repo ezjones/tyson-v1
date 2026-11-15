@@ -326,3 +326,23 @@ func TestWorkingStageUsesRoleColour(t *testing.T) {
 		t.Errorf("done stage = %s, want %s", got, palette.State["done"])
 	}
 }
+
+func TestTopRowShortScope(t *testing.T) {
+	m := New(clientStub(), Options{})
+	m, _ = step(t, m, tea.WindowSizeMsg{Width: 200, Height: 20})
+	l := model.Loop{ID: "m1", Repo: "mediakit", Scope: "mediakit#354 mediakit#353 mediakit#303", State: "running", Item: "#354",
+		Title: "title m1", Phase: "building", Step: 2}
+	m, _ = step(t, m, loopsMsg{l})
+	var row string
+	for _, ln := range plain(m) {
+		if strings.Contains(ln, "mediakit ") {
+			row = ln
+		}
+	}
+	if !strings.Contains(row, "mediakit#354 +2") {
+		t.Errorf("row lacks the short scope: %q", row)
+	}
+	if strings.Contains(row, "mediakit#303") || strings.Contains(row, "mediakit#353") {
+		t.Errorf("row holds the full scope: %q", row)
+	}
+}

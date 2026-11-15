@@ -138,3 +138,14 @@ assert.strictEqual(scroller.scrollTop, end(), "pill did not jump to the end");
 assert.strictEqual(pill.hidden, true, "pill stays after the jump");
 `)
 }
+
+func TestShortScopeJS(t *testing.T) {
+	runNode(t, `
+assert.ok(T && typeof T.shortScope === "function", "page.js exposes no shortScope");
+const ss = T.shortScope;
+assert.strictEqual(ss("plan-x"), "plan-x");
+assert.strictEqual(ss("mediakit#354 mediakit#353 mediakit#188"), "mediakit#354 +2");
+assert.strictEqual(ss(""), "");
+assert.strictEqual(ss(undefined), "");
+`)
+}

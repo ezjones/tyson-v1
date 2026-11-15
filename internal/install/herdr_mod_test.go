@@ -191,3 +191,45 @@ func TestModShowsProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestShortScopeJS(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	src, err := os.ReadFile(filepath.Join(modDir(t), "format.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "format.mjs"), src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(dir, "run.mjs")
+	body := `import { shortScope } from "./format.mjs";
+console.log(JSON.stringify(["plan-x", "mediakit#354 mediakit#353 mediakit#188", "", undefined].map((s) => shortScope(s))));
+`
+	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(node, script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got []string
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for i, w := range []string{"plan-x", "mediakit#354 +2", "", ""} {
+		if len(got) != 4 || got[i] != w {
+			t.Errorf("got %q, want %q at %d", got, w, i)
+		}
+	}
+}
+
+func TestModRowsUseShortScope(t *testing.T) {
+	main := readMod(t, "main.js")
+	if !strings.Contains(main, "shortScope") {
+		t.Error("main.js does not use shortScope")
+	}
+}

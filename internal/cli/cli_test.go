@@ -185,3 +185,45 @@ func TestStatusShowsProgress(t *testing.T) {
 		t.Errorf("row without progress shows one: %q", rows[1])
 	}
 }
+
+func TestShortScope(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"plan-x", "plan-x"},
+		{"mediakit#354 mediakit#353 mediakit#188", "mediakit#354 +2"},
+		{"a b", "a +1"},
+		{"", ""},
+	} {
+		if got := ShortScope(c.in); got != c.want {
+			t.Errorf("ShortScope(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestStatusShortScope(t *testing.T) {
+	var items []string
+	for i := 354; i >= 327; i-- {
+		items = append(items, fmt.Sprintf("mediakit#%d", i))
+	}
+	items[27] = "mediakit#303"
+	scope := strings.Join(items, " ")
+	sock := newHub(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `[{"id":"mediakit/%s@2","repo":"mediakit","scope":"%s","state":"running","item":"#354","title":"T","phase":"p","step":1,"since":1699999700000,"steps":[]}]`, scope, scope)
+	}))
+	var out bytes.Buffer
+	if err := client(sock).Status(context.Background(), &out, false); err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d: %q", len(rows), out.String())
+	}
+	if !strings.Contains(rows[0], "mediakit#354 +27") {
+		t.Errorf("row lacks the short scope: %q", rows[0])
+	}
+	if strings.Contains(rows[0], "mediakit#303") {
+		t.Errorf("row holds the full scope: %q", rows[0])
+	}
+	if !strings.Contains(rows[0], "mediakit/mediakit#354 +27@2") {
+		t.Errorf("id column is not <repo>/<short scope>@run: %q", rows[0])
+	}
+}
