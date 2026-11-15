@@ -755,6 +755,24 @@ func (m *Monitor) Poll(ctx context.Context) error {
 		}
 	}
 
+	for _, c := range shown {
+		plan := c.rec.issue.Plan
+		if plan == "" {
+			plan = scopePlan(c.scope)
+		}
+		if plan == "" {
+			continue
+		}
+		rn := c.repo
+		if r, _, ok := splitItem(c.loop.Item); ok {
+			rn = r
+		}
+		if p, err := m.iss.Progress(ctx, ownerOf(filepath.Join(m.roots.GitRepos, rn)), rn, plan); err == nil {
+			c.rec.loop.Progress = &p
+			c.loop.Progress = &p
+		}
+	}
+
 	next := state{recs: map[string]*rec{}, hcOK: hcOK}
 	for _, c := range shown {
 		next.loops = append(next.loops, c.rec.loop)
@@ -786,6 +804,14 @@ func startOf(shareDir, run string) (loopID, start string, ok bool) {
 		}
 	}
 	return "", "", false
+}
+
+// scopePlan is the scope when it names a plan label: not all, ready or #n.
+func scopePlan(scope string) string {
+	if scope == "" || scope == "all" || scope == "ready" || strings.HasPrefix(scope, "#") {
+		return ""
+	}
+	return scope
 }
 
 func orAll(s string) string {

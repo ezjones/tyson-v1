@@ -644,7 +644,8 @@ func TestLoopHasProgress(t *testing.T) {
 		{"#12", bare, nil},
 	} {
 		m, _ := legacyRunningScope(t, tc.scope)
-		mon := New(m.roots, m.cache(map[string]string{viewArgs: tc.view, listArgs: rows}), "")
+		mon := New(m.roots, m.cache(map[string]string{viewArgs: tc.view, listArgs: rows,
+			"issue list -R acme/shimmer --label waiting-on-you --state open --json number": "[]"}), "")
 		if err := mon.Poll(context.Background()); err != nil {
 			t.Fatal(err)
 		}

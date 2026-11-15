@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,11 @@ type waitEntry struct {
 	fetched time.Time
 }
 
+type progEntry struct {
+	p       model.Progress
+	fetched time.Time
+}
+
 type backoff struct {
 	fails int
 	until time.Time
@@ -73,6 +79,7 @@ type Cache struct {
 	mu      sync.Mutex
 	issues  map[string]*entry
 	waiting map[string]*waitEntry
+	prog    map[string]*progEntry
 	back    map[string]*backoff // by owner/repo
 	calls   []time.Time         // gh calls in the rolling minute
 }
@@ -84,6 +91,7 @@ func NewCache(r Runner, now func() time.Time, persist string) *Cache {
 		r: r, now: now, persist: persist,
 		issues:  map[string]*entry{},
 		waiting: map[string]*waitEntry{},
+		prog:    map[string]*progEntry{},
 		back:    map[string]*backoff{},
 	}
 	if persist != "" {
@@ -246,6 +254,65 @@ func (c *Cache) Waiting(ctx context.Context, owner, repo string) ([]string, erro
 	}
 	c.waiting[rk] = &waitEntry{items: items, fetched: c.now()}
 	return items, nil
+}
+
+var taskTitle = regexp.MustCompile(`: Task [0-9]+`)
+
+// Progress counts the task issues (titles holding ": Task <n>") labelled plan,
+// and how many of them are closed. Stale values are served when the budget is
+// spent, the repo is backing off or gh fails; with nothing cached the error
+// is returned.
+func (c *Cache) Progress(ctx context.Context, owner, repo, plan string) (model.Progress, error) {
+	rk := owner + "/" + repo
+	key := rk + "|" + plan
+	c.mu.Lock()
+	now := c.now()
+	e := c.prog[key]
+	if e != nil && now.Sub(e.fetched) < ttl {
+		c.mu.Unlock()
+		return e.p, nil
+	}
+	if err := c.reserve(rk, now); err != nil {
+		c.mu.Unlock()
+		if e != nil {
+			return e.p, nil
+		}
+		return model.Progress{}, err
+	}
+	c.mu.Unlock()
+
+	out, err := c.r.Run(ctx, "issue", "list", "-R", rk, "--label", plan, "--state", "all",
+		"--json", "number,state,title", "--limit", "1000")
+	p := model.Progress{Plan: plan}
+	if err == nil {
+		var rows []struct {
+			State string `json:"state"`
+			Title string `json:"title"`
+		}
+		if err = json.Unmarshal(out, &rows); err == nil {
+			for _, r := range rows {
+				if !taskTitle.MatchString(r.Title) {
+					continue
+				}
+				p.Total++
+				if strings.EqualFold(r.State, "closed") {
+					p.Done++
+				}
+			}
+		}
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.settle(rk, c.now(), err)
+	if err != nil {
+		if e := c.prog[key]; e != nil {
+			return e.p, nil
+		}
+		return model.Progress{}, err
+	}
+	c.prog[key] = &progEntry{p: p, fetched: c.now()}
+	return p, nil
 }
 
 // stored is the on-disk form of a closed summary. model.Issue marshals in the
