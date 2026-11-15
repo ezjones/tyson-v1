@@ -514,7 +514,7 @@ func (m Model) row(l model.Loop, sel bool, now time.Time) [2]string {
 	}
 	room := rw - lipgloss.Width(repo)
 	if room > 1 && (l.Scope != "" || prog != "") {
-		scope = cli.Clean(l.Scope)
+		scope = cli.Clean(cli.ShortScope(l.Scope))
 		rcell = repo
 		// The progress takes its columns from the scope, which is cut before the
 		// title is; with less than 4 columns left for the scope it is dropped.

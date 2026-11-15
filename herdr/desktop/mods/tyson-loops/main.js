@@ -6,7 +6,7 @@ import { View, div, svg, list } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar } from "gpui-base";
 import { props, shared, setShared, theme, settings, exec } from "herdr";
 import { LOOPS, HUB, DEFAULT_HUB, feedFor, agentsFor, issueFor, buildLog, issueUrl, refresh } from "./api.js";
-import { shortModel } from "./format.js";
+import { shortModel, shortScope } from "./format.js";
 
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const GROUPS = [
@@ -203,7 +203,7 @@ export default class TysonLoops extends View {
   loopCell(t, l, st, sc) {
     const name = h_flex().min_w(0).gap(5).items_center().overflow_hidden()
       .child(div().flex_none().text_size(13).font_medium().text_color(t.foreground).child(l.repo))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(l.scope))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(shortScope(l.scope)))
       .when(Boolean(l.progress), (el) => el.child(div().flex_none().text_size(11).text_color(l.progress.total > 0 && l.progress.done === l.progress.total ? t.done : t.dim).child(`${l.progress.done}/${l.progress.total}`)))
       .when(l.restarts > 0, (el) => el.child(h_flex().flex_none().gap(2).items_center().text_size(11).text_color(t.ansi3 ?? t.muted)
         .child(svg("mods/tyson-loops/icons/restart.svg").size(11)).child(String(l.restarts))));
@@ -278,7 +278,7 @@ export default class TysonLoops extends View {
       .bg(ended ? color + "14" : t.background).border_l(2).border_color(color)
       .child(h_flex().gap(8).items_center().min_w(0)
         .child(div().flex_none().text_color(t.dim).child(clock(e.at)))
-        .when(tagged, (el) => el.child(div().w(150).flex_none().truncate().text_color(repoColor(t, e.repo)).child(`${e.repo} · ${e.scope}`)))
+        .when(tagged, (el) => el.child(div().w(150).flex_none().truncate().text_color(repoColor(t, e.repo)).child(`${e.repo} · ${shortScope(e.scope)}`)))
         .child(div().flex_none().text_color(color).font_bold().child(`${glyph} step ${e.step} ${verb}`))
         .child(div().flex_none().text_color(t.accent).child(`${e.item} ↗`))
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(e.what))
@@ -292,7 +292,7 @@ export default class TysonLoops extends View {
     const mood = /BLOCKED|FAILED/.test(e.text) ? t.ansi1 ?? t.blocked : /CONTINUE|GATE OK|passed/.test(e.text) ? t.ansi2 ?? t.done : t.foreground;
     return h_flex().py(1).gap(8).items_start().min_w(0).cursor_pointer()
       .child(div().flex_none().text_color(t.dim).child(clock(e.at)))
-      .when(tagged, (el) => el.child(div().w(150).flex_none().truncate().text_color(repoColor(t, e.repo)).child(`${e.repo} · ${e.scope}`)))
+      .when(tagged, (el) => el.child(div().w(150).flex_none().truncate().text_color(repoColor(t, e.repo)).child(`${e.repo} · ${shortScope(e.scope)}`)))
       .child(div().w(84).flex_none().text_color(roleColor(t, e.who)).child(e.who))
       .when(e.kind !== "say", (el) => el.child(div().w(42).flex_none().text_color(tool ?? t.muted).child(e.kind)))
       .child(div().flex_1().min_w(0).text_color(e.kind === "say" ? mood : t.muted).when(e.kind === "say", (el) => el.font_bold()).child(e.text));
@@ -300,7 +300,7 @@ export default class TysonLoops extends View {
 
   logHeader(t, l, count) {
     return h_flex().gap(8).items_center().mt(10).pb(3).mb(2).border_b(1).border_color(t.border)
-      .child(div().font_bold().text_color(repoColor(t, l.repo)).child(`${l.repo} · ${l.scope}`))
+      .child(div().font_bold().text_color(repoColor(t, l.repo)).child(`${l.repo} · ${shortScope(l.scope)}`))
       .child(div().text_color(t.dim).child(`${count} lines · run ${l.run}`));
   }
 
@@ -438,7 +438,7 @@ export default class TysonLoops extends View {
         .child(h_flex().gap(10).items_center()
           .child(mark(t, l.state))
           .child(div().text_size(16).font_bold().text_color(t.foreground).child(l.repo))
-          .child(div().text_size(14).text_color(t.muted).child(`· ${l.scope}`))
+          .child(div().flex_1().min_w(0).truncate().text_size(14).text_color(t.muted).child(`· ${l.scope}`))
           .when(Boolean(l.host), (el) => el.child(pill(t, `builds ${l.host}`, t.accent)))
           .child(div().flex_1())
           .child(pill(t, l.state.replace("-", " "), stateColor(t, l.state))))

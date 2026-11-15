@@ -188,7 +188,7 @@ func (c Client) Status(ctx context.Context, w io.Writer, asJSON bool) error {
 			prog = fmt.Sprintf(" %d/%d", l.Progress.Done, l.Progress.Total)
 		}
 		fmt.Fprintf(w, "%s %s · %s%s  %s  %s  step %d · %s  %s  %s\n",
-			Icon(l.State), Clean(l.Repo), Clean(l.Scope), prog, Clean(who), Clean(dash(l.Item)), l.Step, Clean(dash(doing)), Since(now, l.Since), Clean(l.ID))
+			Icon(l.State), Clean(l.Repo), Clean(ShortScope(l.Scope)), prog, Clean(who), Clean(dash(l.Item)), l.Step, Clean(dash(doing)), Since(now, l.Since), Clean(shortID(l)))
 	}
 	return nil
 }
@@ -202,4 +202,14 @@ func Clean(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// shortID is the hub id <repo>/<scope>[@run] with the scope shortened. An id
+// of another shape is left as the hub sent it.
+func shortID(l model.Loop) string {
+	pre := l.Repo + "/"
+	if l.Scope == "" || !strings.HasPrefix(l.ID, pre+l.Scope) {
+		return l.ID
+	}
+	return pre + ShortScope(l.Scope) + l.ID[len(pre+l.Scope):]
 }

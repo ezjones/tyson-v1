@@ -141,7 +141,7 @@
     a.href = loopHref(l.id, 0);
     a.appendChild(el("b", "repo", l.repo));
     a.appendChild(document.createTextNode(" "));
-    a.appendChild(el("span", "scope", l.scope));
+    a.appendChild(el("span", "scope", shortScope(l.scope)));
     if (l.progress) {
       a.appendChild(document.createTextNode(" "));
       a.appendChild(el("span", "progress" + (l.progress.total && l.progress.done === l.progress.total ? " state-done" : ""), l.progress.done + "/" + l.progress.total));
@@ -189,6 +189,14 @@
   // ---- Detail ----
 
   var FAMILIES = ["sonnet", "opus", "haiku", "fable"];
+
+  // The mod's shortScope (format.js): "a#3 a#2 a#1" becomes "a#3 +2"; one item stays as it is.
+  function shortScope(scope) {
+    if (!scope) return "";
+    var s = String(scope);
+    var items = s.split(/\s+/).filter(Boolean);
+    return items.length < 2 ? s : items[0] + " +" + (items.length - 1);
+  }
 
   // The mod's shortModel (format.js): claude-sonnet-5-5 becomes sonnet; anything else is cut to 8 characters.
   function shortModel(name) {
@@ -488,7 +496,7 @@
 
   // The test hook: a test sets __TYSON_TEST__ before loading to reach the helpers.
   if (typeof globalThis !== "undefined" && globalThis.__TYSON_TEST__) {
-    globalThis.__tyson = { shortModel: shortModel, addLog: addLog, scrollLogToEnd: scrollLogToEnd, onLogScroll: onLogScroll };
+    globalThis.__tyson = { shortModel: shortModel, shortScope: shortScope, addLog: addLog, scrollLogToEnd: scrollLogToEnd, onLogScroll: onLogScroll };
   }
 
   setInterval(renderLoops, 30000);
