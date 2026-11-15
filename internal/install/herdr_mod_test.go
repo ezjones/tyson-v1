@@ -1,6 +1,7 @@
 package install
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -133,5 +134,51 @@ func TestModNodeCheck(t *testing.T) {
 		if out, err := exec.Command(node, "--check", tmp).CombinedOutput(); err != nil {
 			t.Errorf("node --check %s: %v\n%s", f, err, out)
 		}
+	}
+}
+
+func TestShortModel(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	src, err := os.ReadFile(filepath.Join(modDir(t), "format.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	tmp := filepath.Join(dir, "format.mjs")
+	if err := os.WriteFile(tmp, src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(dir, "run.mjs")
+	body := `import { shortModel } from "./format.mjs";
+const names = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5", "claude-fable-1", "gpt-4o-mini-extra-long", "", undefined];
+console.log(JSON.stringify(names.map((n) => shortModel(n))));
+`
+	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(node, script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got []string
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if len(got) != 7 {
+		t.Fatalf("got %v", got)
+	}
+	for i, w := range []string{"sonnet", "opus", "haiku", "fable"} {
+		if got[i] != w {
+			t.Errorf("mapping %d = %q, want %q", i, got[i], w)
+		}
+	}
+	if g := got[4]; g == "" || len(g) > 8 || !strings.HasPrefix("gpt-4o-mini-extra-long", g) {
+		t.Errorf("unknown name = %q", g)
+	}
+	if got[5] != "" || got[6] != "" {
+		t.Errorf("empty = %q, %q", got[5], got[6])
 	}
 }

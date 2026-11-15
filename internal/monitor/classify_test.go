@@ -475,3 +475,12 @@ func TestStepRowsTwoStages(t *testing.T) {
 		t.Fatalf("phase: %+v", got)
 	}
 }
+
+func TestPhaseUsesDeepestStageCommand(t *testing.T) {
+	s := newStepTree()
+	s.gate(-3 * time.Minute)
+	got := Stage(s.input(), "running")
+	if !strings.HasPrefix(got.Doing, "bash tools/gate.sh --full") || strings.Contains(got.Doing, "zsh") {
+		t.Fatalf("Doing = %q", got.Doing)
+	}
+}
