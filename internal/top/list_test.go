@@ -256,3 +256,34 @@ func TestViewTiny(t *testing.T) {
 		}
 	}
 }
+
+func TestTopRowShowsProgress(t *testing.T) {
+	for _, w := range []int{80, 120} {
+		m := New(clientStub(), Options{})
+		m, _ = step(t, m, tea.WindowSizeMsg{Width: w, Height: 20})
+		with := model.Loop{ID: "p1", Repo: "r-prog", Scope: "plan-x", State: "running", Item: "#5", Title: "title p1", Phase: "building",
+			Step: 2, Progress: &model.Progress{Plan: "site-chat", Done: 1, Total: 98}}
+		without := model.Loop{ID: "q1", Repo: "r-none", Scope: "plan-y", State: "running", Item: "#6", Title: "title q1", Phase: "building", Step: 2}
+		m, _ = step(t, m, loopsMsg{with, without})
+		var withRow, withoutRow string
+		for _, l := range plain(m) {
+			if strings.Contains(l, "r-prog") {
+				withRow = l
+			}
+			if strings.Contains(l, "r-none") {
+				withoutRow = l
+			}
+		}
+		if !strings.Contains(withRow, "plan-x 1/98") {
+			t.Errorf("width %d: row lacks the progress after the scope: %q", w, withRow)
+		}
+		if strings.Contains(withoutRow, "/") {
+			t.Errorf("width %d: row without progress shows one: %q", w, withoutRow)
+		}
+		for _, l := range plain(m) {
+			if lipgloss.Width(l) > w {
+				t.Errorf("width %d: line wider than the screen (%d): %q", w, lipgloss.Width(l), l)
+			}
+		}
+	}
+}

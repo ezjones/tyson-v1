@@ -140,3 +140,37 @@ func TestDetailFeedFillsBottom(t *testing.T) {
 		}
 	}
 }
+
+func TestTopDetailShowsProgress(t *testing.T) {
+	ls := detailLoops()
+	ls[0].Progress = &model.Progress{Plan: "site-chat", Done: 1, Total: 98}
+	m := New(clientStub(), Options{})
+	m, _ = step(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
+	m, _ = step(t, m, loopsMsg(ls))
+	m, _ = step(t, m, key("enter"))
+	m, _ = step(t, m, detailMsg(detailFor(t, 3, 5)))
+	v := text(m)
+	if !strings.Contains(v, "plan site-chat · 1/98 tasks") {
+		t.Errorf("run line lacks the plan progress:\n%s", v)
+	}
+	m = openDetail(t, 100, 40, 5, true)
+	if v := text(m); strings.Contains(v, "tasks") {
+		t.Errorf("progress shown for a loop without one:\n%s", v)
+	}
+}
+
+func TestTopAcceptCountHiddenWhenEmpty(t *testing.T) {
+	m := openDetail(t, 100, 40, 5, true)
+	if v := text(m); strings.Contains(v, " done") {
+		t.Errorf("acceptance count shown for an issue without bullets:\n%s", v)
+	}
+	var d Detail
+	if err := json.Unmarshal([]byte(`{"id":"x1","stepN":3,"issue":{"ref":"#312","title":"t","status":"in progress","accept":[[true,"a"],[false,"b"]]}}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	m = openDetail(t, 100, 40, 5, true)
+	m, _ = step(t, m, detailMsg(d))
+	if v := text(m); !strings.Contains(v, "· 1/2 done") {
+		t.Errorf("acceptance count missing:\n%s", v)
+	}
+}

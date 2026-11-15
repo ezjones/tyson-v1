@@ -162,3 +162,26 @@ func TestWatch(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusShowsProgress(t *testing.T) {
+	sock := newHub(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `[
+{"id":"a1","repo":"shimmer","scope":"plan-x","state":"running","item":"#12","title":"T","phase":"p","step":3,"since":1699999700000,"progress":{"plan":"site-chat","done":1,"total":98},"steps":[]},
+{"id":"b2","repo":"mediakit","scope":"all","state":"running","item":"#7","title":"U","phase":"p","step":1,"since":1699996400000,"steps":[]}
+]`)
+	}))
+	var out bytes.Buffer
+	if err := client(sock).Status(context.Background(), &out, false); err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
+	if len(rows) != 2 {
+		t.Fatalf("rows = %q", rows)
+	}
+	if !strings.Contains(rows[0], "shimmer · plan-x 1/98  ") {
+		t.Errorf("row lacks the progress after the scope: %q", rows[0])
+	}
+	if strings.Contains(rows[1], "/") {
+		t.Errorf("row without progress shows one: %q", rows[1])
+	}
+}
