@@ -178,8 +178,12 @@ func (c Client) Status(ctx context.Context, w io.Writer, asJSON bool) error {
 		if l.State == "needs-you" && l.Ask != "" {
 			doing = l.Ask
 		}
-		fmt.Fprintf(w, "%s %s · %s  %s  %s  step %d · %s  %s  %s\n",
-			Icon(l.State), Clean(l.Repo), Clean(l.Scope), Clean(who), Clean(dash(l.Item)), l.Step, Clean(dash(doing)), Since(now, l.Since), Clean(l.ID))
+		prog := ""
+		if l.Progress != nil {
+			prog = fmt.Sprintf(" %d/%d", l.Progress.Done, l.Progress.Total)
+		}
+		fmt.Fprintf(w, "%s %s · %s%s  %s  %s  step %d · %s  %s  %s\n",
+			Icon(l.State), Clean(l.Repo), Clean(l.Scope), prog, Clean(who), Clean(dash(l.Item)), l.Step, Clean(dash(doing)), Since(now, l.Since), Clean(l.ID))
 	}
 	return nil
 }

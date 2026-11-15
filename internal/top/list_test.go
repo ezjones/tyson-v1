@@ -274,7 +274,8 @@ func TestTopRowShowsProgress(t *testing.T) {
 				withoutRow = l
 			}
 		}
-		if !strings.Contains(withRow, "plan-x 1/98") {
+		// The scope may be cut to make room, but the progress follows it.
+		if i := strings.Index(withRow, "1/98"); i < 0 || i < strings.Index(withRow, "pla") || strings.Index(withRow, "coordinator") < i {
 			t.Errorf("width %d: row lacks the progress after the scope: %q", w, withRow)
 		}
 		if strings.Contains(withoutRow, "/") {

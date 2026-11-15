@@ -178,6 +178,13 @@ func (m Model) detailLayout(w, h int) detailView {
 	if l.Restarts > 0 {
 		run += fmt.Sprintf(" · ↻ restarted %d×", l.Restarts)
 	}
+	pg := l.Progress
+	if d != nil && d.Progress != nil {
+		pg = d.Progress
+	}
+	if pg != nil {
+		run += fmt.Sprintf(" · plan %s · %d/%d tasks", cli.Clean(pg.Plan), pg.Done, pg.Total)
+	}
 	lines := []string{head, styleDim.Render(run)}
 	if l.Ask != "" {
 		for _, s := range wrapLines(l.Ask, w, 2) {
@@ -196,6 +203,15 @@ func (m Model) detailLayout(w, h int) detailView {
 			title = d.Issue.Title
 		}
 		status = d.Issue.Status
+		if n := len(d.Issue.Accept); n > 0 {
+			done := 0
+			for _, c := range d.Issue.Accept {
+				if b, _ := c[0].(bool); b {
+					done++
+				}
+			}
+			status = strings.TrimSpace(status + fmt.Sprintf(" · %d/%d done", done, n))
+		}
 	}
 	lines = append(lines, styleAccent.Render(cli.Clean(ref))+" "+styleFg.Render(cli.Clean(title))+styleDim.Render(spaced(cli.Clean(status))))
 

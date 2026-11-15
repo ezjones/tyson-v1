@@ -504,15 +504,37 @@ func (m Model) row(l model.Loop, sel bool, now time.Time) [2]string {
 	}
 	repo := cli.Clean(l.Repo)
 	rcell := fit(repo, rw)
-	scope := ""
-	if room := rw - lipgloss.Width(repo); room > 1 && l.Scope != "" {
-		scope = l.Scope
+	scope, prog := "", ""
+	if l.Progress != nil {
+		prog = fmt.Sprintf("%d/%d", l.Progress.Done, l.Progress.Total)
+	}
+	room := rw - lipgloss.Width(repo)
+	if room > 1 && (l.Scope != "" || prog != "") {
+		scope = cli.Clean(l.Scope)
 		rcell = repo
+		// The progress takes its columns from the scope, which is cut before the
+		// title is; with less than 4 columns left for the scope it is dropped.
+		if prog != "" && room-1-lipgloss.Width(prog)-1 < min(lipgloss.Width(scope), 4) {
+			prog = ""
+		}
 	}
 	who, whoSt := stage(l)
 	segs := []seg{{cli.Icon(l.State) + " ", glyph, stateColor(l.State).Bold(true)}}
 	if scope != "" {
-		segs = append(segs, seg{repo, lipgloss.Width(repo), styleBold}, seg{" ", 1, styleDim}, seg{scope, rw - lipgloss.Width(repo) - 1, styleDim}, seg{" ", 1, styleDim})
+		sw := room - 1
+		segs = append(segs, seg{repo, lipgloss.Width(repo), styleBold}, seg{" ", 1, styleDim})
+		if prog != "" {
+			pst := styleDim
+			if l.Progress.Total > 0 && l.Progress.Done == l.Progress.Total {
+				pst = stateColor("done")
+			}
+			scw := min(lipgloss.Width(scope), sw-lipgloss.Width(prog)-1)
+			segs = append(segs, seg{scope, scw, styleDim}, seg{" ", 1, styleDim}, seg{prog, lipgloss.Width(prog), pst},
+				seg{"", sw - scw - 1 - lipgloss.Width(prog), styleDim})
+		} else {
+			segs = append(segs, seg{scope, sw, styleDim})
+		}
+		segs = append(segs, seg{" ", 1, styleDim})
 	} else {
 		segs = append(segs, seg{rcell, rw, styleBold}, seg{" ", 1, styleDim})
 	}

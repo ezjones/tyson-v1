@@ -36,9 +36,10 @@ type Health struct {
 type Detail struct {
 	model.Loop
 	Issue struct {
-		Ref    string `json:"ref"`
-		Title  string `json:"title"`
-		Status string `json:"status"`
+		Ref    string   `json:"ref"`
+		Title  string   `json:"title"`
+		Status string   `json:"status"`
+		Accept [][2]any `json:"accept"`
 	} `json:"issue"`
 	Agents []model.Agent `json:"agents"`
 	Feed   [][4]string   `json:"feed"`
