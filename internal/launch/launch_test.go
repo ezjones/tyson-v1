@@ -528,3 +528,26 @@ func TestCurrentRunMatchesStop(t *testing.T) {
 		t.Errorf("foreign run dir: %v", err)
 	}
 }
+
+func TestFamilyMediakitWithCraftedConf(t *testing.T) {
+	for _, conf := range []string{"crafted.conf", filepath.Join("tools", "crafted.conf")} {
+		dir := filepath.Join(t.TempDir(), "mediakit")
+		mkfile(t, filepath.Join(dir, "tools", "step-loop.sh"), "#!/bin/sh\n")
+		mkfile(t, filepath.Join(dir, conf), "x=1\n")
+		fam, script, style, err := Family(dir)
+		if err != nil || fam != "mediakit" || style != "flag" || script != filepath.Join(dir, "tools", "step-loop.sh") {
+			t.Errorf("%s: Family = %q %q %q %v", conf, fam, script, style, err)
+		}
+	}
+}
+
+func TestFamilyCraftedRepoRefused(t *testing.T) {
+	for _, conf := range []string{"crafted.conf", filepath.Join("tools", "crafted.conf")} {
+		dir := filepath.Join(t.TempDir(), "alive")
+		mkfile(t, filepath.Join(dir, "tools", "step-loop.sh"), "#!/bin/sh\n")
+		mkfile(t, filepath.Join(dir, conf), "x=1\n")
+		if _, _, _, err := Family(dir); err == nil || !strings.Contains(err.Error(), "mediakit") {
+			t.Errorf("%s: Family err = %v", conf, err)
+		}
+	}
+}
