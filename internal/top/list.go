@@ -523,7 +523,10 @@ func (m Model) row(l model.Loop, sel bool, now time.Time) [2]string {
 		}
 	}
 	who, whoSt := stage(l)
-	segs := []seg{{cli.Icon(l.State) + " ", glyph, stateColor(l.State).Bold(true)}}
+	if l.Stage != nil && l.Stage.Working && chipFaint(m.frame) {
+		whoSt = whoSt.Faint(true)
+	}
+	segs := []seg{{animIcon(l.State, m.frame) + " ", glyph, animStyle(l.State, m.frame)}}
 	if scope != "" {
 		sw := room - 1
 		segs = append(segs, seg{repo, lipgloss.Width(repo), styleBold}, seg{" ", 1, styleDim})

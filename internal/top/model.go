@@ -98,6 +98,8 @@ type Model struct {
 	help     bool
 	status   string   // the action line, shown on the last row
 	confirm  *confirm // a pending stop, answered with y
+	frame    int      // animation frame, one per tick
+	ticking  bool     // an animation tick is pending
 }
 
 // New returns the model. Init starts the data commands and the follower.
@@ -191,7 +193,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	mm = mm.clampLog()
 	mm, c2 := mm.syncDetail()
-	return mm, tea.Batch(cmd, c2)
+	mm, c3 := mm.animate()
+	return mm, tea.Batch(cmd, c2, c3)
 }
 
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -203,6 +206,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.input.SetWidth(max(1, msg.Width-3))
 		return m.refit(), nil
+	case animMsg:
+		m.ticking = false
+		if m.wantAnim() {
+			m.frame++
+		}
+		return m, nil
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	case tea.MouseClickMsg, tea.MouseWheelMsg:

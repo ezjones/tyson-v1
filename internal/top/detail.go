@@ -169,7 +169,11 @@ func (m Model) detailLayout(w, h int) detailView {
 	if m.detail != nil && m.detail.ID == l.ID {
 		d = m.detail
 	}
-	badge := stateColor(l.State).Reverse(true).Bold(true).Render(" " + cli.Clean(strings.ReplaceAll(l.State, "-", " ")) + " ")
+	badgeText := cli.Clean(strings.ReplaceAll(l.State, "-", " "))
+	if l.State == "running" {
+		badgeText = animIcon(l.State, m.frame) + " " + badgeText
+	}
+	badge := stateColor(l.State).Reverse(true).Bold(true).Render(" " + badgeText + " ")
 	head := badge + " " + styleBold.Render(cli.Clean(l.Repo)) + styleDim.Render(" · "+cli.Clean(l.Scope))
 	if l.Host != "" {
 		head += " " + styleAccent.Render("builds "+cli.Clean(l.Host))

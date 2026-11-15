@@ -60,7 +60,7 @@ func TestAnimTickOnlyWhenActive(t *testing.T) {
 }
 
 func iconCell(m Model, l model.Loop) string {
-	return ansi.Strip(m.row(l, false, m.now())[0])[:2]
+	return string([]rune(ansi.Strip(m.row(l, false, m.now())[0]))[:2])
 }
 
 func TestSpinnerAdvances(t *testing.T) {
