@@ -72,7 +72,7 @@ func TestRowNoDoubledLabels(t *testing.T) {
 		row := rowOf(t, body, c.id)
 		nodes := textNodes(row)
 		text := strings.Join(nodes, " ")
-		if n := len(regexp.MustCompile(`\b` + c.state + `\b`).FindAllString(text, -1)); n > 1 {
+		if n := len(regexp.MustCompile(`\b`+c.state+`\b`).FindAllString(text, -1)); n > 1 {
 			t.Errorf("%s: state word %q appears %d times in %q", c.id, c.state, n, text)
 		}
 		if strings.Contains(text, "gate gate") {
