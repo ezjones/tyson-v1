@@ -353,7 +353,7 @@ func TestAgentRows(t *testing.T) {
 		{Who: "coordinator", Model: "opus", State: "working", Doing: "dispatching", Mins: 12, Tools: 9},
 		{Who: "implementer", Model: "sonnet", State: "done", Doing: "done", Tools: 21, Under: "coordinator"},
 		{Who: "reviewer", Model: "opus", State: "working", Doing: "Read x.go", Tools: 3, Under: "coordinator"},
-		{Who: "gate", State: "working", Doing: "bash tools/gate.sh", Mins: 3, Kind: "process"},
+		{Who: "gate", State: "working", Doing: "bash tools/gate.sh · 1 process", Mins: 3, Kind: "process"},
 	}
 	if len(got) != len(w) {
 		t.Fatalf("got %d rows: %+v", len(got), got)

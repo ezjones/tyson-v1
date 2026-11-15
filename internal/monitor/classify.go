@@ -47,6 +47,7 @@ var (
 	gateRe    = regexp.MustCompile(`gate\.sh`)
 	compareRe = regexp.MustCompile(`compare|playwright`)
 	buildRe   = regexp.MustCompile(`\b(cmake|ninja|msbuild|make)\b|cargo build|go build|npm run build|pnpm build|yarn build`)
+	mcpRe     = regexp.MustCompile(`(^|[/@ ])[^ ]*mcp\b`)
 	resetsRe  = regexp.MustCompile(`resets (\d{1,2})(?::(\d\d))?\s*([ap]m)`)
 )
 
@@ -334,20 +335,90 @@ func childKind(p procscan.Proc) (who, icon string, ok bool) {
 	return "", "", false
 }
 
-func newestChild(in Input) (procscan.Proc, string, string, bool) {
-	var best procscan.Proc
-	var who, icon string
-	found := false
+// stageRoot is the topmost process of one gate, compare or build stage.
+type stageRoot struct {
+	proc  procscan.Proc
+	who   string
+	icon  string
+	doing string // argv of the deepest same-kind process on the root's chain
+	count int    // processes in the root's subtree, root included
+}
+
+// stageRoots finds the stages among in.Children by the process tree. MCP
+// servers and their subtrees are skipped; a process under a matching
+// ancestor belongs to that ancestor's stage.
+func stageRoots(in Input) []stageRoot {
+	byPID := map[int]procscan.Proc{}
+	kids := map[int][]procscan.Proc{}
 	for _, c := range in.Children {
-		w, ic, ok := childKind(c)
-		if !ok {
-			continue
-		}
-		if !found || c.Start.After(best.Start) {
-			best, who, icon, found = c, w, ic, true
+		byPID[c.PID] = c
+		kids[c.PPID] = append(kids[c.PPID], c)
+	}
+	// above reports whether an ancestor within Children satisfies pred.
+	above := func(p procscan.Proc, pred func(procscan.Proc) bool) bool {
+		seen := map[int]bool{p.PID: true}
+		for {
+			par, ok := byPID[p.PPID]
+			if !ok || seen[par.PID] {
+				return false
+			}
+			if pred(par) {
+				return true
+			}
+			seen[par.PID] = true
+			p = par
 		}
 	}
-	return best, who, icon, found
+	isMCP := func(p procscan.Proc) bool { return mcpRe.MatchString(strings.Join(p.Argv, " ")) }
+	matched := func(a procscan.Proc) bool { _, _, ok := childKind(a); return ok }
+	var roots []stageRoot
+	for _, c := range in.Children {
+		who, icon, ok := childKind(c)
+		if !ok || isMCP(c) || above(c, isMCP) || above(c, matched) {
+			continue
+		}
+		r := stageRoot{proc: c, who: who, icon: icon, doing: strings.Join(c.Argv, " ")}
+		seen := map[int]bool{}
+		var count func(p procscan.Proc)
+		count = func(p procscan.Proc) {
+			if seen[p.PID] {
+				return
+			}
+			seen[p.PID] = true
+			r.count++
+			for _, k := range kids[p.PID] {
+				count(k)
+			}
+		}
+		count(c)
+		// The deepest same-kind process along the chain.
+		cur, walked := c, map[int]bool{c.PID: true}
+	chain:
+		for {
+			for _, k := range kids[cur.PID] {
+				if w, _, ok := childKind(k); ok && w == who && !walked[k.PID] {
+					walked[k.PID] = true
+					cur = k
+					r.doing = strings.Join(k.Argv, " ")
+					continue chain
+				}
+			}
+			break
+		}
+		roots = append(roots, r)
+	}
+	return roots
+}
+
+func newestChild(in Input) (procscan.Proc, string, string, bool) {
+	var best stageRoot
+	found := false
+	for _, r := range stageRoots(in) {
+		if !found || r.proc.Start.After(best.proc.Start) {
+			best, found = r, true
+		}
+	}
+	return best.proc, best.who, best.icon, found
 }
 
 func newestAgent(in Input) (transcript.Agent, bool) {
@@ -442,14 +513,15 @@ func AgentRows(in Input) []model.Agent {
 		}
 		rows = append(rows, r)
 	}
-	for _, c := range in.Children {
-		who, _, ok := childKind(c)
-		if !ok {
-			continue
+	for _, sr := range stageRoots(in) {
+		noun := "processes"
+		if sr.count == 1 {
+			noun = "process"
 		}
-		r := model.Agent{Who: who, State: "working", Doing: clip(strings.Join(c.Argv, " "), 60), Kind: "process"}
-		if !c.Start.IsZero() {
-			r.Mins = int(in.Now.Sub(c.Start) / time.Minute)
+		r := model.Agent{Who: sr.who, State: "working", Kind: "process",
+			Doing: fmt.Sprintf("%s · %d %s", clip(sr.doing, 48), sr.count, noun)}
+		if !sr.proc.Start.IsZero() {
+			r.Mins = int(in.Now.Sub(sr.proc.Start) / time.Minute)
 		}
 		rows = append(rows, r)
 	}
