@@ -40,7 +40,12 @@ func (c Client) now() time.Time {
 	return time.Now()
 }
 
-func (c Client) errDown() error { return fmt.Errorf("hub not running (no %s)", c.Sock) }
+// downError says the hub socket is missing or refused the connection.
+type downError struct{ sock string }
+
+func (e downError) Error() string { return fmt.Sprintf("hub not running (no %s)", e.sock) }
+
+func (c Client) errDown() error { return downError{c.Sock} }
 
 // get opens path on the hub. The caller closes the body.
 func (c Client) get(ctx context.Context, path string) (*http.Response, error) {

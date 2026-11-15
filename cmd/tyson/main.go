@@ -37,7 +37,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] [--runner hc|tmux] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | top | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
+const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] [--runner hc|tmux] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | top | web [--print] | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -60,6 +60,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runAttach(args[1:], stderr, syscall.Exec)
 	case "status", "log", "watch":
 		return runCLI(args[0], args[1:], stdout, stderr)
+	case "web":
+		return runWeb(args[1:], stdout, stderr)
 	case "top":
 		return runTop(args[1:], stdout, stderr)
 	case "install-herdr":
@@ -103,6 +105,7 @@ func runHub(args []string, stderr io.Writer) int {
 	go mon.Run(ctx)
 
 	hosts := api.NewHostSet()
+	hosts.SetPort(*port)
 	ps := strconv.Itoa(*port)
 	hosts.Allow("127.0.0.1:" + ps)
 	hosts.Allow("localhost:" + ps)
@@ -374,6 +377,33 @@ func runInstallHerdr(args []string, stdout, stderr io.Writer) int {
 
 // runCLI runs the read-only commands over the hub's unix socket. Ctrl-C ends
 // a followed stream cleanly.
+// runWeb prints the hub page URLs and opens the local one in the browser.
+func runWeb(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("web", flag.ContinueOnError)
+	fs.SetOutput(stdout)
+	print := fs.Bool("print", false, "print the URLs without opening the browser")
+	pos, err := splitArgs(fs, args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if len(pos) != 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	opener := cli.Opener(os.Getenv, func(p string) bool { _, err := os.Stat(p); return err == nil })
+	if _, err := exec.LookPath(opener[0]); err != nil {
+		opener = nil
+	}
+	c := cli.Client{Sock: filepath.Join(paths.Default().RuntimeDir, "tyson-loop", "hub.sock")}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	return c.Web(ctx, stdout, stderr, cli.WebOpts{Print: *print, Opener: opener,
+		Start: func(argv []string) error { return exec.Command(argv[0], argv[1:]...).Run() }})
+}
+
 func runCLI(cmd string, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)

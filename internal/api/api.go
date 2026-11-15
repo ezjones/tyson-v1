@@ -32,6 +32,7 @@ type HostSet struct {
 	mu      sync.RWMutex
 	hosts   map[string]struct{}
 	tailnet string
+	port    int
 }
 
 // NewHostSet returns an empty set.
@@ -57,6 +58,19 @@ func (h *HostSet) SetTailnet(a netip.Addr) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.tailnet = a.String()
+}
+
+// SetPort records the TCP port that /api/health reports.
+func (h *HostSet) SetPort(p int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.port = p
+}
+
+func (h *HostSet) tcpPort() int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.port
 }
 
 func (h *HostSet) tailnetAddr() string {
@@ -122,11 +136,15 @@ func Handler(src Source, hosts *HostSet, page ...http.Handler) http.Handler {
 		for _, l := range loops {
 			repos[l.Repo] = struct{}{}
 		}
-		writeJSON(w, map[string]any{
+		body := map[string]any{
 			"ok": true, "repos": len(repos), "loops": len(loops),
 			"up":      time.Since(started).Round(time.Second).String(),
 			"tailnet": hosts.tailnetAddr(),
-		})
+		}
+		if p := hosts.tcpPort(); p > 0 {
+			body["port"] = p
+		}
+		writeJSON(w, body)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !onUnixSocket(r.Context()) && !hosts.OK(r.Host) {
