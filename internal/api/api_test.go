@@ -245,3 +245,17 @@ func TestSSEPing(t *testing.T) {
 		t.Fatalf("got %q %v", l, err)
 	}
 }
+
+func TestHealthHasPort(t *testing.T) {
+	srv, hs := newServer(t, &fakeSrc{})
+	var h map[string]any
+	json.NewDecoder(get(t, srv.URL+"/api/health", "").Body).Decode(&h)
+	if _, ok := h["port"]; ok {
+		t.Fatalf("port set before SetPort: %v", h)
+	}
+	hs.SetPort(7433)
+	h = nil
+	if err := json.NewDecoder(get(t, srv.URL+"/api/health", "").Body).Decode(&h); err != nil || h["port"] != float64(7433) {
+		t.Fatalf("health %v %v", h, err)
+	}
+}

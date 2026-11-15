@@ -272,3 +272,13 @@ func TestStartRunnerFlag(t *testing.T) {
 	}
 	closeFn()
 }
+
+func TestWebCommandWired(t *testing.T) {
+	var out, errb bytes.Buffer
+	if rc := run([]string{"web", "extra"}, &out, &errb); rc != 2 {
+		t.Errorf("web with a positional: rc = %d, want 2", rc)
+	}
+	if rc := run([]string{"web", "--help"}, &out, &errb); rc != 0 || !strings.Contains(out.String()+errb.String(), "print") {
+		t.Errorf("web --help: rc = %d %q", rc, out.String()+errb.String())
+	}
+}
