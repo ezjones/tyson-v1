@@ -6,6 +6,7 @@ import { View, div, svg, list } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar } from "gpui-base";
 import { props, shared, setShared, theme, settings, exec } from "herdr";
 import { LOOPS, HUB, DEFAULT_HUB, feedFor, agentsFor, issueFor, buildLog, issueUrl, refresh } from "./api.js";
+import { shortModel } from "./format.js";
 
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const GROUPS = [
@@ -413,7 +414,7 @@ export default class TysonLoops extends View {
           .child(agentMark(t, a.state))
           .child(svg(`mods/tyson-loops/icons/${{ implementer: "implementer", reviewer: "reviewer", gate: "gate", compare: "compare" }[a.who] ?? "coordinator"}.svg`).size(13).flex_none().text_color(roleColor(t, a.who)))
           .child(div().w(92).flex_none().text_size(12.5).font_medium().text_color(roleColor(t, a.who)).child(a.who))
-          .child(div().w(52).flex_none().text_size(11).text_color(t.dim).child(a.kind === "process" ? "process" : a.model))
+          .child(div().w(52).flex_none().text_size(11).text_color(t.dim).child(a.kind === "process" ? "process" : shortModel(a.model)))
           .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(a.state === "failed" ? t.blocked : t.muted).child(a.doing))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(a.kind === "process" ? `${a.mins}m` : `${a.mins}m · ${a.tools} tools · $${a.cost.toFixed(2)}`));
       }));

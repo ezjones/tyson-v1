@@ -410,7 +410,7 @@ func stageRoots(in Input) []stageRoot {
 	return roots
 }
 
-func newestChild(in Input) (procscan.Proc, string, string, bool) {
+func newestChild(in Input) (stageRoot, bool) {
 	var best stageRoot
 	found := false
 	for _, r := range stageRoots(in) {
@@ -418,7 +418,7 @@ func newestChild(in Input) (procscan.Proc, string, string, bool) {
 			best, found = r, true
 		}
 	}
-	return best.proc, best.who, best.icon, found
+	return best, found
 }
 
 func newestAgent(in Input) (transcript.Agent, bool) {
@@ -453,8 +453,8 @@ func Stage(in Input, state string) model.Stage {
 			return model.Stage{Icon: who, Who: who, Doing: a.Activity.Summary,
 				Working: a.Activity.ToolOpen || recent(a.Activity.Last, in.Now)}
 		}
-		if c, who, icon, ok := newestChild(in); ok {
-			return model.Stage{Icon: icon, Who: who, Doing: clip(strings.Join(c.Argv, " "), 60), Working: true}
+		if r, ok := newestChild(in); ok {
+			return model.Stage{Icon: r.icon, Who: r.who, Doing: clip(r.doing, 60), Working: true}
 		}
 		return model.Stage{Icon: "coordinator", Who: "coordinator", Doing: in.Act.Summary, Working: coordinatorWorking(in)}
 	}
