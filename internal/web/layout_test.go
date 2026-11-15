@@ -27,6 +27,17 @@ func textNodes(frag string) []string {
 	return out
 }
 
+// rowOf returns the <li> of the loop with that id.
+func rowOf(t *testing.T, body, id string) string {
+	t.Helper()
+	i := strings.Index(body, `data-loop="`+id+`"`)
+	if i < 0 {
+		t.Fatalf("no row for %s", id)
+	}
+	i = strings.LastIndex(body[:i], "<li")
+	return between(t, body[i:], "<li", "</li>")
+}
+
 // between returns the part of s from the first start to the next end.
 func between(t *testing.T, s, start, end string) string {
 	t.Helper()
@@ -58,7 +69,7 @@ func TestRowNoDoubledLabels(t *testing.T) {
 		icons[n] = true
 	}
 	for _, c := range []struct{ id, state string }{{"example/gamma#9", "crashed"}, {"example/delta#4", "done"}, {"example/alpha#7", "running"}} {
-		row := between(t, body, `data-loop="`+c.id+`"`, "</li>")
+		row := rowOf(t, body, c.id)
 		nodes := textNodes(row)
 		text := strings.Join(nodes, " ")
 		if n := len(regexp.MustCompile(`\b` + c.state + `\b`).FindAllString(text, -1)); n > 1 {
@@ -77,11 +88,11 @@ func TestRowNoDoubledLabels(t *testing.T) {
 		}
 	}
 	// the gate row prints "gate" exactly once as a word (the chip); its icon is not text
-	text := strings.Join(textNodes(between(t, body, `data-loop="example/alpha#7"`, "</li>")), " ")
+	text := strings.Join(textNodes(rowOf(t, body, "example/alpha#7")), " ")
 	if n := len(regexp.MustCompile(`\bgate\b`).FindAllString(text, -1)); n != 1 {
 		t.Errorf("gate row prints gate %d times: %q", n, text)
 	}
-	done := strings.Join(textNodes(between(t, body, `data-loop="example/delta#4"`, "</li>")), " ")
+	done := strings.Join(textNodes(rowOf(t, body, "example/delta#4")), " ")
 	if !strings.Contains(done, "ready to land") {
 		t.Errorf("done row lacks its chip: %q", done)
 	}
