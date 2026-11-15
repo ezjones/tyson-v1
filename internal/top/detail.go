@@ -265,7 +265,6 @@ func (m Model) detailLayout(w, h int) detailView {
 	}
 	if !have && rem > 0 {
 		lines = append(lines, styleDim.Render(" loading…"))
-		rem--
 	}
 	for _, f := range feed {
 		lines = append(lines, styleDim.Render(cli.Clean(f[0])+" ")+roleStyle(f[1]).Render(cli.Clean(f[1]))+" "+styleDim.Render(cli.Clean(f[2]))+" "+styleFg.Render(cli.Clean(f[3])))
