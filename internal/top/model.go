@@ -21,6 +21,10 @@ type Options struct {
 	Attach func(loopID string) *exec.Cmd
 	// Stop creates the STOP file of the loop's run after checking that run is its current one.
 	Stop func(loopID, run string) (string, error)
+	// Opener is the argv prefix that opens a URL (cli.Opener); nil: none found.
+	Opener []string
+	// Start runs the opener argv and waits for it.
+	Start func(argv []string) error
 }
 
 // Health is /api/health.
@@ -30,6 +34,7 @@ type Health struct {
 	Loops   int    `json:"loops"`
 	Up      string `json:"up"`
 	Tailnet string `json:"tailnet"`
+	Port    int    `json:"port"`
 }
 
 // Detail is /api/loops/{id}.

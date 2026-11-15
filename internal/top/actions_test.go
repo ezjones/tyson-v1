@@ -209,3 +209,114 @@ func TestHubDownKeepsData(t *testing.T) {
 		t.Fatalf("duplicate entries: %+v", m.entries)
 	}
 }
+
+// openModel is a top model whose opener records its argv; msgs is the msg
+// the opener command returned.
+func openModel(t *testing.T, argvs *[][]string, startErr error, loops ...model.Loop) Model {
+	t.Helper()
+	m := New(cli.Client{Sock: "/nonexistent"}, Options{
+		Opener: []string{"fake-open"},
+		Start:  func(argv []string) error { *argvs = append(*argvs, argv); return startErr },
+	})
+	m, _ = step(t, m, sizeMsg(100, 20))
+	m, _ = step(t, m, loopsMsg(loops))
+	return m
+}
+
+// runCmd runs a tea.Cmd and feeds what it returns back to the model.
+func runCmd(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	if cmd == nil {
+		t.Fatalf("no command")
+	}
+	msg := cmd()
+	if _, isBatch := msg.(tea.BatchMsg); isBatch {
+		t.Fatalf("batch not expected")
+	}
+	m, _ = step(t, m, msg)
+	return m
+}
+
+func TestTopWOpensSelectedLoop(t *testing.T) {
+	var argvs [][]string
+	l := lp("rcache/m3-kit@20261114-225448", "running")
+	m := openModel(t, &argvs, nil, l)
+	for _, view := range []string{"list", "log"} {
+		argvs = nil
+		if view == "log" {
+			m, _ = step(t, m, key("l"))
+		}
+		m, cmd := step(t, m, key("w"))
+		if len(argvs) != 0 {
+			t.Fatalf("%s: opener ran inside Update (blocks the UI)", view)
+		}
+		m = runCmd(t, m, cmd)
+		want := "http://127.0.0.1:7433/?loop=rcache%2Fm3-kit%4020261114-225448"
+		if len(argvs) != 1 || strings.Join(argvs[0], " ") != "fake-open "+want {
+			t.Fatalf("%s: argv %v want %s", view, argvs, want)
+		}
+		if !strings.Contains(text(m), "opened "+want) {
+			t.Fatalf("%s: status missing:\n%s", view, text(m))
+		}
+	}
+}
+
+func TestTopWUsesHealthPort(t *testing.T) {
+	var argvs [][]string
+	m := openModel(t, &argvs, nil)
+	m, _ = step(t, m, healthMsg(Health{Port: 9000}))
+	m, cmd := step(t, m, key("w"))
+	runCmd(t, m, cmd)
+	if len(argvs) != 1 || argvs[0][1] != "http://127.0.0.1:9000/" {
+		t.Fatalf("argv %v", argvs)
+	}
+}
+
+func TestTopWNoSelection(t *testing.T) {
+	var argvs [][]string
+	m := openModel(t, &argvs, nil)
+	m, cmd := step(t, m, key("w"))
+	m = runCmd(t, m, cmd)
+	if len(argvs) != 1 || argvs[0][1] != "http://127.0.0.1:7433/" {
+		t.Fatalf("argv %v", argvs)
+	}
+	if !strings.Contains(text(m), "opened http://127.0.0.1:7433/") {
+		t.Fatalf("status:\n%s", text(m))
+	}
+}
+
+func TestTopWOpenerError(t *testing.T) {
+	var argvs [][]string
+	m := openModel(t, &argvs, errors.New("boom"), lp("a", "running"))
+	m, cmd := step(t, m, key("w"))
+	m = runCmd(t, m, cmd)
+	if !strings.Contains(text(m), "boom") {
+		t.Fatalf("error not shown:\n%s", text(m))
+	}
+	m, _ = step(t, m, key("j"))
+	m, _ = step(t, m, key("?"))
+	if !strings.Contains(text(m), "attach") && !strings.Contains(text(m), "move") {
+		t.Fatalf("UI stopped:\n%s", text(m))
+	}
+}
+
+func TestTopWNoOpener(t *testing.T) {
+	m := New(cli.Client{Sock: "/nonexistent"}, Options{})
+	m, _ = step(t, m, sizeMsg(100, 20))
+	m, cmd := step(t, m, key("w"))
+	m = runCmd(t, m, cmd)
+	if !strings.Contains(text(m), "no browser opener found; open http://127.0.0.1:7433/") {
+		t.Fatalf("status:\n%s", text(m))
+	}
+}
+
+func TestTopHelpListsW(t *testing.T) {
+	if !strings.Contains(HelpText, "\n  w ") {
+		t.Fatalf("HelpText lacks w:\n%s", HelpText)
+	}
+	m := newModel(t)
+	m, _ = step(t, m, key("?"))
+	if !strings.Contains(text(m), "web page") {
+		t.Fatalf("in-app help lacks w:\n%s", text(m))
+	}
+}
