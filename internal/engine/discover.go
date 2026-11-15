@@ -40,6 +40,7 @@ type startRecord struct {
 	Family   string `json:"family"`
 	Started  string `json:"started"`
 	Terminal string `json:"terminal"`
+	Runner   string `json:"runner"`
 }
 
 func readStart(roots paths.Roots, id string) (startRecord, bool) {
@@ -97,9 +98,11 @@ func Discover(roots paths.Roots, procs []procscan.Proc, terms []hc.Terminal) (re
 		byPID[p.PID] = p
 	}
 	wrappers := map[int]string{} // wrapper pid -> loop id
+	wrapperIDs := map[string]bool{}
 	for _, p := range procs {
 		if id, ok := wrapperLoop(p); ok {
 			wrappers[p.PID] = id
+			wrapperIDs[id] = true
 		}
 	}
 	// loopOf gives the hc loop id above a process, via a wrapper ancestor.
@@ -152,6 +155,7 @@ func Discover(roots paths.Roots, procs []procscan.Proc, terms []hc.Terminal) (re
 			setIf(&l.Info.Scope, rec.Scope)
 			setIf(&l.Info.Family, rec.Family)
 			setIf(&l.Info.Terminal, rec.Terminal)
+			setIf(&l.Info.Runner, rec.Runner)
 			if l.Info.Started.IsZero() {
 				l.Info.Started, _ = time.Parse(time.RFC3339, rec.Started)
 			}
@@ -227,6 +231,11 @@ func Discover(roots paths.Roots, procs []procscan.Proc, terms []hc.Terminal) (re
 	sort.Strings(ids)
 	for _, id := range ids {
 		t := terms[chosen[id]]
+		if t.State != "live" && wrapperIDs[id] {
+			// a finished terminal must not hide a running wrapper that reuses
+			// the id (tmux after hc); the wrapper loop below builds it.
+			continue
+		}
 		build(id, &t, pidIf(t))
 	}
 	for pid, id := range wrappers {

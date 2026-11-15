@@ -45,8 +45,8 @@ func paint(on bool, who string) string {
 	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[0m", c[0], c[1], c[2], who)
 }
 
-// entry is the part of a /api/log row (or a log event's data) the CLI prints.
-type entry struct {
+// Entry is the part of a /api/log row (or a log event's data) the CLI prints.
+type Entry struct {
 	At     int64  `json:"at"`
 	Loop   string `json:"loop"`
 	Repo   string `json:"repo"`
@@ -59,7 +59,7 @@ type entry struct {
 	End    string `json:"end"`
 }
 
-func writeEntry(w io.Writer, e entry, color bool) {
+func writeEntry(w io.Writer, e Entry, color bool) {
 	who, text := e.Who, e.Text
 	if e.Marker != "" {
 		who = "step"
@@ -68,12 +68,12 @@ func writeEntry(w io.Writer, e entry, color bool) {
 			text += " " + e.What
 		}
 	}
-	fmt.Fprintf(w, "%s %s %s %s\n", time.UnixMilli(e.At).Local().Format("15:04:05"), clean(e.Repo), paint(color, clean(who)), clean(text))
+	fmt.Fprintf(w, "%s %s %s %s\n", time.UnixMilli(e.At).Local().Format("15:04:05"), Clean(e.Repo), paint(color, Clean(who)), Clean(text))
 }
 
 // followLog prints the backlog of query, then the log events of the hub that
 // match keep, until the stream ends. A backlog and an event never print twice.
-func (c Client) followLog(ctx context.Context, w io.Writer, q url.Values, follow, backlog, color bool, keep func(entry) bool) error {
+func (c Client) followLog(ctx context.Context, w io.Writer, q url.Values, follow, backlog, color bool, keep func(Entry) bool) error {
 	var stream io.ReadCloser
 	if follow {
 		resp, err := c.get(ctx, "/api/events")
@@ -84,9 +84,9 @@ func (c Client) followLog(ctx context.Context, w io.Writer, q url.Values, follow
 		defer stream.Close()
 		q.Set("limit", "20")
 	}
-	var back []entry
+	var back []Entry
 	if backlog {
-		if err := c.getJSON(ctx, "/api/log?"+q.Encode(), &back); err != nil {
+		if err := c.GetJSON(ctx, "/api/log?"+q.Encode(), &back); err != nil {
 			return err
 		}
 	}
@@ -105,7 +105,7 @@ func (c Client) followLog(ctx context.Context, w io.Writer, q url.Values, follow
 			return
 		}
 		var m struct {
-			Data entry `json:"data"`
+			Data Entry `json:"data"`
 		}
 		if json.Unmarshal(data, &m) != nil || m.Data.At < max || !keep(m.Data) {
 			return
@@ -127,7 +127,7 @@ func (c Client) Log(ctx context.Context, w io.Writer, o LogOpts) error {
 	if o.Loop != "" {
 		q.Set("loop", o.Loop)
 	}
-	return c.followLog(ctx, w, q, o.Follow, true, o.Color, func(e entry) bool {
+	return c.followLog(ctx, w, q, o.Follow, true, o.Color, func(e Entry) bool {
 		return (o.Repo == "" || e.Repo == o.Repo) && (o.Loop == "" || e.Loop == o.Loop)
 	})
 }

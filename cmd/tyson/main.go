@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -28,6 +29,7 @@ import (
 	"github.com/ezjones/tyson-loop/internal/monitor"
 	"github.com/ezjones/tyson-loop/internal/paths"
 	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-loop/internal/top"
 	"github.com/ezjones/tyson-loop/internal/web"
 	"github.com/ezjones/tyson-loop/internal/wrap"
 )
@@ -35,7 +37,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
+const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] [--runner hc|tmux] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | top | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -58,6 +60,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runAttach(args[1:], stderr, syscall.Exec)
 	case "status", "log", "watch":
 		return runCLI(args[0], args[1:], stdout, stderr)
+	case "top":
+		return runTop(args[1:], stdout, stderr)
 	case "install-herdr":
 		return runInstallHerdr(args[1:], stdout, stderr)
 	default:
@@ -199,12 +203,17 @@ func runStart(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&noteFile, "note-file", "", "file holding the note")
 	fs.Var(knobs, "knob", "K=V, an env var for the engine (repeatable)")
 	fs.BoolVar(&force, "force", false, "start even if the repo already has a live loop")
+	runner := fs.String("runner", "hc", "where the loop runs: hc or tmux")
 	pos, err := splitArgs(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) < 2 || (note != "" && noteFile != "") {
 		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	if *runner != "hc" && *runner != "tmux" {
+		fmt.Fprintf(stderr, "tyson: --runner must be hc or tmux, not %q\n", *runner)
 		return 2
 	}
 	if noteFile != "" {
@@ -227,18 +236,18 @@ func runStart(args []string, stdout, stderr io.Writer) int {
 	}
 	roots := paths.Default()
 	ctx := context.Background()
-	c, err := hc.Dial(ctx, hc.DefaultSocket(roots.RuntimeDir))
+	run, peers, closeRunners, err := startRunners(ctx, *runner, hc.DefaultSocket(roots.RuntimeDir))
 	if err != nil {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)
 		return 1
 	}
-	defer c.Close()
+	defer closeRunners()
 	procs, err := procscan.Scan(roots.Proc)
 	if err != nil {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)
 		return 1
 	}
-	term, err := launch.Start(ctx, c, roots, procs, launch.Options{
+	st, err := launch.Start(ctx, run, peers, roots, procs, launch.Options{
 		RepoDir: repoDir, Scope: strings.Join(pos[1:], " "), Note: note, Knobs: knobs, Force: force,
 		Self: self, Caller: os.Environ(),
 		Interop: func() string { return launch.PickInterop("/run/WSL") },
@@ -247,9 +256,31 @@ func runStart(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)
 		return 1
 	}
-	id := strings.TrimPrefix(term.Name, "ty-")
-	fmt.Fprintf(stdout, "terminal %s\nloop %s\nwatch: tyson attach %s\n", term.Address, id, id)
+	id := strings.TrimPrefix(st.Name, "ty-")
+	if st.Runner == "tmux" {
+		fmt.Fprintf(stdout, "session %s\nloop %s\nwatch: tyson attach %s\ncheck tyson status in a few seconds\n", st.Name, id, id)
+		return 0
+	}
+	fmt.Fprintf(stdout, "terminal %s\nloop %s\nwatch: tyson attach %s\n", st.Terminal, id, id)
 	return 0
+}
+
+// startRunners picks the runner that starts the loop and the peers that are
+// only asked about taken ids and live loops. The hc runner needs the core; the
+// tmux runner asks hc only when the core answers (no hc loop is live without
+// it).
+func startRunners(ctx context.Context, name, sock string) (launch.Runner, []launch.Runner, func(), error) {
+	c, err := hc.Dial(ctx, sock)
+	if name == "tmux" {
+		if err != nil {
+			return launch.NewTmuxRunner(), nil, func() {}, nil
+		}
+		return launch.NewTmuxRunner(), []launch.Runner{launch.NewHCRunner(c)}, c.Close, nil
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return launch.NewHCRunner(c), []launch.Runner{launch.NewTmuxRunner()}, c.Close, nil
 }
 
 func runStop(args []string, stdout, stderr io.Writer) int {
@@ -278,19 +309,45 @@ func runStop(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// runAttach replaces this process with `hc attach ty-<id>`. execFn is
+// attachPlan decides what to exec for `tyson attach <id>`: the binary name
+// and the argv and env for it. It reads start.json and $TMUX but runs nothing.
+func attachPlan(roots paths.Roots, getenv func(string) string, environ []string, arg string) (bin string, argv, env []string) {
+	id := launch.ResolveID(arg)
+	var rec struct {
+		Runner, Socket string
+	}
+	if b, err := os.ReadFile(filepath.Join(roots.StateDir, "loops", id, "start.json")); err == nil {
+		_ = json.Unmarshal(b, &rec)
+	}
+	if rec.Runner != "tmux" || rec.Socket == "" {
+		return "hc", []string{"hc", "attach", "ty-" + id}, environ
+	}
+	target := "=ty-" + id
+	if cur, _, _ := strings.Cut(getenv("TMUX"), ","); cur == rec.Socket {
+		return "tmux", []string{"tmux", "-S", rec.Socket, "switch-client", "-t", target}, environ
+	}
+	for _, e := range environ {
+		if !strings.HasPrefix(e, "TMUX=") {
+			env = append(env, e)
+		}
+	}
+	return "tmux", []string{"tmux", "-S", rec.Socket, "attach-session", "-t", target}, env
+}
+
+// runAttach replaces this process with the runner's attach command. execFn is
 // syscall.Exec in main and a fake in tests.
 func runAttach(args []string, stderr io.Writer, execFn func(string, []string, []string) error) int {
 	if len(args) != 1 {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
-	hcPath, err := exec.LookPath("hc")
+	bin, argv, env := attachPlan(paths.Default(), os.Getenv, os.Environ(), args[0])
+	path, err := exec.LookPath(bin)
 	if err != nil {
-		fmt.Fprintln(stderr, "tyson: hc not found in PATH")
+		fmt.Fprintf(stderr, "tyson: %s not found in PATH\n", bin)
 		return 1
 	}
-	err = execFn(hcPath, []string{"hc", "attach", "ty-" + launch.ResolveID(args[0])}, os.Environ())
+	err = execFn(path, argv, env)
 	fmt.Fprintf(stderr, "tyson: %v\n", err)
 	return 1
 }
@@ -354,6 +411,54 @@ func runCLI(cmd string, args []string, stdout, stderr io.Writer) int {
 		err = c.Watch(ctx, stdout, launch.ResolveID(pos[0]), color)
 	}
 	if err != nil && ctx.Err() == nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// topStop is the Stop action of tyson top: the row's run must be the loop's
+// current run; launch.Stop is the only writer.
+func topStop(roots paths.Roots) func(loopID, run string) (string, error) {
+	return func(loopID, run string) (string, error) {
+		cur, err := launch.CurrentRun(roots, loopID)
+		if err != nil {
+			return "", err
+		}
+		if cur != run {
+			return "", fmt.Errorf("run %s is not loop %s's current run", run, loopID)
+		}
+		return launch.Stop(roots, loopID)
+	}
+}
+
+func runTop(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("top", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, "usage: tyson top\n\n"+top.HelpText)
+			return 0
+		}
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	roots := paths.Default()
+	c := cli.Client{Sock: filepath.Join(roots.RuntimeDir, "tyson-loop", "hub.sock")}
+	err = top.Run(c, top.Options{
+		Attach: func(id string) *exec.Cmd { return exec.Command(self, "attach", id) },
+		Stop:   topStop(roots),
+	})
+	if err != nil {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)
 		return 1
 	}

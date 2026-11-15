@@ -1,4 +1,4 @@
-// Package launch starts a tyson loop in an hc terminal and stops it after its
+// Package launch starts a tyson loop in an hc terminal or a tmux session and stops it after its
 // current step.
 package launch
 
@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/hc"
 	"github.com/ezjones/tyson-loop/internal/paths"
 	"github.com/ezjones/tyson-loop/internal/procscan"
 )
@@ -156,6 +155,9 @@ type startRecord struct {
 	Knobs    map[string]string `json:"knobs"`
 	Started  string            `json:"started"`
 	Terminal string            `json:"terminal"`
+	Runner   string            `json:"runner,omitempty"`
+	Session  string            `json:"session,omitempty"`
+	Socket   string            `json:"socket,omitempty"`
 }
 
 func writeFile(path string, b []byte, mode os.FileMode) error {
@@ -170,10 +172,25 @@ func writeFile(path string, b []byte, mode os.FileMode) error {
 	return nil
 }
 
-// Start creates the loop's hc terminal. It refuses a repo that already has a
-// live loop unless Force.
-func Start(ctx context.Context, c *hc.Client, roots paths.Roots, procs []procscan.Proc, o Options) (hc.Terminal, error) {
-	var zero hc.Terminal
+// wrapperLoopID returns the --loop id of a running "tyson engine" wrapper.
+func wrapperLoopID(p procscan.Proc) string {
+	if len(p.Argv) < 4 || p.Argv[1] != "engine" {
+		return ""
+	}
+	for i := 2; i+1 < len(p.Argv) && p.Argv[i] != "--"; i++ {
+		if p.Argv[i] == "--loop" {
+			return p.Argv[i+1]
+		}
+	}
+	return ""
+}
+
+// Start creates the loop's terminal with run. peers are only asked. It
+// refuses a repo that already has a live loop unless Force. An id is taken
+// when any runner lists it as a live terminal or session, or when a running
+// tyson engine wrapper in procs holds it; an old start.json never reserves one.
+func Start(ctx context.Context, run Runner, peers []Runner, roots paths.Roots, procs []procscan.Proc, o Options) (Started, error) {
+	var zero Started
 	if !filepath.IsAbs(o.Self) {
 		return zero, fmt.Errorf("tyson binary path %q is not absolute", o.Self)
 	}
@@ -187,18 +204,20 @@ func Start(ctx context.Context, c *hc.Client, roots paths.Roots, procs []procsca
 	if err != nil {
 		return zero, err
 	}
+	runners := append([]Runner{run}, peers...)
 	if !o.Force {
-		live, err := c.List(ctx, false, map[string]string{"tyson": "loop", "tyson.repo": repo})
-		if err != nil {
-			return zero, err
-		}
 		what := ""
-		if len(live) > 0 {
-			what = "hc terminal " + live[0].Address
-			if live[0].Name != "" {
-				what += " " + live[0].Name
+		for _, r := range runners {
+			w, err := r.Live(ctx, repo)
+			if err != nil && !errors.Is(err, ErrUnavailable) {
+				return zero, err
 			}
-		} else {
+			if w != "" {
+				what = w
+				break
+			}
+		}
+		if what == "" {
 			for _, p := range procs {
 				if legacyEngine(p, repoDir) {
 					what = "engine pid " + strconv.Itoa(p.PID)
@@ -211,13 +230,20 @@ func Start(ctx context.Context, c *hc.Client, roots paths.Roots, procs []procsca
 		}
 	}
 
-	all, err := c.List(ctx, false, nil)
-	if err != nil {
-		return zero, err
-	}
 	taken := map[string]bool{}
-	for _, t := range all {
-		taken[t.Name] = true
+	for _, r := range runners {
+		m, err := r.Taken(ctx)
+		if err != nil && !errors.Is(err, ErrUnavailable) {
+			return zero, err
+		}
+		for k := range m {
+			taken[k] = true
+		}
+	}
+	for _, p := range procs {
+		if id := wrapperLoopID(p); id != "" {
+			taken["ty-"+id] = true
+		}
 	}
 	base := LoopID(repo, o.Scope)
 	id := base
@@ -245,15 +271,11 @@ func Start(ctx context.Context, c *hc.Client, roots paths.Roots, procs []procsca
 	argv = append(argv, "--", script)
 	argv = append(argv, scopes...)
 
-	term, err := c.Run(ctx, hc.RunParams{
-		Argv: argv,
-		Cwd:  repoDir,
-		Name: "ty-" + id,
-		Env:  Env(roots, o.Caller, o.Knobs, o.Interop),
+	st, err := run.Run(ctx, Spec{
+		ID: id, Name: "ty-" + id, Argv: argv, Cwd: repoDir,
+		Env: Env(roots, o.Caller, o.Knobs, o.Interop),
 		Labels: map[string]string{"tyson": "loop", "tyson.loop": id, "tyson.repo": repo,
 			"tyson.scope": o.Scope, "tyson.family": family},
-		NoParent: true,
-		NoNotify: true,
 	})
 	if err != nil {
 		return zero, err
@@ -262,15 +284,20 @@ func Start(ctx context.Context, c *hc.Client, roots paths.Roots, procs []procsca
 	if knobs == nil {
 		knobs = map[string]string{}
 	}
-	b, err := json.Marshal(startRecord{ID: id, Repo: repo, RepoDir: repoDir, Scope: o.Scope, Family: family,
-		Knobs: knobs, Started: roots.Now().Format("2006-01-02T15:04:05Z07:00"), Terminal: term.Address})
+	rec := startRecord{ID: id, Repo: repo, RepoDir: repoDir, Scope: o.Scope, Family: family,
+		Knobs: knobs, Started: roots.Now().Format("2006-01-02T15:04:05Z07:00"), Terminal: st.Terminal,
+		Runner: st.Runner, Socket: st.Socket}
+	if st.Runner == "tmux" {
+		rec.Session = st.Name
+	}
+	b, err := json.Marshal(rec)
 	if err == nil {
 		err = writeFile(filepath.Join(loopState, "start.json"), b, 0o600)
 	}
 	if err != nil {
-		return term, fmt.Errorf("terminal %s started, but start.json: %w", term.Address, err)
+		return st, fmt.Errorf("loop %s started in %s, but start.json: %w", st.Name, st.Runner, err)
 	}
-	return term, nil
+	return st, nil
 }
 
 // PickInterop returns the newest <dir>/*_interop socket that accepts a

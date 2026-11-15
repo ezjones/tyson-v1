@@ -31,6 +31,7 @@ type Step struct {
 // crashed.
 type Loop struct {
 	ID       string  `json:"id"`
+	LoopID   string  `json:"loopId,omitempty"` // the runner's loop id (tyson start), when there is one
 	Repo     string  `json:"repo"`
 	Host     string  `json:"host,omitempty"`
 	Scope    string  `json:"scope"`
@@ -49,6 +50,7 @@ type Loop struct {
 	Cost     float64 `json:"cost"`
 	Restarts int     `json:"restarts"`
 	Family   string  `json:"family,omitempty"`
+	Runner   string  `json:"runner,omitempty"` // hc or tmux; empty means hc or a loop tyson did not start
 	Stage    *Stage  `json:"stage,omitempty"`
 	Steps    []Step  `json:"steps"`
 }
