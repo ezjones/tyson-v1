@@ -654,6 +654,19 @@ func (m *Monitor) Poll(ctx context.Context) error {
 				}
 			}
 			c.scope = c.info.Scope
+			if loopID, start, ok := startOf(m.roots.ShareDir, run.ID); ok {
+				// An earlier start of an hc loop: its own log and outcome.
+				c.info.Source, c.info.LoopID = "hc", loopID
+				c.info.LogPath = start + ".log"
+				if evs := m.readWrapperLog(c.info.LogPath); len(evs) > 0 || c.run.Log == nil {
+					c.run.Log = evs
+				}
+				if o, err := wrap.ReadOutcome(start + ".outcome.json"); err == nil {
+					c.outcome = &o
+				}
+				c.hasRunLog = true
+				c.activity = newer(c.activity, fileTime(c.info.LogPath))
+			}
 			cands = append(cands, c)
 		}
 	}
@@ -760,6 +773,19 @@ func (m *Monitor) Poll(ctx context.Context) error {
 		return scanErr
 	}
 	return ctx.Err()
+}
+
+// startOf finds the hc start that ran a run: the <start> stem (path without
+// .run.json) in logs/<loop>/ whose run.json names run.
+func startOf(shareDir, run string) (loopID, start string, ok bool) {
+	m, _ := filepath.Glob(filepath.Join(shareDir, "logs", "*", "*.run.json"))
+	sort.Strings(m)
+	for _, f := range m {
+		if r, _, err := wrap.ReadRun(f); err == nil && r == run {
+			return filepath.Base(filepath.Dir(f)), strings.TrimSuffix(f, ".run.json"), true
+		}
+	}
+	return "", "", false
 }
 
 func orAll(s string) string {

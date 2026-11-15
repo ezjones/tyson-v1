@@ -183,7 +183,7 @@ func Discover(roots paths.Roots, procs []procscan.Proc, terms []hc.Terminal) (re
 			}
 		}
 		logs := filepath.Join(roots.ShareDir, "logs", id)
-		if rr := newest(logs, "*.run.json"); rr != "" {
+		if rr := pickStart(logs, l.Info.Run, l.Alive && term != nil, term); rr != "" {
 			if l.Info.Run == "" {
 				if run, dir, err := wrap.ReadRun(rr); err == nil {
 					l.Info.Run, l.Info.RunDir = run, dir
@@ -200,18 +200,33 @@ func Discover(roots paths.Roots, procs []procscan.Proc, terms []hc.Terminal) (re
 		live = append(live, l)
 	}
 
+	// Several terminals can carry one loop id (a restart): the live one is
+	// the loop, else the newest by CreatedMs. The order of terms never matters.
+	chosen := map[string]int{}
 	for i := range terms {
 		t := terms[i]
 		if t.Labels["tyson"] != "loop" {
 			continue
 		}
 		id := t.Labels["tyson.loop"]
-		if id == "" || seen[id] {
+		if id == "" {
 			continue
 		}
 		if t.State == "live" && t.Pid > 0 {
 			termPIDs[t.Pid] = true
 		}
+		j, ok := chosen[id]
+		if !ok || better(t, terms[j]) {
+			chosen[id] = i
+		}
+	}
+	var ids []string
+	for id := range chosen {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		t := terms[chosen[id]]
 		build(id, &t, pidIf(t))
 	}
 	for pid, id := range wrappers {
@@ -265,6 +280,43 @@ func Discover(roots paths.Roots, procs []procscan.Proc, terms []hc.Terminal) (re
 	}
 	sort.Strings(repos)
 	return repos, live
+}
+
+// better reports whether terminal a should be the loop rather than b.
+func better(a, b hc.Terminal) bool {
+	if (a.State == "live") != (b.State == "live") {
+		return a.State == "live"
+	}
+	return a.CreatedMs > b.CreatedMs
+}
+
+// pickStart returns the <start>.run.json in logs that belongs to the loop:
+// the one naming run when known; else, for a live terminal, the newest whose
+// start stem is at or after the terminal's creation, so an older start's run
+// is never taken for it; else the newest.
+func pickStart(logs, run string, live bool, term *hc.Terminal) string {
+	m, _ := filepath.Glob(filepath.Join(logs, "*.run.json"))
+	if len(m) == 0 {
+		return ""
+	}
+	sort.Strings(m)
+	if run != "" {
+		for i := len(m) - 1; i >= 0; i-- {
+			if r, _, err := wrap.ReadRun(m[i]); err == nil && r == run {
+				return m[i]
+			}
+		}
+	}
+	if live && term != nil && term.CreatedMs > 0 {
+		from := time.UnixMilli(term.CreatedMs).Format("20060102-150405")
+		for i := len(m) - 1; i >= 0; i-- {
+			if filepath.Base(m[i]) >= from {
+				return m[i]
+			}
+		}
+		return ""
+	}
+	return m[len(m)-1]
 }
 
 func pidIf(t hc.Terminal) int {
