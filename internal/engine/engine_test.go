@@ -409,3 +409,45 @@ func TestScopeMemoPersists(t *testing.T) {
 		t.Error("not rewritten")
 	}
 }
+
+func TestDiscoverPrefersLiveTerminal(t *testing.T) {
+	const oldRun, newRun = "20261114-204848", "20261114-215332"
+	roots := testRoots(t)
+	repo := mkdir(t, roots.GitRepos, "rc")
+	id := "rc-m3"
+	logs := filepath.Join(roots.ShareDir, "logs", id)
+	for _, run := range []string{oldRun, newRun} {
+		write(t, filepath.Join(logs, run+".log"), "x")
+		write(t, filepath.Join(logs, run+".run.json"),
+			`{"run":"`+run+`","runDir":"`+filepath.Join(repo, ".superpowers", "loop", run)+`"}`)
+	}
+	write(t, filepath.Join(logs, oldRun+".outcome.json"), `{"loop":"rc-m3","exit_code":143,"signal":15,"final":""}`)
+	labels := map[string]string{"tyson": "loop", "tyson.loop": id, "tyson.repo": "rc", "tyson.scope": "m3", "tyson.family": "shared"}
+	at := func(h, m int) int64 { return time.Date(2026, 11, 14, h, m, 0, 0, time.Local).UnixMilli() }
+	fin := hc.Terminal{Address: "t3q", State: "finished", CreatedMs: at(20, 48), Labels: labels}
+	live := hc.Terminal{Address: "t3t", State: "live", Pid: 100, CreatedMs: at(21, 53), Labels: labels}
+
+	holder := procscan.Proc{PID: 100, PPID: 1, Argv: []string{"hc-holder"}}
+	wrapper := procscan.Proc{PID: 101, PPID: 100, Argv: []string{"/usr/bin/tyson", "engine", "--loop", id, "--log-dir", logs, "--", "script", "m3"}}
+	eng := procscan.Proc{PID: 102, PPID: 101, PGID: 102, Cwd: repo, Start: time.Now().Add(-time.Hour),
+		Argv: []string{"bash", filepath.Join(repo, ".superpowers", "loop", newRun, "engine", "step-loop.sh"), "m3"},
+		Env:  map[string]string{"STEP_LOOP_FROZEN": filepath.Join(repo, ".superpowers", "loop", newRun, "engine")}}
+	procs := []procscan.Proc{holder, wrapper, eng}
+
+	for name, terms := range map[string][]hc.Terminal{"finished first": {fin, live}, "live first": {live, fin}} {
+		_, got := Discover(roots, procs, terms)
+		if len(got) != 1 {
+			t.Fatalf("%s: want one loop, got %+v", name, got)
+		}
+		l := got[0]
+		if !l.Alive || l.Info.LoopID != id || l.Info.Terminal != "t3t" || l.Info.Run != newRun || l.Proc.PID != 102 {
+			t.Errorf("%s: live = %+v alive=%v proc=%d", name, l.Info, l.Alive, l.Proc.PID)
+		}
+		if !strings.HasSuffix(l.Info.LogPath, newRun+".log") {
+			t.Errorf("%s: LogPath = %q", name, l.Info.LogPath)
+		}
+		if !l.Claimed[newRun] || l.Claimed[oldRun] {
+			t.Errorf("%s: claimed = %v", name, l.Claimed)
+		}
+	}
+}

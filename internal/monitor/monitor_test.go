@@ -569,3 +569,61 @@ func TestLogFilterRepo(t *testing.T) {
 		t.Errorf("end markers = %d", ended)
 	}
 }
+
+func TestMonitorRestartedLoop(t *testing.T) {
+	const oldRun, newRun = "20261114-204848", "20261114-215332"
+	m := newMachine(t)
+	repo := m.repo("rc")
+	loop := "rc-m3"
+	oldDir := m.run("rc", oldRun, startLine("rc", oldRun, "m3"), beginLine(1, "rc#3"))
+	m.write(filepath.Join(oldDir, "step-1.json"), "")
+	newDir := m.run("rc", newRun, startLine("rc", newRun, "m3"), beginLine(1, "rc#3"))
+	m.write(filepath.Join(newDir, "step-1.json"), "")
+	logs := filepath.Join(m.roots.ShareDir, "logs", loop)
+	m.write(filepath.Join(logs, oldRun+".log"), startLine("rc", oldRun, "m3")+"\r\n"+beginLine(1, "rc#3")+"\r\n")
+	m.write(filepath.Join(logs, oldRun+".run.json"), `{"run":"`+oldRun+`","runDir":"`+oldDir+`"}`)
+	m.write(filepath.Join(logs, oldRun+".outcome.json"), `{"loop":"rc-m3","exit_code":143,"signal":15,"final":""}`)
+	m.write(filepath.Join(logs, newRun+".log"), startLine("rc", newRun, "m3")+"\r\n"+beginLine(1, "rc#3")+"\r\n")
+	m.write(filepath.Join(logs, newRun+".run.json"), `{"run":"`+newRun+`","runDir":"`+newDir+`"}`)
+	m.age(oldDir, 70*time.Minute)
+	m.procs(
+		fp{pid: 100, ppid: 1, argv: []string{"hc-holder"}},
+		fp{pid: 101, ppid: 100, argv: []string{"/usr/bin/tyson", "engine", "--loop", loop, "--log-dir", logs, "--", "script", "m3"}},
+		fp{pid: 102, ppid: 101, argv: []string{"bash", filepath.Join(newDir, "engine", "step-loop.sh"), "m3"}, cwd: repo},
+		fp{pid: 103, ppid: 102, argv: []string{"claude", "-p", "--name", "step-loop " + newRun + " #1 rc#3 glow"}, cwd: repo},
+	)
+	labels := map[string]string{"tyson": "loop", "tyson.loop": loop, "tyson.repo": "rc", "tyson.scope": "m3", "tyson.family": "shared"}
+	fake, sock := hc.NewFake(t)
+	fake.Add(hc.Terminal{Address: "t3q", Name: "ty-" + loop, State: "finished", CreatedMs: m.now.Add(-90 * time.Minute).UnixMilli(), Labels: labels})
+	fake.Add(hc.Terminal{Address: "t3t", Name: "ty-" + loop, State: "live", Pid: 100, CreatedMs: m.now.Add(-30 * time.Minute).UnixMilli(), Labels: labels})
+	m.write(filepath.Join(m.roots.StateDir, "loops", loop, "start.json"),
+		`{"id":"rc-m3","repo":"rc","repoDir":"`+repo+`","scope":"m3","family":"shared","started":"`+m.now.Add(-30*time.Minute).Format(time.RFC3339)+`","terminal":"t3t"}`)
+
+	mon := New(m.roots, m.cache(nil), sock)
+	if err := mon.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var running, stopped int
+	for _, l := range mon.Snapshot() {
+		switch {
+		case strings.HasSuffix(l.ID, "@"+newRun):
+			if l.State != "running" {
+				t.Errorf("new row = %+v", l)
+			}
+			running++
+		case strings.HasSuffix(l.ID, "@"+oldRun):
+			if l.State != "stopped" || l.Phase != "killed (TERM)" {
+				t.Errorf("old row = %+v", l)
+			}
+			stopped++
+		default:
+			t.Errorf("unexpected row %+v", l)
+		}
+		if l.State == "crashed" {
+			t.Errorf("crashed row %+v", l)
+		}
+	}
+	if running != 1 || stopped != 1 {
+		t.Errorf("running=%d stopped=%d: %+v", running, stopped, mon.Snapshot())
+	}
+}
