@@ -241,7 +241,7 @@ func runStart(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)
 		return 1
 	}
-	term, err := launch.Start(ctx, c, roots, procs, launch.Options{
+	st, err := launch.Start(ctx, launch.NewHCRunner(c), []launch.Runner{launch.NewTmuxRunner()}, roots, procs, launch.Options{
 		RepoDir: repoDir, Scope: strings.Join(pos[1:], " "), Note: note, Knobs: knobs, Force: force,
 		Self: self, Caller: os.Environ(),
 		Interop: func() string { return launch.PickInterop("/run/WSL") },
@@ -250,8 +250,8 @@ func runStart(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)
 		return 1
 	}
-	id := strings.TrimPrefix(term.Name, "ty-")
-	fmt.Fprintf(stdout, "terminal %s\nloop %s\nwatch: tyson attach %s\n", term.Address, id, id)
+	id := strings.TrimPrefix(st.Name, "ty-")
+	fmt.Fprintf(stdout, "terminal %s\nloop %s\nwatch: tyson attach %s\n", st.Terminal, id, id)
 	return 0
 }
 
