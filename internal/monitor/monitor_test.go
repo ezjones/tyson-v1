@@ -627,3 +627,45 @@ func TestMonitorRestartedLoop(t *testing.T) {
 		t.Errorf("running=%d stopped=%d: %+v", running, stopped, mon.Snapshot())
 	}
 }
+
+func TestLoopHasProgress(t *testing.T) {
+	const view = `{"title":"Shimmer: Task 3: glow","url":"u","state":"OPEN","labels":[{"name":"m3-kit"}],"body":"","comments":[],"projectItems":[]}`
+	const bare = `{"title":"Shimmer: Task 3: glow","url":"u","state":"OPEN","labels":[],"body":"","comments":[],"projectItems":[]}`
+	const rows = `[{"number":1,"state":"CLOSED","title":"X: Task 1: a"},{"number":2,"state":"CLOSED","title":"X: Task 2: a"},
+{"number":3,"state":"CLOSED","title":"X: Task 3: a"},{"number":4,"state":"OPEN","title":"X: Task 4: a"},
+{"number":5,"state":"OPEN","title":"X: Task 5: a"},{"number":6,"state":"OPEN","title":"tracking"}]`
+	viewArgs := "issue view 3 -R acme/shimmer --json title,url,state,labels,body,comments,projectItems"
+	listArgs := "issue list -R acme/shimmer --label m3-kit --state all --json number,state,title --limit 1000"
+	for _, tc := range []struct {
+		scope, view string
+		want        *model.Progress
+	}{
+		{"canvas", view, &model.Progress{Plan: "m3-kit", Done: 3, Total: 5}},
+		{"#12", bare, nil},
+	} {
+		m, _ := legacyRunningScope(t, tc.scope)
+		mon := New(m.roots, m.cache(map[string]string{viewArgs: tc.view, listArgs: rows}), "")
+		if err := mon.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		loops := mon.Snapshot()
+		if len(loops) != 1 {
+			t.Fatalf("%s: loops = %+v", tc.scope, loops)
+		}
+		got := loops[0].Progress
+		if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+			t.Errorf("scope %s: progress = %+v, want %+v", tc.scope, got, tc.want)
+		}
+	}
+}
+
+// legacyRunningScope is legacyRunning over the given scope.
+func legacyRunningScope(t *testing.T, scope string) (*machine, string) {
+	m := newMachine(t)
+	m.repo("shimmer")
+	id := m.runID(20 * time.Minute)
+	dir := m.run("shimmer", id, startLine("shimmer", id, scope), beginLine(1, "shimmer#3"))
+	m.write(filepath.Join(dir, "step-1.json"), "")
+	m.procs(m.engineProcs("shimmer", id, scope, 1)...)
+	return m, id
+}

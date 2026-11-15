@@ -283,3 +283,60 @@ func TestWaitingItems(t *testing.T) {
 		t.Fatalf("empty: %#v %v", got, err)
 	}
 }
+
+func progKey(plan string) string {
+	return fmt.Sprintf("issue list -R own/shimmer --label %s --state all --json number,state,title --limit 1000", plan)
+}
+
+const progRows = `[
+{"number":1,"state":"CLOSED","title":"Shimmer: Task 1: a"},
+{"number":2,"state":"CLOSED","title":"Shimmer: Task 2: b"},
+{"number":3,"state":"CLOSED","title":"Shimmer: Task 3: c"},
+{"number":4,"state":"OPEN","title":"Shimmer: Task 4: d"},
+{"number":5,"state":"OPEN","title":"Shimmer: Task 5: e"},
+{"number":6,"state":"OPEN","title":"Shimmer: tracking issue"}]`
+
+func TestProgressCountsTasksOnly(t *testing.T) {
+	f := newFake()
+	f.out[progKey("m3-kit")] = progRows
+	c := NewCache(f, newClock().now, "")
+	got, err := c.Progress(context.Background(), "own", "shimmer", "m3-kit")
+	want := model.Progress{Plan: "m3-kit", Done: 3, Total: 5}
+	if err != nil || got != want {
+		t.Fatalf("got %+v %v, want %+v", got, err, want)
+	}
+}
+
+func TestProgressCached(t *testing.T) {
+	f := newFake()
+	f.out[progKey("m3-kit")] = progRows
+	ck := newClock()
+	c := NewCache(f, ck.now, "")
+	c.Progress(context.Background(), "own", "shimmer", "m3-kit")
+	ck.add(time.Minute)
+	if _, err := c.Progress(context.Background(), "own", "shimmer", "m3-kit"); err != nil || f.n() != 1 {
+		t.Fatalf("within ttl: %v calls %d", err, f.n())
+	}
+	ck.add(5 * time.Minute)
+	c.Progress(context.Background(), "own", "shimmer", "m3-kit")
+	if f.n() != 2 {
+		t.Fatalf("after ttl: calls %d", f.n())
+	}
+}
+
+func TestProgressKeepsLastOnError(t *testing.T) {
+	f := newFake()
+	f.out[progKey("m3-kit")] = progRows
+	ck := newClock()
+	c := NewCache(f, ck.now, "")
+	good, _ := c.Progress(context.Background(), "own", "shimmer", "m3-kit")
+	f.err = errors.New("boom")
+	ck.add(6 * time.Minute)
+	got, err := c.Progress(context.Background(), "own", "shimmer", "m3-kit")
+	if err != nil || got != good || f.n() != 2 {
+		t.Fatalf("got %+v %v calls %d", got, err, f.n())
+	}
+	if _, err := c.Progress(context.Background(), "own", "shimmer", "other"); err == nil {
+		t.Fatal("want error with nothing cached")
+	}
+}
