@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"strconv"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -27,9 +28,18 @@ func fetchLoops(ctx context.Context, c cli.Client) tea.Cmd {
 }
 
 func fetchDetail(ctx context.Context, c cli.Client, id string) tea.Cmd {
+	return fetchDetailStep(ctx, c, id, 0)
+}
+
+// fetchDetailStep fetches the detail of step n (0: the live or last step).
+func fetchDetailStep(ctx context.Context, c cli.Client, id string, n int) tea.Cmd {
 	return func() tea.Msg {
 		var d Detail
-		if err := c.GetJSON(ctx, "/api/loops/"+url.PathEscape(id), &d); err != nil {
+		path := "/api/loops/" + url.PathEscape(id)
+		if n > 0 {
+			path += "?step=" + strconv.Itoa(n)
+		}
+		if err := c.GetJSON(ctx, path, &d); err != nil {
 			return hubDownMsg{err}
 		}
 		return detailMsg(d)

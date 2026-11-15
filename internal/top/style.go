@@ -37,3 +37,14 @@ func stateColor(state string) lipgloss.Style {
 	}
 	return lipgloss.NewStyle().Foreground(c)
 }
+
+// roleStyle is the colour of a role (spec §9, as `tyson log`).
+func roleStyle(who string) lipgloss.Style {
+	c := map[string]string{
+		"coordinator": "#5b9cff", "implementer": "#c678dd", "reviewer": "#ff7eb6", "gate": "#3fb8af", "compare": "#4fc1e9",
+	}[who]
+	if c == "" {
+		return styleFg
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+}

@@ -14,7 +14,7 @@ import (
 func detailLoops() []model.Loop {
 	return []model.Loop{
 		{ID: "x1", Repo: "r-alpha", Scope: "sc-x1", State: "running", Item: "#312", Title: "title x1", Phase: "building",
-			Step: 3, Run: "20261114-1", Up: "12m", Cost: 4.5, Note: "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega",
+			Step: 3, Run: "20261114-1", Up: "12m", Cost: 4.5, Note: strings.Repeat("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega ", 4) + "ZZEND",
 			Steps: []model.Step{
 				{N: 1, Item: "#310", What: "first", End: "ok", Mins: 18, Cost: 1.26},
 				{N: 2, Item: "#311", What: "second", End: "sidelined", Why: "cut off", Mins: 5, Cost: 0.4},
@@ -80,7 +80,7 @@ func TestDetailHeader(t *testing.T) {
 	if strings.Contains(v, "claude-sonnet") {
 		t.Errorf("model not shortened:\n%s", v)
 	}
-	if strings.Contains(v, "psi omega") {
+	if strings.Contains(v, "ZZEND") || !strings.Contains(v, "…") {
 		t.Errorf("note longer than 3 lines:\n%s", v)
 	}
 	if !strings.Contains(v, "alpha beta") {

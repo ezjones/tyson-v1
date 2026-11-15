@@ -79,6 +79,9 @@ type Model struct {
 	querying    bool
 	input       textinput.Model
 	top         int // scroll offset of the list, in rows
+	stepSel     int // the step shown in the detail (0: the live or last one)
+	logOff      int // log lines scrolled up from the bottom (0: following)
+	byProject   bool
 	health      Health
 	// following: a follower goroutine is running (until its followDoneMsg).
 	following bool
@@ -105,7 +108,7 @@ func Run(c cli.Client, o Options) error {
 func (m Model) fetchAll() tea.Cmd {
 	cmds := []tea.Cmd{fetchLoops(m.ctx, m.c), fetchLog(m.ctx, m.c), fetchHealth(m.ctx, m.c)}
 	if m.detailID != "" {
-		cmds = append(cmds, fetchDetail(m.ctx, m.c, m.detailID))
+		cmds = append(cmds, fetchDetailStep(m.ctx, m.c, m.detailID, m.stepSel))
 	}
 	return tea.Batch(cmds...)
 }
@@ -163,10 +166,27 @@ func mergeEntries(have, in []cli.Entry) []cli.Entry {
 	return out
 }
 
+// Update runs the message, then keeps the detail on the selected loop and the
+// log view where the user left it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.logLineCount()
+	nm, cmd := m.update(msg)
+	mm, ok := nm.(Model)
+	if !ok {
+		return nm, cmd
+	}
+	if mm.logOff > 0 {
+		mm.logOff += mm.logLineCount() - before
+	}
+	mm = mm.clampLog()
+	mm, c2 := mm.syncDetail()
+	return mm, tea.Batch(cmd, c2)
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case streamMsg:
-		nm, cmd := m.Update(msg.msg)
+		nm, cmd := m.update(msg.msg)
 		return nm, tea.Batch(cmd, waitEvent(m.events))
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -175,7 +195,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	case tea.MouseClickMsg, tea.MouseWheelMsg:
-		return m.handleMouse(msg), nil
+		return m.mouse(msg)
 	case loopsMsg:
 		old := m.indexOf(m.selected)
 		m.loops = append([]model.Loop(nil), msg...)
@@ -202,7 +222,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loops = loops
 		m = m.fixSelection(old)
 		if msg.Loop != nil && msg.ID == m.detailID {
-			return m, fetchDetail(m.ctx, m.c, msg.ID)
+			return m, fetchDetailStep(m.ctx, m.c, msg.ID, m.stepSel)
 		}
 	case stepMsg:
 		if i := m.indexOf(msg.ID); i >= 0 {
@@ -216,7 +236,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.entries = mergeEntries(m.entries, msg)
 		m.errLine = ""
 	case detailMsg:
-		if d := Detail(msg); d.ID == m.detailID {
+		if d := Detail(msg); d.ID == m.detailID && (m.stepSel == 0 || d.StepN == m.stepSel) {
 			m.detail = &d
 		}
 	case healthMsg:
@@ -262,7 +282,7 @@ func (m Model) clip(s string) string {
 }
 
 func (m Model) View() tea.View {
-	lines := m.listView()
+	lines := m.screen()
 	if m.height > 0 && len(lines) > m.height {
 		lines = lines[:m.height]
 	}

@@ -183,13 +183,32 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.query = m.input.Value()
 		return m.refit(), cmd
 	}
+	if m.view == "log" {
+		return m.logKey(s), nil
+	}
 	v := m.visible()
 	idx := max(0, indexIn(v, m.selected))
 	switch s {
 	case "q":
 		m.cancel()
 		return m, tea.Quit
+	case "enter":
+		if !m.wide() && len(v) > 0 {
+			m.view = "detail"
+		}
+		return m, nil
+	case "l":
+		m.view = "log"
+		return m, nil
+	case "[":
+		return m.stepKey(-1)
+	case "]":
+		return m.stepKey(1)
 	case "esc":
+		if m.view == "detail" {
+			m.view = "list"
+			return m, nil
+		}
 		return m.clearQuery().refit(), nil
 	case "/":
 		m.querying = true
@@ -500,12 +519,9 @@ func (m Model) row(l model.Loop, sel bool, now time.Time) [2]string {
 	return [2]string{l1, l2}
 }
 
-// listView is the whole screen for the list (and, until Task 3, the other views).
+// listView is the whole screen for the list.
 func (m Model) listView() []string {
 	lines := m.header()
-	if m.view == "log" {
-		return append(lines, styleDim.Render("log view: coming in the next task"))
-	}
 	v := m.visible()
 	if len(v) == 0 {
 		msg := "no loops"
