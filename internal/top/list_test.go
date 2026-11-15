@@ -1,6 +1,11 @@
 package top
 
 import (
+	"fmt"
+	"github.com/ezjones/tyson-loop/internal/palette"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -286,5 +291,38 @@ func TestTopRowShowsProgress(t *testing.T) {
 				t.Errorf("width %d: line wider than the screen (%d): %q", w, lipgloss.Width(l), l)
 			}
 		}
+	}
+}
+
+func TestNoHexInTop(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	re := regexp.MustCompile(`#[0-9a-fA-F]{6}`)
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if re.Match(b) {
+			t.Errorf("%s has a hex colour literal; use internal/palette", f)
+		}
+	}
+}
+
+func TestWorkingStageUsesRoleColour(t *testing.T) {
+	fg := func(l model.Loop) string {
+		_, st := stage(l)
+		r, g, b, _ := st.GetForeground().RGBA()
+		return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
+	}
+	work := model.Loop{State: "running", Stage: &model.Stage{Who: "implementer", Working: true}}
+	if got := fg(work); got != "#c678dd" {
+		t.Errorf("working implementer stage = %s, want #c678dd", got)
+	}
+	done := model.Loop{State: "done"}
+	if got := fg(done); got != palette.State["done"] {
+		t.Errorf("done stage = %s, want %s", got, palette.State["done"])
 	}
 }
