@@ -182,6 +182,7 @@ func (d *detailSrc) Loop(id string, step int) (model.LoopDetail, bool) {
 		{Who: "gate", State: "done", Doing: "go test ./...", Mins: 1, Kind: "process"},
 	}
 	det.StepN = 3
+	det.Issue.Last = model.Last{When: "2h", Who: "acme", Text: "looks good"}
 	return det, true
 }
 
@@ -201,7 +202,7 @@ func TestDetailHasStepChipsAndAgents(t *testing.T) {
 	for _, want := range []string{
 		"run 20261114-1", "up 19m", "step 3", "$1.44 this run", // run line
 		"✓ #1 alpha#6 18m · $1.26", // chip: glyph, number, item, mins, cost
-		"INSIDE THIS STEP",
+		"INSIDE THIS STEP", "last comment 2h · ezjones: looks good",
 		"implementer sonnet editing page.js 2m · 6 tools · $0.18", // short model, doing, stats
 		"gate process go test ./... 1m",                           // a process row
 		"22:12:48 coordinator Bash git status",                    // a feed line with its tool

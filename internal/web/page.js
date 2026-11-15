@@ -264,7 +264,7 @@
     var done = accept.filter(function (c) { return c[0]; }).length;
     var meta = add(issue, "div", "imeta");
     (is.labels || []).forEach(function (t) { span(meta, "pill label", t); });
-    span(meta, "", "\u00b7 " + (is.plan || ""));
+    if (is.plan) span(meta, "", "\u00b7 " + is.plan);
     span(meta, "", "\u00b7 " + done + "/" + accept.length + " done");
     var acc = add(issue, "ul", "accept");
     accept.forEach(function (c) {

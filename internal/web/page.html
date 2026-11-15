@@ -91,9 +91,9 @@
       {{if .Issue.Status}}<span class="pill status">{{.Issue.Status}}</span>{{end}}
       <a class="ghlink" href="{{.Issue.URL}}" rel="noopener noreferrer">GitHub ↗</a>
     </div>
-    <div class="imeta">{{range .Issue.Labels}}<span class="pill label">{{.}}</span>{{end}}<span>· {{.Issue.Plan}}</span><span>· {{.DoneN}}/{{len .Issue.Accept}} done</span></div>
+    <div class="imeta">{{range .Issue.Labels}}<span class="pill label">{{.}}</span>{{end}}{{if .Issue.Plan}}<span>· {{.Issue.Plan}}</span>{{end}}<span>· {{.DoneN}}/{{len .Issue.Accept}} done</span></div>
     <ul class="accept">{{range .Issue.Accept}}<li class="{{if .Done}}done{{else}}open{{end}}"><span class="box">{{if .Done}}☑{{else}}☐{{end}}</span> <span class="atext">{{.Text}}</span></li>{{end}}</ul>
-    {{with .Issue.Last.Text}}<p class="last">last comment {{$.Issue.Last.When}} · {{$.Issue.Last.Who}}: {{.}}</p>{{end}}
+    {{with .Issue.Last.Text}}<p class="last">last comment {{$.Detail.Issue.Last.When}} · {{$.Detail.Issue.Last.Who}}: {{.}}</p>{{end}}
   </div>
   <ol class="strip">
     {{$id := .ID}}{{$cur := .Cur.N}}
