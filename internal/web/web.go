@@ -32,6 +32,14 @@ var tmpl = template.Must(template.New("page").Funcs(template.FuncMap{
 	"clock": func(ms int64) string { return time.UnixMilli(ms).Local().Format("15:04:05") },
 	"q":     url.QueryEscape,
 	"cost":  func(c float64) string { return fmt.Sprintf("$%.2f", c) },
+
+	"shortModel": shortModel,
+	"stepGlyph":  stepGlyph,
+	"agentGlyph": agentGlyph,
+	"agentIcon":  agentIcon,
+	"mood":       mood,
+	"toolClass":  toolClass,
+	"kindIs":     func(k, want string) bool { return k == want },
 }).Parse(pageHTML))
 
 // logLimit is how many log rows the server renders; page.js takes over after.
@@ -65,6 +73,15 @@ type row struct {
 	ItemURL    string // the GitHub issue, http(s) only, or ""
 }
 
+// detailView is the open loop plus what the template needs of its shown step.
+type detailView struct {
+	model.LoopDetail
+	StateIcon string
+	Cur       model.Step
+	Live      bool
+	DoneN     int // accepted bullets
+}
+
 type view struct {
 	Counts   counts
 	Filter   string
@@ -72,7 +89,7 @@ type view struct {
 	Repos    []string
 	Mode     string
 	Loops    []row
-	Detail   *model.LoopDetail
+	Detail   *detailView
 	DetailAt string
 	Log      []model.LogEntry
 	Now      int64
@@ -240,7 +257,7 @@ func page(w http.ResponseWriter, r *http.Request, src api.Source) {
 			step = n
 		}
 		if d, ok := src.Loop(sel, step); ok {
-			v.Detail = &d
+			v.Detail = newDetail(d)
 		}
 	}
 	lf := monitor.LogFilter{Repo: v.Repo, Limit: logLimit}
@@ -250,6 +267,7 @@ func page(w http.ResponseWriter, r *http.Request, src api.Source) {
 		}
 		v.Log = append(v.Log, e)
 	}
+	sort.SliceStable(v.Log, func(i, j int) bool { return v.Log[i].At < v.Log[j].At }) // oldest first, newest at the bottom
 	if v.Mode == "project" {
 		sort.SliceStable(v.Log, func(i, j int) bool { return v.Log[i].Repo < v.Log[j].Repo })
 	}
@@ -261,6 +279,97 @@ func page(w http.ResponseWriter, r *http.Request, src api.Source) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(buf.Bytes())
+}
+
+func newDetail(d model.LoopDetail) *detailView {
+	dv := &detailView{LoopDetail: d, StateIcon: stateIcon(d.State)}
+	dv.Cur = model.Step{N: d.Step, Item: d.Item, What: d.Title, End: "live"} // a loop with no steps yet
+	if n := len(d.Steps); n > 0 {
+		dv.Cur = d.Steps[n-1]
+		for _, s := range d.Steps {
+			if s.N == d.StepN {
+				dv.Cur = s
+			}
+		}
+	}
+	dv.Live = dv.Cur.End == "live"
+	for _, c := range d.Issue.Accept {
+		if c.Done {
+			dv.DoneN++
+		}
+	}
+	sort.SliceStable(dv.Feed, func(i, j int) bool { return dv.Feed[i].Time.Before(dv.Feed[j].Time) })
+	return dv
+}
+
+var families = []string{"sonnet", "opus", "haiku", "fable"}
+
+// shortModel is the mod's: claude-sonnet-5-5 becomes sonnet, anything else is cut to 8 characters.
+func shortModel(name string) string {
+	for _, f := range families {
+		if strings.HasPrefix(name, "claude-"+f) {
+			return f
+		}
+	}
+	if r := []rune(name); len(r) > 8 {
+		return string(r[:8])
+	}
+	return name
+}
+
+// stepGlyph is a step's result as one glyph, for the chips.
+func stepGlyph(end string) string {
+	if g, ok := map[string]string{"ok": "✓", "sidelined": "✗", "waits": "!", "waiting": "…", "live": "●", "cut": "✂", "blocked": "■"}[end]; ok {
+		return g
+	}
+	return "·"
+}
+
+// agentGlyph is an agent's state as one glyph; a working agent shows a ring icon instead (empty here).
+func agentGlyph(st string) string {
+	if g, ok := map[string]string{"done": "✓", "failed": "✗", "waiting": "◔", "queued": "○"}[st]; ok {
+		return g
+	}
+	if st == "working" {
+		return ""
+	}
+	return "·"
+}
+
+func agentIcon(who string) string {
+	if knownRoles[who] {
+		return who
+	}
+	return "coordinator"
+}
+
+// mood colours a "say" line: bad news red, good news green, else plain.
+func mood(text string) string {
+	for _, w := range []string{"BLOCKED", "FAILED", "CHANGES REQUIRED"} {
+		if strings.Contains(text, w) {
+			return "bad"
+		}
+	}
+	for _, w := range []string{"CONTINUE", "GATE OK", "passed"} {
+		if strings.Contains(text, w) {
+			return "good"
+		}
+	}
+	return ""
+}
+
+func toolClass(kind string) string {
+	switch kind {
+	case "Bash":
+		return "tool-bash"
+	case "Read", "Grep":
+		return "tool-read"
+	case "Edit", "Write":
+		return "tool-edit"
+	case "Agent":
+		return "tool-agent"
+	}
+	return ""
 }
 
 func hasState(loops []model.Loop, id, want string) bool {

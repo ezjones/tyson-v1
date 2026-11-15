@@ -136,19 +136,94 @@ a.gh:hover { text-decoration: underline; }
 .entry .tag { margin: 0 .6ch; }
 .log, .feed { overflow: visible; }
 
-/* detail (Task 2 reshapes it) */
-#detail { padding: 12px 16px; }
-.head .ask { margin: .3rem 0 0; color: var(--state-needs-you); }
-.head .note { margin: .3rem 0 0; color: var(--state-waiting); }
-.head .meta { margin-left: 1ch; }
-.state-label { font-weight: 700; }
-.issue { margin: .6rem 0; }
-.strip { display: flex; gap: 6px; overflow-x: auto; margin: .5rem 0; }
-.strip li { white-space: nowrap; padding: 2px 8px; border: 1px solid var(--border); border-radius: 8px; }
-.strip li.cur { background: var(--selected); }
-.accept .done { color: var(--state-done); }
-.label, .status { margin-left: .6ch; padding: 0 .6ch; border: 1px solid var(--border); border-radius: 10px; font-size: .9em; }
+/* log: oldest at the top; the pill jumps back to the end after scrolling up */
+.pill-new { position: sticky; bottom: 8px; display: block; margin: 8px auto 0; height: 24px; padding: 0 12px; border: 1px solid var(--accent);
+  border-radius: 12px; background: var(--selected); color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; }
+
+/* detail: header, issue, step chips, who is inside the step, then the feed (sizes from the mod's renderDetail) */
+.pane.right { background: var(--bg); }
+#detail { padding: 0; }
+.pill { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px;
+  background: color-mix(in srgb, currentColor 13%, transparent); color: var(--muted); }
+.head { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; background: var(--chrome); border-bottom: 1px solid var(--border); }
+.head .title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.head .title .repo { font-size: 16px; font-weight: 700; color: var(--text); }
+.head .title .scope { font-size: 14px; color: var(--muted); }
+.head .title .host { color: var(--accent); }
+.head .title .state-label { margin-left: auto; font-weight: 400; }
+.head .runline { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--dim); }
+.head .runline .restarted { color: var(--state-waiting); }
+.head .ask { margin: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--state-needs-you) 38%, transparent); border-radius: 8px;
+  background: color-mix(in srgb, var(--state-needs-you) 9%, transparent); font-size: 12.5px; color: var(--text); }
+.head .note { margin: 0; font-size: 12px; color: var(--state-waiting); overflow-wrap: anywhere; }
+.head .note.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.head .more { align-self: flex-start; margin-top: -4px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 11.5px; cursor: pointer; }
+.issue { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.issueline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.issueline .tri { flex: none; width: 12px; color: var(--dim); }
+.issueline .ref, .issueline .ghlink { flex: none; color: var(--accent); }
+.issueline .ghlink { font-size: 13px; }
+.issueline .ref:hover, .issueline .ghlink:hover { text-decoration: underline; }
+.issueline .ititle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--text); }
+.issueline .status { color: var(--state-running); }
+.imeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 20px; font-size: 11.5px; color: var(--dim); }
+.imeta .label { margin: 0; border: 0; border-radius: 10px; padding: 0 7px; color: var(--muted); font-size: 11px; }
+.accept { display: flex; flex-direction: column; gap: 2px; padding-left: 20px; font-size: 12px; }
+.accept li { display: flex; align-items: flex-start; gap: 7px; min-width: 0; color: var(--text); }
+.accept .box { flex: none; color: var(--dim); }
+.accept .done { color: var(--muted); }
+.accept .done .box { color: var(--state-done); }
+.accept .atext { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.issue .last { margin: 0; padding-left: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
+.strip { display: flex; align-items: center; gap: 6px; height: 64px; padding: 0 12px; overflow-x: auto; background: var(--surface); border-bottom: 1px solid var(--border); }
+.chip { flex: none; width: 170px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.chip:hover { background: var(--raised); }
+.chip.cur { background: var(--selected); border-color: var(--accent); }
+.chip a { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chip .c1 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font-size: 12px; }
+.chip .c1 b { font-weight: 500; color: var(--text); }
+.chip .c1 .item { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.chip .c2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dim); }
+.chip.s-ok .glyph { color: var(--state-done); }
+.chip.s-sidelined .glyph, .chip.s-waits .glyph, .chip.s-blocked .glyph { color: var(--state-needs-you); }
+.chip.s-waiting .glyph, .chip.s-cut .glyph { color: var(--state-waiting); }
+.chip.s-live .glyph { color: var(--state-running); }
+.inside { display: flex; flex-direction: column; gap: 3px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.inside h3 { display: flex; align-items: center; height: 22px; margin: 0; padding: 0 4px; font-size: 11.5px; font-weight: 400; color: var(--dim); }
+.agents { display: flex; flex-direction: column; gap: 3px; }
+.agent { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 6px; background: var(--bg); }
+.agent:hover { background: var(--raised); }
+.agent.under { margin-left: 18px; border-left: 1.5px solid var(--border); }
+.agent .amark { flex: none; width: 10px; font-size: 12px; color: var(--dim); }
+.agent .amark .ic { width: 11px; height: 11px; color: var(--state-running); animation: spin .9s linear infinite; }
+.agent .amark.st-done { color: var(--state-done); }
+.agent .amark.st-failed { color: var(--state-needs-you); }
+.agent .amark.st-waiting { color: var(--state-waiting); }
+.agent > .ic { width: 13px; height: 13px; }
+.agent .who { flex: none; width: 92px; font-size: 12.5px; font-weight: 500; }
+.agent .model { flex: none; width: 52px; font-size: 11px; color: var(--dim); }
+.agent .doing { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.agent[data-state="failed"] .doing { color: var(--state-needs-you); }
+.agent .stats { flex: none; font-size: 11px; color: var(--dim); }
+.replay { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 30px; padding: 0 16px; font-size: 11.5px; color: var(--dim); }
+.replay .why { color: var(--state-waiting); }
+.replay .why.end-sidelined { color: var(--state-needs-you); }
+.feed { display: flex; flex-direction: column; gap: 3px; padding: 0 16px 12px; font-size: 12px; }
+.feed .line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.feed time { flex: none; color: var(--dim); }
+.feed .who { flex: none; width: 92px; }
+.feed .kind { flex: none; width: 48px; color: var(--muted); }
+.feed .kind.tool-bash { color: #4fc1e9; }
+.feed .kind.tool-read { color: #5b9cff; }
+.feed .kind.tool-edit { color: var(--state-waiting); }
+.feed .kind.tool-agent { color: #c678dd; }
+.feed .text { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+.feed .text.say { font-weight: 700; color: var(--text); }
+.feed .text.say.bad { color: var(--state-needs-you); }
+.feed .text.say.good { color: #6fbf73; }
 .text { overflow-wrap: anywhere; }
+.state-label { font-weight: 700; }
+.label, .status { margin-left: 0; }
 
 /* one column under 900 px: the list, or the open loop with a back link */
 @media (max-width: 899px) {

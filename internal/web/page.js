@@ -184,70 +184,154 @@
 
   // ---- Detail ----
 
+  var FAMILIES = ["sonnet", "opus", "haiku", "fable"];
+
+  // The mod's shortModel (format.js): claude-sonnet-5-5 becomes sonnet; anything else is cut to 8 characters.
+  function shortModel(name) {
+    if (!name) return "";
+    var s = String(name);
+    for (var i = 0; i < FAMILIES.length; i++) {
+      if (s.indexOf("claude-" + FAMILIES[i]) === 0) return FAMILIES[i];
+    }
+    return s.length > 8 ? s.slice(0, 8) : s;
+  }
+
+  var STEP_GLYPH = { ok: "\u2713", sidelined: "\u2717", waits: "!", waiting: "\u2026", live: "\u25cf", cut: "\u2702", blocked: "\u25a0" };
+  var AGENT_GLYPH = { done: "\u2713", failed: "\u2717", waiting: "\u25d4", queued: "\u25cb" };
+  var TOOL_CLASS = { Bash: "tool-bash", Read: "tool-read", Grep: "tool-read", Edit: "tool-edit", Write: "tool-edit", Agent: "tool-agent" };
+
+  function mood(text) {
+    if (/BLOCKED|FAILED|CHANGES REQUIRED/.test(text)) return "bad";
+    if (/CONTINUE|GATE OK|passed/.test(text)) return "good";
+    return "";
+  }
+
+  function add(parent, tag, cls, text) {
+    var e = el(tag, cls, text);
+    parent.appendChild(e);
+    return e;
+  }
+
+  function span(parent, cls, text) { return add(parent, "span", cls, text); }
+
+  // Shows "more" under a note that the 3-line clamp cuts off.
+  function noteMore(box) {
+    var note = box.querySelector ? box.querySelector(".note") : null;
+    var more = box.querySelector ? box.querySelector(".more") : null;
+    if (note && more) more.hidden = !(note.scrollHeight > note.clientHeight + 1);
+  }
+
   function renderDetail(d) {
     var box = $("#detail");
     if (!box) return;
     clear(box);
     var head = el("div", "head state-" + d.state);
     head.setAttribute("data-loop", d.id);
-    head.appendChild(el("b", "state-label state-" + d.state, d.state));
-    head.appendChild(document.createTextNode(" " + d.repo + " · " + d.scope));
-    head.appendChild(el("span", "meta", "run " + d.run + " · up " + d.up + " · $" +
-      Number(d.cost || 0).toFixed(2) + " · ↻" + (d.restarts || 0)));
-    if (d.ask) head.appendChild(el("p", "ask", d.ask));
-    if (d.note) head.appendChild(el("p", "note", d.note));
+    var title = add(head, "div", "title");
+    title.appendChild(icon(STATE_ICON[d.state] || "stop", "state-" + d.state));
+    add(title, "b", "repo", d.repo);
+    span(title, "scope", "\u00b7 " + d.scope);
+    if (d.host) span(title, "pill host", "builds " + d.host);
+    span(title, "pill state-label state-" + d.state, d.state);
+    var run = add(head, "div", "runline");
+    span(run, "", "run " + d.run);
+    span(run, "", "up " + d.up);
+    span(run, "", "step " + d.step);
+    span(run, "", "$" + Number(d.cost || 0).toFixed(2) + " this run");
+    if (d.restarts) span(run, "restarted", "\u21bb restarted " + d.restarts + "\u00d7");
+    if (d.ask) add(head, "p", "ask", d.ask);
+    if (d.note) {
+      add(head, "p", "note clamp", d.note);
+      var more = add(head, "button", "more", "more");
+      more.type = "button";
+      more.hidden = true;
+    }
     box.appendChild(head);
+    noteMore(head);
 
     var is = d.issue || {};
     var issue = el("div", "issue");
-    var link = el("a", "", (is.ref || "") + " " + (is.title || ""));
-    if (/^https?:\/\//.test(is.url || "")) {
-      link.href = is.url;
-      link.rel = "noopener noreferrer";
-    }
-    issue.appendChild(link);
-    issue.appendChild(el("span", "status", is.status || ""));
-    (is.labels || []).forEach(function (t) { issue.appendChild(el("span", "label", t)); });
-    var acc = el("ul", "accept");
-    (is.accept || []).forEach(function (c) {
-      acc.appendChild(el("li", c[0] ? "done" : "open", (c[0] ? "☑ " : "☐ ") + c[1]));
+    var line = add(issue, "div", "issueline");
+    span(line, "tri", "\u25be");
+    var ref = add(line, "a", "ref", is.ref || "");
+    var ok = /^https?:\/\//.test(is.url || "");
+    if (ok) { ref.href = is.url; ref.rel = "noopener noreferrer"; }
+    span(line, "ititle", is.title || "");
+    if (is.status) span(line, "pill status", is.status);
+    var gh = add(line, "a", "ghlink", "GitHub \u2197");
+    if (ok) { gh.href = is.url; gh.rel = "noopener noreferrer"; }
+    var accept = is.accept || [];
+    var done = accept.filter(function (c) { return c[0]; }).length;
+    var meta = add(issue, "div", "imeta");
+    (is.labels || []).forEach(function (t) { span(meta, "pill label", t); });
+    span(meta, "", "\u00b7 " + (is.plan || ""));
+    span(meta, "", "\u00b7 " + done + "/" + accept.length + " done");
+    var acc = add(issue, "ul", "accept");
+    accept.forEach(function (c) {
+      var li = add(acc, "li", c[0] ? "done" : "open");
+      span(li, "box", c[0] ? "\u2611" : "\u2610");
+      li.appendChild(document.createTextNode(" "));
+      span(li, "atext", c[1]);
     });
-    issue.appendChild(acc);
-    if (is.last && is.last[2]) issue.appendChild(el("p", "last", is.last[2]));
+    if (is.last && is.last[2]) {
+      add(issue, "p", "last", "last comment " + (is.last[0] || "") + " \u00b7 " + (is.last[1] || "") + ": " + is.last[2]);
+    }
     box.appendChild(issue);
 
+    var steps = d.steps || [];
+    var cur = null;
+    steps.forEach(function (s) { if (s.n === d.stepN) cur = s; });
+    if (!cur) cur = steps.length ? steps[steps.length - 1] : { n: d.step, item: d.item, what: d.title, end: "live" };
     var strip = el("ol", "strip");
-    (d.steps || []).forEach(function (s) {
-      var li = el("li", "s-" + s.end + (s.n === d.stepN ? " cur" : ""));
+    steps.forEach(function (s) {
+      var li = add(strip, "li", "chip s-" + s.end + (s.n === cur.n ? " cur" : ""));
       li.setAttribute("data-step", String(s.n));
-      var a = el("a", "", s.n + " " + s.item + " " + s.what);
+      var a = add(li, "a");
       a.href = loopHref(d.id, s.n);
-      li.appendChild(a);
-      strip.appendChild(li);
+      var c1 = add(a, "span", "c1");
+      span(c1, "glyph", STEP_GLYPH[s.end] || "\u00b7");
+      c1.appendChild(document.createTextNode(" "));
+      add(c1, "b", "", "#" + s.n);
+      c1.appendChild(document.createTextNode(" "));
+      span(c1, "item", s.item);
+      span(a, "c2", s.mins + "m \u00b7 $" + Number(s.cost || 0).toFixed(2) + " \u00b7 " + s.what);
     });
     box.appendChild(strip);
 
-    var agents = el("ul", "agents");
+    var inside = el("div", "inside");
+    add(inside, "h3", "", "INSIDE THIS STEP");
+    var agents = add(inside, "ul", "agents");
     (d.agents || []).forEach(function (a) {
-      var li = el("li", "agent role-" + a.who);
+      var li = add(agents, "li", "agent" + (a.under ? " under" : ""));
       li.setAttribute("data-state", a.state);
-      li.appendChild(el("b", "", a.who));
-      li.appendChild(document.createTextNode(" " + a.model + " · " + a.state + " · " + a.doing));
-      agents.appendChild(li);
+      li.setAttribute("data-who", a.who);
+      var mk = span(li, "amark st-" + a.state);
+      if (a.state === "working") mk.appendChild(icon("ring"));
+      else mk.textContent = AGENT_GLYPH[a.state] || "\u00b7";
+      li.appendChild(icon(KNOWN_ROLES[a.who] ? a.who : "coordinator", "role-" + a.who));
+      span(li, "who role-" + a.who, a.who);
+      var proc = a.kind === "process";
+      span(li, "model", proc ? "process" : shortModel(a.model));
+      span(li, "doing", a.doing);
+      span(li, "stats", proc ? a.mins + "m" : a.mins + "m \u00b7 " + a.tools + " tools \u00b7 $" + Number(a.cost || 0).toFixed(2));
     });
-    box.appendChild(agents);
+    box.appendChild(inside);
+
+    var live = cur.end === "live";
+    var rep = el("div", "replay");
+    span(rep, "", live ? "LIVE" : "REPLAY");
+    span(rep, "", "step " + cur.n + " \u00b7 " + cur.item + " \u00b7 " + cur.what);
+    if (cur.why) span(rep, "why end-" + cur.end, "\u00b7 " + cur.why);
+    box.appendChild(rep);
 
     var feed = el("ol", "feed");
     (d.feed || []).forEach(function (f) {
-      var li = el("li", "line role-" + f[1]);
-      li.appendChild(el("time", "", f[0]));
-      li.appendChild(document.createTextNode(" "));
-      li.appendChild(el("span", "who", f[1]));
-      li.appendChild(document.createTextNode(" "));
-      li.appendChild(el("span", "kind", f[2]));
-      li.appendChild(document.createTextNode(" "));
-      li.appendChild(el("span", "text", f[3]));
-      feed.appendChild(li);
+      var li = add(feed, "li", "line");
+      add(li, "time", "", f[0]);
+      span(li, "who role-" + f[1], f[1]);
+      var say = f[2] === "say";
+      if (!say) span(li, "kind " + (TOOL_CLASS[f[2]] || ""), f[2]);
+      span(li, "text" + (say ? " say " + mood(f[3]) : ""), f[3]);
     });
     box.appendChild(feed);
   }
@@ -287,6 +371,33 @@
     return li;
   }
 
+  // The log is oldest at the top. It follows new entries while the view sits at the bottom;
+  // once the user scrolls up it stays put and the "new lines" pill offers the way back.
+  var following = true;
+
+  function scroller() { return $(".pane.left"); }
+
+  function atEnd(sc) { return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 24; }
+
+  function showPill(on) {
+    var p = $("#newlines");
+    if (p) p.hidden = !on;
+  }
+
+  function scrollLogToEnd() {
+    var sc = scroller();
+    if (sc) sc.scrollTop = sc.scrollHeight - sc.clientHeight;
+    following = true;
+    showPill(false);
+  }
+
+  function onLogScroll() {
+    var sc = scroller();
+    if (!sc) return;
+    following = atEnd(sc);
+    if (following) showPill(false);
+  }
+
   function addLog(e) {
     var ol = $("#log .log");
     if (!ol || !e) return;
@@ -296,6 +407,9 @@
     if (empty) ol.removeChild(empty);
     ol.appendChild(logRow(e));
     while (ol.children.length > MAX_LOG_ROWS) ol.removeChild(ol.firstChild);
+    if (!viewLog) return;
+    if (following) scrollLogToEnd();
+    else showPill(true);
   }
 
   // ---- Wiring ----
@@ -304,6 +418,16 @@
     if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
     var t = ev.target;
     if (!t || !t.closest) return;
+    var more = t.closest(".more");
+    if (more) {
+      var note = $("#detail .note");
+      if (note) {
+        var open = note.className.indexOf(" clamp") >= 0;
+        note.className = open ? "note" : "note clamp";
+        more.textContent = open ? "less" : "more";
+      }
+      return;
+    }
     var strip = t.closest(".strip li");
     if (strip && selected) {
       ev.preventDefault();
@@ -316,6 +440,14 @@
       openDetail(row.getAttribute("data-loop"), 0);
     }
   });
+
+  var pill = $("#newlines");
+  if (pill) pill.addEventListener("click", function (ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    scrollLogToEnd();
+  });
+  var sc0 = scroller();
+  if (sc0) sc0.addEventListener("scroll", onLogScroll);
 
   function connect() {
     if (typeof EventSource === "undefined") return;
@@ -349,9 +481,16 @@
     }).catch(function () { h.textContent = "hub not reachable"; });
   }
 
+  // The test hook: a test sets __TYSON_TEST__ before loading to reach the helpers.
+  if (typeof globalThis !== "undefined" && globalThis.__TYSON_TEST__) {
+    globalThis.__tyson = { shortModel: shortModel, addLog: addLog, scrollLogToEnd: scrollLogToEnd, onLogScroll: onLogScroll };
+  }
+
   setInterval(renderLoops, 30000);
   setInterval(refreshHub, 30000);
   refreshHub();
   refreshLoops();
   connect();
+  noteMore(document);
+  if (viewLog) scrollLogToEnd();
 })();
