@@ -204,6 +204,7 @@ export default class TysonLoops extends View {
     const name = h_flex().min_w(0).gap(5).items_center().overflow_hidden()
       .child(div().flex_none().text_size(13).font_medium().text_color(t.foreground).child(l.repo))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(l.scope))
+      .when(Boolean(l.progress), (el) => el.child(div().flex_none().text_size(11).text_color(l.progress.total > 0 && l.progress.done === l.progress.total ? t.done : t.dim).child(`${l.progress.done}/${l.progress.total}`)))
       .when(l.restarts > 0, (el) => el.child(h_flex().flex_none().gap(2).items_center().text_size(11).text_color(t.ansi3 ?? t.muted)
         .child(svg("mods/tyson-loops/icons/restart.svg").size(11)).child(String(l.restarts))));
     if (!this.narrow()) return h_flex().w(178).flex_none().min_w(0).overflow_hidden().child(name);
@@ -388,7 +389,7 @@ export default class TysonLoops extends View {
         .child(h_flex().gap(6).pl(20).items_center().flex_wrap().text_size(11.5)
           .children((i.labels ?? []).map((x) => pill(t, x, t.muted)))
           .child(div().text_color(t.dim).child(`· ${i.plan}`))
-          .child(div().text_color(t.dim).child(`· ${done}/${accept.length} done`)))
+          .when(accept.length > 0, (e2) => e2.child(div().text_color(t.dim).child(`· ${done}/${accept.length} done`))))
         .child(v_flex().pl(20).gap(2).text_size(12).children(accept.map(([d, text], k) =>
           h_flex().id(`acc-${k}`).gap(7).items_start().min_w(0)
             .child(div().flex_none().text_color(d ? t.done : t.dim).child(d ? "☑" : "☐"))
@@ -444,6 +445,7 @@ export default class TysonLoops extends View {
         .child(h_flex().gap(14).text_size(11.5).text_color(t.dim)
           .child(div().child(`run ${l.run}`)).child(div().child(`up ${l.up}`))
           .child(div().child(`step ${l.step}`)).child(div().child(`$${l.cost.toFixed(2)} this run`))
+          .when(Boolean(l.progress), (el) => el.child(div().child(`plan ${l.progress.plan} · ${l.progress.done}/${l.progress.total} tasks`)))
           .when(l.restarts > 0, (el) => el.child(div().text_color(t.ansi3 ?? t.muted).child(`↻ restarted ${l.restarts}×`))))
         .when(Boolean(l.ask), (el) => el.child(h_flex().gap(10).items_center().px(10).py(8).rounded(8).bg(t.blocked + "18").border(1).border_color(t.blocked + "60")
           .child(div().flex_1().text_size(12.5).text_color(t.foreground).child(l.ask))

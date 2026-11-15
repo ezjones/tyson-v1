@@ -142,6 +142,10 @@
     a.appendChild(el("b", "repo", l.repo));
     a.appendChild(document.createTextNode(" "));
     a.appendChild(el("span", "scope", l.scope));
+    if (l.progress) {
+      a.appendChild(document.createTextNode(" "));
+      a.appendChild(el("span", "progress" + (l.progress.total && l.progress.done === l.progress.total ? " state-done" : ""), l.progress.done + "/" + l.progress.total));
+    }
     if (l.restarts) {
       var r = el("span", "restarts");
       r.appendChild(icon("restart"));
@@ -238,6 +242,7 @@
     span(run, "", "up " + d.up);
     span(run, "", "step " + d.step);
     span(run, "", "$" + Number(d.cost || 0).toFixed(2) + " this run");
+    if (d.progress) span(run, "plan", "plan " + d.progress.plan + " · " + d.progress.done + "/" + d.progress.total + " tasks");
     if (d.restarts) span(run, "restarted", "\u21bb restarted " + d.restarts + "\u00d7");
     if (d.ask) add(head, "p", "ask", d.ask);
     if (d.note) {
@@ -265,7 +270,7 @@
     var meta = add(issue, "div", "imeta");
     (is.labels || []).forEach(function (t) { span(meta, "pill label", t); });
     if (is.plan) span(meta, "", "\u00b7 " + is.plan);
-    span(meta, "", "\u00b7 " + done + "/" + accept.length + " done");
+    if (accept.length) span(meta, "", "\u00b7 " + done + "/" + accept.length + " done");
     var acc = add(issue, "ul", "accept");
     accept.forEach(function (c) {
       var li = add(acc, "li", c[0] ? "done" : "open");

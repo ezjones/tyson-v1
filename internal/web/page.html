@@ -34,7 +34,7 @@
   {{range .Loops}}
     <li class="loop state-{{.State}}{{if .Selected}} sel{{end}}" data-loop="{{.ID}}" data-state="{{.State}}">
       <span class="ic ic-{{.StateIcon}} state-{{.State}}" aria-hidden="true"></span>
-      <a class="open name" href="{{.Href}}"><b class="repo">{{.Repo}}</b> <span class="scope">{{.Scope}}</span>{{if .Restarts}} <span class="restarts"><span class="ic ic-restart" aria-hidden="true"></span>{{.Restarts}}</span>{{end}}</a>
+      <a class="open name" href="{{.Href}}"><b class="repo">{{.Repo}}</b> <span class="scope">{{.Scope}}</span>{{with .Progress}} <span class="progress{{if and .Total (eq .Done .Total)}} state-done{{end}}">{{.Done}}/{{.Total}}</span>{{end}}{{if .Restarts}} <span class="restarts"><span class="ic ic-restart" aria-hidden="true"></span>{{.Restarts}}</span>{{end}}</a>
       <span class="stage {{.StageClass}}"><span class="ic ic-{{.StageIcon}}" aria-hidden="true"></span><span class="label">{{.StageLabel}}</span></span>
       <span class="what">{{if .ItemURL}}<a class="gh" href="{{.ItemURL}}" rel="noopener noreferrer">{{.Item}}<span class="ic ic-external" aria-hidden="true"></span></a>{{else}}<span class="gh">{{.Item}}</span>{{end}}<span class="title">{{.Title}}</span></span>
       <span class="now">step {{.Step}}{{if .Doing}} · {{.Doing}}{{end}}</span>
@@ -79,7 +79,7 @@
       {{if .Host}}<span class="pill host">builds {{.Host}}</span>{{end}}
       <span class="pill state-label state-{{.State}}">{{.State}}</span>
     </div>
-    <div class="runline"><span>run {{.Run}}</span><span>up {{.Up}}</span><span>step {{.Step}}</span><span>{{cost .Cost}} this run</span>{{if .Restarts}}<span class="restarted">↻ restarted {{.Restarts}}×</span>{{end}}</div>
+    <div class="runline"><span>run {{.Run}}</span><span>up {{.Up}}</span><span>step {{.Step}}</span><span>{{cost .Cost}} this run</span>{{with .Progress}}<span class="plan">plan {{.Plan}} · {{.Done}}/{{.Total}} tasks</span>{{end}}{{if .Restarts}}<span class="restarted">↻ restarted {{.Restarts}}×</span>{{end}}</div>
     {{if .Ask}}<p class="ask">{{.Ask}}</p>{{end}}
     {{if .Note}}<p class="note clamp">{{.Note}}</p><button type="button" class="more" hidden>more</button>{{end}}
   </div>
@@ -91,7 +91,7 @@
       {{if .Issue.Status}}<span class="pill status">{{.Issue.Status}}</span>{{end}}
       <a class="ghlink" href="{{.Issue.URL}}" rel="noopener noreferrer">GitHub ↗</a>
     </div>
-    <div class="imeta">{{range .Issue.Labels}}<span class="pill label">{{.}}</span>{{end}}{{if .Issue.Plan}}<span>· {{.Issue.Plan}}</span>{{end}}<span>· {{.DoneN}}/{{len .Issue.Accept}} done</span></div>
+    <div class="imeta">{{range .Issue.Labels}}<span class="pill label">{{.}}</span>{{end}}{{if .Issue.Plan}}<span>· {{.Issue.Plan}}</span>{{end}}{{if .Issue.Accept}}<span>· {{.DoneN}}/{{len .Issue.Accept}} done</span>{{end}}</div>
     <ul class="accept">{{range .Issue.Accept}}<li class="{{if .Done}}done{{else}}open{{end}}"><span class="box">{{if .Done}}☑{{else}}☐{{end}}</span> <span class="atext">{{.Text}}</span></li>{{end}}</ul>
     {{with .Issue.Last.Text}}<p class="last">last comment {{$.Detail.Issue.Last.When}} · {{$.Detail.Issue.Last.Who}}: {{.}}</p>{{end}}
   </div>
