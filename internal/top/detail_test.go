@@ -124,20 +124,37 @@ func TestDetailStepChips(t *testing.T) {
 	}
 }
 
-func TestDetailFeedFillsBottom(t *testing.T) {
-	for _, n := range []int{2, 200} {
-		m := openDetail(t, 100, 30, n, true)
-		ls := plain(m)
-		if len(ls) != 30 {
-			t.Fatalf("n=%d: %d lines, want 30", n, len(ls))
+func TestDetailFeedUnderHeader(t *testing.T) {
+	m := openDetail(t, 100, 40, 3, true)
+	ls := plain(m)
+	hi := -1
+	for i, l := range ls {
+		if strings.HasPrefix(l, "LIVE") || strings.HasPrefix(l, "REPLAY") || strings.HasPrefix(l, "FEED") {
+			hi = i
 		}
-		want := fmt.Sprintf("feedline-%03d", n-1)
-		if !strings.Contains(ls[len(ls)-1], want) {
-			t.Errorf("n=%d: last line %q lacks newest %s", n, ls[len(ls)-1], want)
+	}
+	if hi < 0 || hi+3 >= len(ls) {
+		t.Fatalf("no feed header found:\n%s", strings.Join(ls, "\n"))
+	}
+	for k := 0; k < 3; k++ {
+		want := fmt.Sprintf("feedline-%03d", k)
+		if !strings.Contains(ls[hi+1+k], want) {
+			t.Errorf("line %d after header = %q, want %s", k+1, ls[hi+1+k], want)
 		}
-		if n == 200 && strings.Contains(text(m), "feedline-000") {
-			t.Errorf("old feed lines shown")
-		}
+	}
+}
+
+func TestDetailFeedOverflowShowsNewest(t *testing.T) {
+	m := openDetail(t, 100, 30, 200, true)
+	ls := plain(m)
+	if len(ls) != 30 {
+		t.Fatalf("%d lines, want 30", len(ls))
+	}
+	if !strings.Contains(ls[len(ls)-1], "feedline-199") {
+		t.Errorf("last line %q lacks newest feedline-199", ls[len(ls)-1])
+	}
+	if strings.Contains(text(m), "feedline-000") {
+		t.Errorf("old feed lines shown")
 	}
 }
 
