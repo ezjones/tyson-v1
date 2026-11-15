@@ -74,7 +74,7 @@ func TestStartArgvShared(t *testing.T) {
 	r := testRoots(t)
 	dir := mkRepo(t, r, "shimmer", true)
 	f, c := newClient(t)
-	term, err := Start(context.Background(), c, r, nil, opts(dir, "canvas"))
+	term, err := Start(context.Background(), hcRunner{c}, nil, r, nil, opts(dir, "canvas"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestStartArgvShared(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sj["id"] != "shimmer-canvas" || sj["repo"] != "shimmer" || sj["repoDir"] != dir ||
-		sj["scope"] != "canvas" || sj["family"] != "shared" || sj["terminal"] != term.Address {
+		sj["scope"] != "canvas" || sj["family"] != "shared" || sj["terminal"] != term.Terminal {
 		t.Errorf("start.json = %v", sj)
 	}
 	if _, ok := sj["started"]; !ok {
@@ -136,12 +136,12 @@ func TestStartNoteStyles(t *testing.T) {
 
 	o := opts(mp, "alive#22 core-lib")
 	o.Note = "go slow"
-	if _, err := Start(ctx, c, r, nil, o); err != nil {
+	if _, err := Start(ctx, hcRunner{c}, nil, r, nil, o); err != nil {
 		t.Fatal(err)
 	}
 	o = opts(bw, "feedback-fixes")
 	o.Note = "careful"
-	if _, err := Start(ctx, c, r, nil, o); err != nil {
+	if _, err := Start(ctx, hcRunner{c}, nil, r, nil, o); err != nil {
 		t.Fatal(err)
 	}
 	runs := f.Runs()
@@ -198,7 +198,7 @@ func TestStartRefusesLiveLabel(t *testing.T) {
 	dir := mkRepo(t, r, "shimmer", true)
 	f, c := newClient(t)
 	f.Add(hc.Terminal{Address: "t1", Name: "ty-shimmer-old", Labels: map[string]string{"tyson": "loop", "tyson.repo": "shimmer"}})
-	_, err := Start(context.Background(), c, r, nil, opts(dir, "canvas"))
+	_, err := Start(context.Background(), hcRunner{c}, nil, r, nil, opts(dir, "canvas"))
 	if err == nil || !strings.Contains(err.Error(), "shimmer already has a live loop") ||
 		!strings.Contains(err.Error(), "use --force for a second plan") {
 		t.Fatalf("err = %v", err)
@@ -213,7 +213,7 @@ func TestStartRefusesLiveLabel(t *testing.T) {
 	f2, c2 := newClient(t)
 	f2.Add(hc.Terminal{Address: "t1", State: "finished", Labels: map[string]string{"tyson": "loop", "tyson.repo": "shimmer"}})
 	f2.Add(hc.Terminal{Address: "t2", Labels: map[string]string{"tyson": "loop", "tyson.repo": "other"}})
-	if _, err := Start(context.Background(), c2, r, nil, opts(dir, "canvas")); err != nil {
+	if _, err := Start(context.Background(), hcRunner{c2}, nil, r, nil, opts(dir, "canvas")); err != nil {
 		t.Errorf("start with unrelated terminals: %v", err)
 	}
 }
@@ -228,12 +228,12 @@ func TestStartRefusesLegacyProcess(t *testing.T) {
 	dir := mkRepo(t, r, "shimmer", true)
 	mp := mkRepo(t, r, "mediakit", false)
 	_, c := newClient(t)
-	_, err := Start(context.Background(), c, r, []procscan.Proc{frozenProc(dir)}, opts(dir, "canvas"))
+	_, err := Start(context.Background(), hcRunner{c}, nil, r, []procscan.Proc{frozenProc(dir)}, opts(dir, "canvas"))
 	if err == nil || !strings.Contains(err.Error(), "shimmer already has a live loop") {
 		t.Fatalf("shared: err = %v", err)
 	}
 	own := procscan.Proc{PID: 901, Cwd: mp, Argv: []string{"bash", mp + "/tools/step-loop.sh", "mediakit#6"}}
-	if _, err := Start(context.Background(), c, r, []procscan.Proc{own}, opts(mp, "mediakit#6")); err == nil {
+	if _, err := Start(context.Background(), hcRunner{c}, nil, r, []procscan.Proc{own}, opts(mp, "mediakit#6")); err == nil {
 		t.Error("own engine did not refuse")
 	}
 
@@ -256,7 +256,7 @@ func TestStartForce(t *testing.T) {
 	f.Add(hc.Terminal{Address: "t1", Name: "ty-shimmer-old", Labels: map[string]string{"tyson": "loop", "tyson.repo": "shimmer"}})
 	o := opts(dir, "other-plan")
 	o.Force = true
-	if _, err := Start(context.Background(), c, r, []procscan.Proc{frozenProc(dir)}, o); err != nil {
+	if _, err := Start(context.Background(), hcRunner{c}, nil, r, []procscan.Proc{frozenProc(dir)}, o); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.Runs()) != 1 {
@@ -280,7 +280,7 @@ func TestLoopIDLength(t *testing.T) {
 	r := testRoots(t)
 	dir := mkRepo(t, r, "betaweb", false)
 	f, c := newClient(t)
-	if _, err := Start(context.Background(), c, r, nil, opts(dir, strings.Repeat("y", 80))); err != nil {
+	if _, err := Start(context.Background(), hcRunner{c}, nil, r, nil, opts(dir, strings.Repeat("y", 80))); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.Runs()[0].Name; len(n) != 29 {
@@ -299,7 +299,7 @@ func TestCraftedRefused(t *testing.T) {
 		t.Fatalf("Family err = %v", err)
 	}
 	f, c := newClient(t)
-	if _, err := Start(context.Background(), c, r, nil, opts(dir, "all")); err == nil ||
+	if _, err := Start(context.Background(), hcRunner{c}, nil, r, nil, opts(dir, "all")); err == nil ||
 		!strings.Contains(err.Error(), "run it from mediakit") {
 		t.Errorf("Start err = %v", err)
 	}
@@ -314,7 +314,7 @@ func TestStartIDClash(t *testing.T) {
 	f, c := newClient(t)
 	f.Add(hc.Terminal{Address: "t1", Name: "ty-shimmer-canvas"})
 	ctx := context.Background()
-	t2, err := Start(ctx, c, r, nil, opts(dir, "canvas"))
+	t2, err := Start(ctx, hcRunner{c}, nil, r, nil, opts(dir, "canvas"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +330,7 @@ func TestStartIDClash(t *testing.T) {
 	f.Add(hc.Terminal{Address: "t9", Name: "ty-" + base})
 	o := opts(dir, long)
 	o.Force = true
-	t3, err := Start(ctx, c, r, nil, o)
+	t3, err := Start(ctx, hcRunner{c}, nil, r, nil, o)
 	if err != nil {
 		t.Fatal(err)
 	}
