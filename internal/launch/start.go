@@ -35,8 +35,9 @@ type Options struct {
 func Family(repoDir string) (family, script, noteStyle string, err error) {
 	repo := filepath.Base(repoDir)
 	script = filepath.Join(repoDir, "tools", "step-loop.sh")
+	// mediakit is the crafted engine's own home, so it keeps its crafted.conf.
 	for _, p := range []string{filepath.Join(repoDir, "crafted.conf"), filepath.Join(repoDir, "tools", "crafted.conf")} {
-		if _, e := os.Stat(p); e == nil {
+		if _, e := os.Stat(p); e == nil && repo != "mediakit" {
 			return "", "", "", fmt.Errorf("%s is a crafted repo; run it from mediakit", repo)
 		}
 	}
