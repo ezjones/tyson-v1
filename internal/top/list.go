@@ -201,6 +201,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	case "r":
 		return m, m.fetchAll()
+	case "w":
+		return m.openPage()
 	}
 	if m.view == "log" {
 		return m.logKey(s), nil

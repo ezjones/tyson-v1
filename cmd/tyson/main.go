@@ -484,7 +484,13 @@ func runTop(args []string, stdout, stderr io.Writer) int {
 	}
 	roots := paths.Default()
 	c := cli.Client{Sock: filepath.Join(roots.RuntimeDir, "tyson-loop", "hub.sock")}
+	opener := cli.Opener(os.Getenv, func(p string) bool { _, err := os.Stat(p); return err == nil })
+	if _, err := exec.LookPath(opener[0]); err != nil {
+		opener = nil
+	}
 	err = top.Run(c, top.Options{
+		Opener: opener,
+		Start:  func(argv []string) error { return exec.Command(argv[0], argv[1:]...).Run() },
 		Attach: func(id string) *exec.Cmd { return exec.Command(self, "attach", id) },
 		Stop:   topStop(roots),
 	})

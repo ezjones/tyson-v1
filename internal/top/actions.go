@@ -2,6 +2,8 @@ package top
 
 import (
 	"fmt"
+	"net/url"
+	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/ezjones/tyson-loop/internal/cli"
@@ -46,6 +48,40 @@ func (m Model) attach() (Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, tea.ExecProcess(cmd, func(err error) tea.Msg { return attachDoneMsg{err} })
+}
+
+type openedMsg struct {
+	url string
+	err error
+}
+
+// pageURL is the hub page: the selected loop's detail link, else the bare page.
+func (m Model) pageURL() string {
+	port := m.health.Port
+	if port == 0 {
+		port = 7433
+	}
+	u := "http://127.0.0.1:" + strconv.Itoa(port) + "/"
+	if l, ok := m.selectedLoop(); ok {
+		u += "?loop=" + url.QueryEscape(l.ID)
+	}
+	return u
+}
+
+// openPage runs the browser opener as a command; its output never reaches the screen.
+func (m Model) openPage() (Model, tea.Cmd) {
+	u := m.pageURL()
+	opener, start := m.opts.Opener, m.opts.Start
+	return m, func() tea.Msg {
+		if len(opener) == 0 || start == nil {
+			return openedMsg{u, fmt.Errorf("no browser opener found; open %s", u)}
+		}
+		err := start(append(append([]string{}, opener...), u))
+		if err != nil && opener[0] == "explorer.exe" {
+			err = nil // explorer.exe exits 1 even on success
+		}
+		return openedMsg{u, err}
+	}
 }
 
 // askStop opens the confirm for the selected loop, or says why not.
@@ -100,6 +136,7 @@ const HelpText = `tyson top: the loops on this machine, from the hub
   tab / shift+tab     state filter  R       repo filter         /   search
   a                   attach to the loop (tyson attach)
   s                   stop after its current step (asks y/n)
+  w                   open the web page (the selected loop's, if any)
   r                   refresh from the hub
   ?                   this help     q, ctrl+c   quit
 

@@ -291,6 +291,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.status = "attach: " + msg.err.Error()
 		}
+	case openedMsg:
+		if msg.err != nil {
+			m.status = msg.err.Error()
+		} else {
+			m.status = "opened " + msg.url
+		}
 	case retryMsg:
 		m.retrying = false
 		cmds := []tea.Cmd{m.fetchAll()}
