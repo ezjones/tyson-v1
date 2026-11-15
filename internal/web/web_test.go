@@ -242,3 +242,47 @@ func TestLogOrderOldestFirst(t *testing.T) {
 		t.Error("page has no new-lines pill")
 	}
 }
+
+func flatText(s string) string {
+	return strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(s, " ")), " ")
+}
+
+func TestWebRowProgress(t *testing.T) {
+	loops := loopsFixture()
+	loops[0].Progress = &model.Progress{Plan: "site-chat", Done: 1, Total: 98}
+	_, body, _ := fetch(t, Handler(&fakeSrc{loops: loops}), "/?loop=example/alpha%237")
+	row := flatText(between(t, body, `data-loop="example/alpha#7" data-state`, "</li>"))
+	if !strings.Contains(row, "observe 1/98") {
+		t.Errorf("row lacks progress after the scope: %q", row)
+	}
+	other := flatText(between(t, body, `data-loop="example/beta#2" data-state`, "</li>"))
+	if regexp.MustCompile(`\d+/\d+`).MatchString(other) {
+		t.Errorf("a loop without progress shows a count: %q", other)
+	}
+	d := flatText(between(t, body, `<section id="detail"`, "</section>"))
+	if !strings.Contains(d, "plan site-chat · 1/98 tasks") {
+		t.Errorf("detail lacks the plan progress: %q", d)
+	}
+}
+
+func TestAcceptCountHiddenWhenEmpty(t *testing.T) {
+	src := &emptyAccept{}
+	src.loops = loopsFixture()
+	_, body, _ := fetch(t, Handler(src), "/?loop=example/alpha%237")
+	d := flatText(between(t, body, `<section id="detail"`, "</section>"))
+	if strings.Contains(d, "0/0 done") {
+		t.Errorf("empty acceptance count shown: %q", d)
+	}
+	_, body, _ = fetch(t, Handler(&fakeSrc{loops: loopsFixture()}), "/?loop=example/alpha%237")
+	if d := flatText(between(t, body, `<section id="detail"`, "</section>")); !strings.Contains(d, "1/2 done") {
+		t.Errorf("acceptance count missing when there are bullets: %q", d)
+	}
+}
+
+type emptyAccept struct{ fakeSrc }
+
+func (e *emptyAccept) Loop(id string, step int) (model.LoopDetail, bool) {
+	d, ok := e.fakeSrc.Loop(id, step)
+	d.Issue.Accept = nil
+	return d, ok
+}

@@ -182,3 +182,12 @@ console.log(JSON.stringify(names.map((n) => shortModel(n))));
 		t.Errorf("empty = %q, %q", got[5], got[6])
 	}
 }
+
+func TestModShowsProgress(t *testing.T) {
+	main := readMod(t, "main.js")
+	for _, want := range []string{"progress.done", "progress.total"} {
+		if !strings.Contains(main, want) {
+			t.Errorf("main.js does not read %s", want)
+		}
+	}
+}
