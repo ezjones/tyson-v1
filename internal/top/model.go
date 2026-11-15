@@ -68,9 +68,6 @@ type Model struct {
 	detail   *Detail
 	entries  []cli.Entry
 	view     string // list, detail or log
-	state    string
-	repo     string
-	query    string
 	width    int
 	height   int
 	errLine  string

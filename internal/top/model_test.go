@@ -130,7 +130,7 @@ func TestHubDownRetries(t *testing.T) {
 	}
 
 	// Follower ended; the retry fires and refetches.
-	m, cmd = step(t, m, followDoneMsg{err: fmt.Errorf("eof")})
+	m, _ = step(t, m, followDoneMsg{err: fmt.Errorf("eof")})
 	m, cmd = step(t, m, retryMsg{})
 	if cmd == nil {
 		t.Fatal("retryMsg starts the refetch")
