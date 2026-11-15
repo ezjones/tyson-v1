@@ -2,6 +2,7 @@ package top
 
 import (
 	"fmt"
+	"github.com/ezjones/tyson-loop/internal/palette"
 	"sort"
 	"strings"
 	"time"
@@ -428,7 +429,10 @@ func stage(l model.Loop) (string, lipgloss.Style) {
 	sc := stateColor(l.State)
 	if l.Stage != nil {
 		if l.Stage.Working {
-			sc = stateColor("running")
+			sc = roleStyle(l.Stage.Who)
+			if palette.Role[l.Stage.Who] == "" {
+				sc = stateColor("running")
+			}
 		}
 		return l.Stage.Who, sc
 	}

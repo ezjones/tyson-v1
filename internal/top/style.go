@@ -1,17 +1,20 @@
 package top
 
-import "charm.land/lipgloss/v2"
+import (
+	"charm.land/lipgloss/v2"
+	"github.com/ezjones/tyson-loop/internal/palette"
+)
 
-// The colours of the herdr view (docs/design/herdr-view-reference.png), defined once.
+// Every colour comes from internal/palette.
 var (
-	colBlocked = lipgloss.Color("#f0524f") // needs you, crashed, errors
-	colWorking = lipgloss.Color("#7ee787") // running
-	colWait    = lipgloss.Color("#e0b341") // waiting
-	colDone    = lipgloss.Color("#5b9cf5") // done, ready to land
-	colDim     = lipgloss.Color("#7d8590")
-	colFg      = lipgloss.Color("#e6e6e6")
-	colSel     = lipgloss.Color("#2b2f36") // selected row
-	colTab     = lipgloss.Color("#3a3f48") // active tab
+	colBlocked = lipgloss.Color(palette.State["needs-you"]) // needs you, crashed, errors
+	colWorking = lipgloss.Color(palette.State["running"])
+	colWait    = lipgloss.Color(palette.State["waiting"])
+	colDone    = lipgloss.Color(palette.State["done"]) // done, ready to land
+	colDim     = lipgloss.Color(palette.UI["dim"])
+	colFg      = lipgloss.Color(palette.UI["text"])
+	colSel     = lipgloss.Color(palette.UI["selected"]) // selected row
+	colTab     = lipgloss.Color(palette.UI["selected"]) // active tab
 
 	styleFg     = lipgloss.NewStyle().Foreground(colFg)
 	styleBold   = lipgloss.NewStyle().Foreground(colFg).Bold(true)
@@ -40,9 +43,7 @@ func stateColor(state string) lipgloss.Style {
 
 // roleStyle is the colour of a role (spec §9, as `tyson log`).
 func roleStyle(who string) lipgloss.Style {
-	c := map[string]string{
-		"coordinator": "#5b9cff", "implementer": "#c678dd", "reviewer": "#ff7eb6", "gate": "#3fb8af", "compare": "#4fc1e9",
-	}[who]
+	c := palette.Role[who]
 	if c == "" {
 		return styleFg
 	}
