@@ -2,14 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/ezjones/tyson-loop/internal/api"
+	"github.com/ezjones/tyson-loop/internal/hc"
 	"github.com/ezjones/tyson-loop/internal/model"
 	"github.com/ezjones/tyson-loop/internal/monitor"
 	"github.com/ezjones/tyson-loop/internal/paths"
@@ -189,4 +192,83 @@ func TestStopRefusesOtherRun(t *testing.T) {
 	if err != nil || p != filepath.Join(curDir, "STOP") {
 		t.Fatalf("current run: %q, %v", p, err)
 	}
+}
+
+func writeStartJSON(t *testing.T, roots paths.Roots, id, body string) {
+	t.Helper()
+	p := filepath.Join(roots.StateDir, "loops", id, "start.json")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAttachByRunner(t *testing.T) {
+	roots := paths.Roots{StateDir: t.TempDir()}
+	sock := "/tmp/tmux-1000/default"
+	writeStartJSON(t, roots, "tm", `{"id":"tm","runner":"tmux","session":"ty-tm","socket":"`+sock+`"}`)
+	writeStartJSON(t, roots, "hcl", `{"id":"hcl","runner":"hc","terminal":"t1"}`)
+	writeStartJSON(t, roots, "old", `{"id":"old","terminal":"t2"}`)
+	environ := []string{"A=1", "TMUX=" + sock + ",123,0", "B=2"}
+	noTmux := []string{"A=1", "B=2"}
+	env := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	cases := []struct {
+		name    string
+		id      string
+		environ []string
+		getenv  func(string) string
+		bin     string
+		argv    []string
+		wantEnv []string
+	}{
+		{"tmux outside", "tm", []string{"A=1", "B=2"}, env(nil), "tmux",
+			[]string{"tmux", "-S", sock, "attach-session", "-t", "=ty-tm"}, noTmux},
+		{"tmux inside same socket", "tm", environ, env(map[string]string{"TMUX": sock + ",123,0"}), "tmux",
+			[]string{"tmux", "-S", sock, "switch-client", "-t", "=ty-tm"}, environ},
+		{"tmux inside other socket", "tm", environ, env(map[string]string{"TMUX": "/tmp/other,9,0"}), "tmux",
+			[]string{"tmux", "-S", sock, "attach-session", "-t", "=ty-tm"}, noTmux},
+		{"hc", "hcl", environ, env(nil), "hc", []string{"hc", "attach", "ty-hcl"}, environ},
+		{"no runner field", "old", environ, env(nil), "hc", []string{"hc", "attach", "ty-old"}, environ},
+		{"no start.json", "none", environ, env(nil), "hc", []string{"hc", "attach", "ty-none"}, environ},
+	}
+	for _, c := range cases {
+		bin, argv, e := attachPlan(roots, c.getenv, c.environ, c.id)
+		if bin != c.bin || !reflect.DeepEqual(argv, c.argv) || !reflect.DeepEqual(e, c.wantEnv) {
+			t.Errorf("%s: got %s %q %q", c.name, bin, argv, e)
+		}
+	}
+}
+
+func TestStartRunnerFlag(t *testing.T) {
+	var out, errb bytes.Buffer
+	if rc := run([]string{"start", "--runner", "screen", "x", "y"}, &out, &errb); rc != 2 ||
+		!strings.Contains(errb.String(), "runner") {
+		t.Errorf("bad runner rc=%d err=%q", rc, errb.String())
+	}
+	_, fsock := hc.NewFake(t)
+	dead := filepath.Join(t.TempDir(), "none.sock")
+	ctx := context.Background()
+
+	r, peers, closeFn, err := startRunners(ctx, "hc", fsock)
+	if err != nil || r.Name() != "hc" || len(peers) != 1 || peers[0].Name() != "tmux" {
+		t.Errorf("hc: %v %v %v", r, peers, err)
+	}
+	closeFn()
+	if _, _, _, err := startRunners(ctx, "hc", dead); err == nil {
+		t.Error("hc runner with the core down must fail")
+	}
+	r, peers, closeFn, err = startRunners(ctx, "tmux", fsock)
+	if err != nil || r.Name() != "tmux" || len(peers) != 1 || peers[0].Name() != "hc" {
+		t.Errorf("tmux+hc: %v %v %v", r, peers, err)
+	}
+	closeFn()
+	r, peers, closeFn, err = startRunners(ctx, "tmux", dead)
+	if err != nil || r.Name() != "tmux" || len(peers) != 0 {
+		t.Errorf("tmux, hc down: %v %v %v", r, peers, err)
+	}
+	closeFn()
 }

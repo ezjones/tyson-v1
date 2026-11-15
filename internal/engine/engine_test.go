@@ -451,3 +451,18 @@ func TestDiscoverPrefersLiveTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoverWrapperWithoutHC(t *testing.T) {
+	roots := testRoots(t)
+	write(t, filepath.Join(roots.StateDir, "loops", "x", "start.json"),
+		`{"id":"x","repo":"shimmer","scope":"canvas","family":"shared","started":"2026-11-14T12:00:00-05:00","runner":"tmux","session":"ty-x","socket":"/tmp/s"}`)
+	wrapper := procscan.Proc{PID: 101, PPID: 1, Argv: []string{"/usr/bin/tyson", "engine", "--loop", "x", "--", "script", "canvas"}}
+	_, live := Discover(roots, []procscan.Proc{wrapper}, nil)
+	if len(live) != 1 {
+		t.Fatalf("live = %+v", live)
+	}
+	l := live[0]
+	if !l.Alive || l.Info.LoopID != "x" || l.Info.Terminal != "" || l.Info.Runner != "tmux" {
+		t.Errorf("wrapper = %+v", l)
+	}
+}
