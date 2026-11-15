@@ -767,7 +767,7 @@ func (m *Monitor) Poll(ctx context.Context) error {
 		if r, _, ok := splitItem(c.loop.Item); ok {
 			rn = r
 		}
-		if p, err := m.iss.Progress(ctx, ownerOf(filepath.Join(m.roots.GitRepos, rn)), rn, plan); err == nil {
+		if p, err := m.iss.Progress(ctx, ownerOf(filepath.Join(m.roots.GitRepos, rn)), rn, plan); err == nil && p.Total > 0 {
 			c.rec.loop.Progress = &p
 			c.loop.Progress = &p
 		}
