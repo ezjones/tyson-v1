@@ -73,14 +73,25 @@ func (c Client) get(ctx context.Context, path string) (*http.Response, error) {
 	return resp, nil
 }
 
-// getJSON decodes path into v.
-func (c Client) getJSON(ctx context.Context, path string, v any) error {
+// GetJSON decodes path into v.
+func (c Client) GetJSON(ctx context.Context, path string, v any) error {
 	resp, err := c.get(ctx, path)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	return json.NewDecoder(resp.Body).Decode(v)
+}
+
+// Events opens the SSE stream at path and calls fn for each event until the
+// stream ends or ctx is done.
+func (c Client) Events(ctx context.Context, path string, fn func(event string, data []byte)) error {
+	resp, err := c.get(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return events(resp.Body, fn)
 }
 
 // events calls fn for each SSE event until the stream ends or ctx is done.
@@ -111,15 +122,16 @@ var icons = map[string]string{
 	"running": "▶", "needs-you": "!", "waiting": "…", "done": "✓", "stopped": "■", "crashed": "✗",
 }
 
-func icon(state string) string {
+// Icon is the state glyph.
+func Icon(state string) string {
 	if i, ok := icons[state]; ok {
 		return i
 	}
 	return "?"
 }
 
-// since formats the time since unix-ms t as a short duration.
-func since(now time.Time, t int64) string {
+// Since formats the time since unix-ms t as a short duration.
+func Since(now time.Time, t int64) string {
 	if t == 0 {
 		return "-"
 	}
@@ -154,7 +166,7 @@ func (c Client) Status(ctx context.Context, w io.Writer, asJSON bool) error {
 		return err
 	}
 	var loops []model.Loop
-	if err := c.getJSON(ctx, "/api/loops", &loops); err != nil {
+	if err := c.GetJSON(ctx, "/api/loops", &loops); err != nil {
 		return err
 	}
 	now := c.now()
@@ -167,14 +179,14 @@ func (c Client) Status(ctx context.Context, w io.Writer, asJSON bool) error {
 			doing = l.Ask
 		}
 		fmt.Fprintf(w, "%s %s · %s  %s  %s  step %d · %s  %s  %s\n",
-			icon(l.State), clean(l.Repo), clean(l.Scope), clean(who), clean(dash(l.Item)), l.Step, clean(dash(doing)), since(now, l.Since), clean(l.ID))
+			Icon(l.State), Clean(l.Repo), Clean(l.Scope), Clean(who), Clean(dash(l.Item)), l.Step, Clean(dash(doing)), Since(now, l.Since), Clean(l.ID))
 	}
 	return nil
 }
 
-// clean maps control characters (C0 except tab, DEL, C1, so ESC too) in
+// Clean maps control characters (C0 except tab, DEL, C1, so ESC too) in
 // hub-supplied text to '?', so a transcript line cannot drive the terminal.
-func clean(s string) string {
+func Clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r != '\t' && unicode.IsControl(r) {
 			return '?'
