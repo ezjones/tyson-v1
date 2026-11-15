@@ -68,7 +68,7 @@ func TestStopNeedsConfirm(t *testing.T) {
 		t.Fatalf("result not shown:\n%s", text(m))
 	}
 	// a second y does nothing
-	m, _ = step(t, m, key("y"))
+	_, _ = step(t, m, key("y"))
 	if len(c.stops) != 1 {
 		t.Fatalf("y without confirm called Stop: %v", c.stops)
 	}
@@ -108,7 +108,7 @@ func TestStopFinishedRowRefused(t *testing.T) {
 		if !strings.Contains(text(m), "finished") {
 			t.Fatalf("%s: no refusal shown:\n%s", st, text(m))
 		}
-		m, _ = step(t, m, key("y"))
+		_, _ = step(t, m, key("y"))
 		if len(c.stops) != 0 {
 			t.Fatalf("%s: Stop called", st)
 		}
