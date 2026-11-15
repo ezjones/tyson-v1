@@ -98,9 +98,11 @@ func Discover(roots paths.Roots, procs []procscan.Proc, terms []hc.Terminal) (re
 		byPID[p.PID] = p
 	}
 	wrappers := map[int]string{} // wrapper pid -> loop id
+	wrapperIDs := map[string]bool{}
 	for _, p := range procs {
 		if id, ok := wrapperLoop(p); ok {
 			wrappers[p.PID] = id
+			wrapperIDs[id] = true
 		}
 	}
 	// loopOf gives the hc loop id above a process, via a wrapper ancestor.
@@ -229,6 +231,11 @@ func Discover(roots paths.Roots, procs []procscan.Proc, terms []hc.Terminal) (re
 	sort.Strings(ids)
 	for _, id := range ids {
 		t := terms[chosen[id]]
+		if t.State != "live" && wrapperIDs[id] {
+			// a finished terminal must not hide a running wrapper that reuses
+			// the id (tmux after hc); the wrapper loop below builds it.
+			continue
+		}
 		build(id, &t, pidIf(t))
 	}
 	for pid, id := range wrappers {
