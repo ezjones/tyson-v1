@@ -122,7 +122,7 @@ func (emptySrc) Subscribe() (<-chan monitor.Event, func()) {
 func TestHubHandlerServesPage(t *testing.T) {
 	hosts := api.NewHostSet()
 	hosts.Allow("127.0.0.1:7433")
-	h := hubHandler(emptySrc{}, nil, hosts)
+	h := hubHandler(emptySrc{}, nil, nil, hosts)
 	get := func(path, host string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Host = host
@@ -280,5 +280,38 @@ func TestWebCommandWired(t *testing.T) {
 	}
 	if rc := run([]string{"web", "--help"}, &out, &errb); rc != 0 || !strings.Contains(out.String()+errb.String(), "print") {
 		t.Errorf("web --help: rc = %d %q", rc, out.String()+errb.String())
+	}
+}
+
+func TestRunnerSubcommandArgs(t *testing.T) {
+	for _, args := range [][]string{
+		{"runner"},
+		{"runner", "on"},
+		{"runner", "reboot", "fw"},
+		{"runner", "off", "fw", "extra"},
+	} {
+		var out, errb bytes.Buffer
+		if rc := run(args, &out, &errb); rc != 2 || !strings.Contains(errb.String(), "runner on|off|cancel-drain") {
+			t.Errorf("%v: rc %d: %s", args, rc, errb.String())
+		}
+	}
+}
+
+func TestUsageMentionsRunner(t *testing.T) {
+	if !strings.Contains(usage, "runner on|off|cancel-drain <name>") {
+		t.Error(usage)
+	}
+}
+
+func TestHubHandlerWiresRunnerSwitch(t *testing.T) {
+	hosts := api.NewHostSet()
+	hosts.Allow("127.0.0.1:7433")
+	h := hubHandler(emptySrc{}, nil, nil, hosts)
+	r := httptest.NewRequest(http.MethodPost, "/api/runners/fw/off", nil)
+	r.Host = "127.0.0.1:7433"
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 405 {
+		t.Errorf("no controller: POST = %d, want 405", w.Code)
 	}
 }

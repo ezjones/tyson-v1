@@ -125,3 +125,15 @@ func TestDefaultRuntimeFallback(t *testing.T) {
 		t.Errorf("RuntimeDir = %q, want /run/user/<uid>", r.RuntimeDir)
 	}
 }
+
+func TestDefaultConfigDir(t *testing.T) {
+	t.Setenv("HOME", "/home/x")
+	t.Setenv("XDG_CONFIG_HOME", "/cfg")
+	if got := Default().ConfigDir; got != "/cfg" {
+		t.Errorf("ConfigDir = %q", got)
+	}
+	t.Setenv("XDG_CONFIG_HOME", "")
+	if got := Default().ConfigDir; got != "/home/x/.config" {
+		t.Errorf("ConfigDir = %q", got)
+	}
+}

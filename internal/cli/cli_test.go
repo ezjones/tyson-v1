@@ -227,3 +227,53 @@ func TestStatusShortScope(t *testing.T) {
 		t.Errorf("id column is not <repo>/<short scope>@run: %q", rows[0])
 	}
 }
+
+func TestRunnerActionPostsOverTheSocket(t *testing.T) {
+	var gotMethod, gotPath string
+	sock := newHub(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		switch r.URL.Path {
+		case "/api/runners/fw/off":
+			fmt.Fprint(w, `{"runner":"fw","state":"draining","err":""}`)
+		case "/api/runners/runner2/on":
+			fmt.Fprint(w, `{"runner":"runner2","state":"","err":"sudo: a password is required"}`)
+		case "/api/runners/busy/on":
+			w.WriteHeader(409)
+			fmt.Fprint(w, `{"runner":"busy","state":"","err":"a command for this runner is already running"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	var out bytes.Buffer
+	if err := client(sock).RunnerAction(context.Background(), &out, "fw", "off"); err != nil {
+		t.Fatal(err)
+	}
+	if gotMethod != "POST" || gotPath != "/api/runners/fw/off" || !strings.Contains(out.String(), "fw: draining") {
+		t.Errorf("%s %s %q", gotMethod, gotPath, out.String())
+	}
+	err := client(sock).RunnerAction(context.Background(), &out, "runner2", "on")
+	if err == nil || !strings.Contains(err.Error(), "sudo: a password is required") {
+		t.Errorf("err = %v", err)
+	}
+	err = client(sock).RunnerAction(context.Background(), &out, "busy", "on")
+	if err == nil || !strings.Contains(err.Error(), "already running") {
+		t.Errorf("err = %v", err)
+	}
+	err = client(sock).RunnerAction(context.Background(), &out, "nope", "on")
+	if err == nil || !strings.Contains(err.Error(), "runners.conf") {
+		t.Errorf("err = %v", err)
+	}
+	// names that are not plain words never become a path
+	for _, n := range []string{"a/b", "..", "a b", "", "x?y"} {
+		if err := client(sock).RunnerAction(context.Background(), &out, n, "off"); err == nil {
+			t.Errorf("name %q accepted", n)
+		}
+	}
+}
+
+func TestRunnerActionHubDown(t *testing.T) {
+	err := client(filepath.Join(t.TempDir(), "none.sock")).RunnerAction(context.Background(), io.Discard, "fw", "off")
+	if err == nil || !strings.Contains(err.Error(), "hub not running") {
+		t.Errorf("err = %v", err)
+	}
+}
