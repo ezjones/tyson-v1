@@ -77,9 +77,6 @@ func (m Model) openPage() (Model, tea.Cmd) {
 			return openedMsg{u, fmt.Errorf("no browser opener found; open %s", u)}
 		}
 		err := start(append(append([]string{}, opener...), u))
-		if err != nil && opener[0] == "explorer.exe" {
-			err = nil // explorer.exe exits 1 even on success
-		}
 		return openedMsg{u, err}
 	}
 }

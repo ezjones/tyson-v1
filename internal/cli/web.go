@@ -19,11 +19,12 @@ type WebOpts struct {
 	Start func(argv []string) error
 }
 
-// Opener returns the argv prefix that opens a URL: explorer.exe under WSL,
-// open on macOS, xdg-open otherwise.
+// Opener returns the argv prefix that opens a URL: under WSL rundll32's
+// FileProtocolHandler (explorer.exe opens File Explorer for a URL with a
+// query or %-escapes), open on macOS, xdg-open otherwise.
 func Opener(env func(string) string, exists func(string) bool) []string {
 	if env("WSL_DISTRO_NAME") != "" || exists("/proc/sys/fs/binfmt_misc/WSLInterop") {
-		return []string{"explorer.exe"}
+		return []string{"rundll32.exe", "url.dll,FileProtocolHandler"}
 	}
 	if runtime.GOOS == "darwin" {
 		return []string{"open"}
@@ -64,8 +65,7 @@ func (c Client) Web(ctx context.Context, stdout, stderr io.Writer, o WebOpts) in
 		return 0
 	}
 	argv := append(append([]string{}, o.Opener...), local)
-	// explorer.exe exits 1 even on success.
-	if err := o.Start(argv); err != nil && o.Opener[0] != "explorer.exe" {
+	if err := o.Start(argv); err != nil {
 		fmt.Fprintf(stderr, "tyson: %s: %v\n", o.Opener[0], err)
 		return 1
 	}
