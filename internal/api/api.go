@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -93,10 +94,28 @@ func Handler(src Source, hosts *HostSet, page ...http.Handler) http.Handler {
 	return HandlerWithBuilds(src, nil, hosts, page...)
 }
 
+// RunnerControl switches self-hosted runners; *builds.Controller implements it.
+type RunnerControl interface {
+	Do(ctx context.Context, name, action, source string) (builds.Result, error)
+}
+
 // HandlerWithBuilds is Handler plus a builds source: GET /api/builds returns
 // its Snapshot and /api/events carries "builds" events. A nil bs means no
 // builds: /api/builds answers an empty snapshot and the stream sends none.
 func HandlerWithBuilds(src Source, bs BuildsSource, hosts *HostSet, page ...http.Handler) http.Handler {
+	return HandlerFull(src, bs, nil, hosts, page...)
+}
+
+// runnerPrefix is the only part of the API that takes POST.
+const runnerPrefix = "/api/runners/"
+
+// HandlerFull is HandlerWithBuilds plus the runner switch:
+// POST /api/runners/{name}/{on|off|cancel-drain}. It is the hub's only write
+// route, and with a nil rc it does not exist. Over TCP it needs
+// Origin == "http://"+Host and the header X-Tyson-Action: 1 (so a page on
+// another origin cannot send it, and no CORS preflight is ever approved); the
+// unix socket needs neither.
+func HandlerFull(src Source, bs BuildsSource, rc RunnerControl, hosts *HostSet, page ...http.Handler) http.Handler {
 	started := time.Now()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/loops", func(w http.ResponseWriter, r *http.Request) {
@@ -143,6 +162,11 @@ func HandlerWithBuilds(src Source, bs BuildsSource, hosts *HostSet, page ...http
 	if len(page) > 0 && page[0] != nil {
 		mux.Handle("/", page[0])
 	}
+	if rc != nil {
+		mux.HandleFunc("POST "+runnerPrefix+"{name}/{action}", func(w http.ResponseWriter, r *http.Request) {
+			serveRunnerAction(w, r, rc)
+		})
+	}
 	mux.HandleFunc("/api/builds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, buildsSnap(bs)) })
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src, bs) })
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +190,12 @@ func HandlerWithBuilds(src Source, bs BuildsSource, hosts *HostSet, page ...http
 			http.Error(w, "misdirected request", http.StatusMisdirectedRequest)
 			return
 		}
+		if r.Method == http.MethodPost && rc != nil {
+			if _, pat := mux.Handler(r); strings.HasPrefix(pat, "POST "+runnerPrefix) {
+				mux.ServeHTTP(w, r)
+				return
+			}
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "read-only", http.StatusMethodNotAllowed)
@@ -173,6 +203,29 @@ func HandlerWithBuilds(src Source, bs BuildsSource, hosts *HostSet, page ...http
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func serveRunnerAction(w http.ResponseWriter, r *http.Request, rc RunnerControl) {
+	source := "unix socket"
+	if !onUnixSocket(r.Context()) {
+		origin := r.Header.Get("Origin")
+		if origin == "" || origin != "http://"+r.Host || r.Header.Get("X-Tyson-Action") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		source = "tcp " + r.RemoteAddr + " origin " + origin
+	}
+	res, err := rc.Do(r.Context(), r.PathValue("name"), r.PathValue("action"), source)
+	switch {
+	case errors.Is(err, builds.ErrUnknownRunner), errors.Is(err, builds.ErrUnknownAction):
+		http.NotFound(w, r)
+	case errors.Is(err, builds.ErrBusy):
+		writeJSONStatus(w, http.StatusConflict, builds.Result{Runner: r.PathValue("name"), Err: err.Error()})
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	default:
+		writeJSON(w, res)
+	}
 }
 
 // unixKey marks requests that arrived on the hub's unix socket. Only the
@@ -197,7 +250,9 @@ func nonNil[T any](s []T) []T {
 	return s
 }
 
-func writeJSON(w http.ResponseWriter, v any) {
+func writeJSON(w http.ResponseWriter, v any) { writeJSONStatus(w, http.StatusOK, v) }
+
+func writeJSONStatus(w http.ResponseWriter, code int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -205,6 +260,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
 	w.Write(b)
 }
 
