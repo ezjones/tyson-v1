@@ -105,7 +105,7 @@ func TestWebOpenerFailure(t *testing.T) {
 	for _, c := range []struct {
 		opener string
 		rc     int
-	}{{"xdg-open", 1}, {"explorer.exe", 0}} {
+	}{{"xdg-open", 1}, {"rundll32.exe", 1}} {
 		var out, errb bytes.Buffer
 		rc := client(sock).Web(context.Background(), &out, &errb, WebOpts{
 			Opener: []string{c.opener}, Start: func([]string) error { return errors.New("exit status 1") }})
@@ -123,13 +123,17 @@ func TestOpenerPicks(t *testing.T) {
 			return "Ubuntu"
 		}
 		return ""
-	}, never); !reflect.DeepEqual(got, []string{"explorer.exe"}) {
+	}, never); !reflect.DeepEqual(got, wslOpener) {
 		t.Errorf("wsl env: %v", got)
 	}
-	if got := Opener(none, func(p string) bool { return p == "/proc/sys/fs/binfmt_misc/WSLInterop" }); !reflect.DeepEqual(got, []string{"explorer.exe"}) {
+	if got := Opener(none, func(p string) bool { return p == "/proc/sys/fs/binfmt_misc/WSLInterop" }); !reflect.DeepEqual(got, wslOpener) {
 		t.Errorf("interop: %v", got)
 	}
 	if got := Opener(none, never); !reflect.DeepEqual(got, []string{"xdg-open"}) {
 		t.Errorf("linux: %v", got)
 	}
 }
+
+// explorer.exe opens File Explorer for a URL with a query or %-escapes (user, 2026-11-16);
+// rundll32's FileProtocolHandler hands any URL to the default browser.
+var wslOpener = []string{"rundll32.exe", "url.dll,FileProtocolHandler"}
