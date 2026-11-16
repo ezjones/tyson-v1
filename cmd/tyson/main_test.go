@@ -122,7 +122,7 @@ func (emptySrc) Subscribe() (<-chan monitor.Event, func()) {
 func TestHubHandlerServesPage(t *testing.T) {
 	hosts := api.NewHostSet()
 	hosts.Allow("127.0.0.1:7433")
-	h := hubHandler(emptySrc{}, hosts)
+	h := hubHandler(emptySrc{}, nil, hosts)
 	get := func(path, host string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Host = host

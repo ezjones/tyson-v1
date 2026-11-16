@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/model"
 	"github.com/ezjones/tyson-loop/internal/monitor"
 )
@@ -22,6 +23,12 @@ type Source interface {
 	Loop(id string, step int) (model.LoopDetail, bool)
 	Log(monitor.LogFilter) []model.LogEntry
 	Subscribe() (<-chan monitor.Event, func())
+}
+
+// BuildsSource is the CI runs the API serves; *builds.Poller implements it.
+type BuildsSource interface {
+	Snapshot() builds.Snapshot
+	Subscribe() (<-chan struct{}, func())
 }
 
 // pingEvery is the SSE keep-alive interval.
@@ -83,6 +90,13 @@ func (h *HostSet) tailnetAddr() string {
 // and "/static/"; web imports api, so it is passed in, not imported. Every
 // request still passes the Host and method checks.
 func Handler(src Source, hosts *HostSet, page ...http.Handler) http.Handler {
+	return HandlerWithBuilds(src, nil, hosts, page...)
+}
+
+// HandlerWithBuilds is Handler plus a builds source: GET /api/builds returns
+// its Snapshot and /api/events carries "builds" events. A nil bs means no
+// builds: /api/builds answers an empty snapshot and the stream sends none.
+func HandlerWithBuilds(src Source, bs BuildsSource, hosts *HostSet, page ...http.Handler) http.Handler {
 	started := time.Now()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/loops", func(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +143,8 @@ func Handler(src Source, hosts *HostSet, page ...http.Handler) http.Handler {
 	if len(page) > 0 && page[0] != nil {
 		mux.Handle("/", page[0])
 	}
-	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src) })
+	mux.HandleFunc("/api/builds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, buildsSnap(bs)) })
+	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src, bs) })
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		loops := src.Snapshot()
 		repos := map[string]struct{}{}
@@ -168,6 +183,13 @@ type unixKey struct{}
 
 func onUnixSocket(ctx context.Context) bool { v, _ := ctx.Value(unixKey{}).(bool); return v }
 
+func buildsSnap(bs BuildsSource) builds.Snapshot {
+	if bs == nil {
+		return builds.Snapshot{Active: []builds.Run{}, History: []builds.Run{}, Runners: []builds.RunnerInfo{}}
+	}
+	return bs.Snapshot()
+}
+
 func nonNil[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -186,7 +208,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 	w.Write(b)
 }
 
-func serveSSE(w http.ResponseWriter, r *http.Request, src Source) {
+func serveSSE(w http.ResponseWriter, r *http.Request, src Source, bs BuildsSource) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -194,6 +216,12 @@ func serveSSE(w http.ResponseWriter, r *http.Request, src Source) {
 	}
 	ch, cancel := src.Subscribe()
 	defer cancel()
+	var bch <-chan struct{} // nil blocks forever: no builds, no events
+	if bs != nil {
+		var bcancel func()
+		bch, bcancel = bs.Subscribe()
+		defer bcancel()
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
@@ -208,6 +236,12 @@ func serveSSE(w http.ResponseWriter, r *http.Request, src Source) {
 			return
 		case <-tick.C:
 			fmt.Fprint(w, ": ping\n\n")
+		case <-bch:
+			b, err := json.Marshal(map[string]any{"loop": "", "data": bs.Snapshot()})
+			if err != nil {
+				continue
+			}
+			fmt.Fprintf(w, "event: builds\ndata: %s\n\n", b)
 		case ev, ok := <-ch:
 			if !ok {
 				return

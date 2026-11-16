@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ezjones/tyson-loop/internal/api"
+	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/cli"
 	"github.com/ezjones/tyson-loop/internal/hc"
 	"github.com/ezjones/tyson-loop/internal/install"
@@ -37,7 +38,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] [--runner hc|tmux] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | top | web [--print] | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
+const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... [--orgs a,b] | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] [--runner hc|tmux] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | top | web [--print] | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -84,6 +85,7 @@ func runHub(args []string, stderr io.Writer) int {
 	port := fs.Int("port", 7433, "TCP port on 127.0.0.1 and the tailnet address")
 	var allow hostFlags
 	fs.Var(&allow, "allow-host", "extra Host name to answer to, e.g. a MagicDNS name (repeatable)")
+	orgs := fs.String("orgs", "acmeorg", "comma-separated GitHub orgs whose Actions runs the Builds panel shows")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -103,6 +105,14 @@ func runHub(args []string, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	go mon.Run(ctx)
+	var orgList []string
+	for _, o := range strings.Split(*orgs, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			orgList = append(orgList, o)
+		}
+	}
+	poller := builds.New(builds.GH{}, time.Now, orgList)
+	go poller.Run(ctx)
 
 	hosts := api.NewHostSet()
 	hosts.SetPort(*port)
@@ -125,7 +135,7 @@ func runHub(args []string, stderr io.Writer) int {
 		}
 		return a, err
 	}
-	err := api.Listen(ctx, hubHandler(mon, hosts), sock, *port, tailnet, logf)
+	err := api.Listen(ctx, hubHandler(mon, poller, hosts), sock, *port, tailnet, logf)
 	if errors.Is(err, api.ErrRunning) {
 		fmt.Fprintf(stderr, "tyson: hub already running (%s)\n", sock)
 		return 1
@@ -138,8 +148,8 @@ func runHub(args []string, stderr io.Writer) int {
 }
 
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.
-func hubHandler(src api.Source, hosts *api.HostSet) http.Handler {
-	return api.Handler(src, hosts, web.Handler(src))
+func hubHandler(src api.Source, bs api.BuildsSource, hosts *api.HostSet) http.Handler {
+	return api.HandlerWithBuilds(src, bs, hosts, web.Handler(src))
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/model"
 	"github.com/ezjones/tyson-loop/internal/monitor"
 )
@@ -116,7 +117,7 @@ func TestNoCORS(t *testing.T) {
 func TestNoWriteRoutes(t *testing.T) {
 	srv, _ := newServer(t, &fakeSrc{})
 	for _, m := range []string{"POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
-		for _, p := range []string{"/api/loops", "/api/loops/x", "/api/log", "/api/events", "/api/health", "/api/nothing"} {
+		for _, p := range []string{"/api/loops", "/api/loops/x", "/api/log", "/api/events", "/api/health", "/api/builds", "/api/nothing"} {
 			req, _ := http.NewRequest(m, srv.URL+p, strings.NewReader("{}"))
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
@@ -257,5 +258,82 @@ func TestHealthHasPort(t *testing.T) {
 	h = nil
 	if err := json.NewDecoder(get(t, srv.URL+"/api/health", "").Body).Decode(&h); err != nil || h["port"] != float64(7433) {
 		t.Fatalf("health %v %v", h, err)
+	}
+}
+
+type fakeBuilds struct {
+	snap builds.Snapshot
+	ch   chan struct{}
+}
+
+func (f *fakeBuilds) Snapshot() builds.Snapshot { return f.snap }
+func (f *fakeBuilds) Subscribe() (<-chan struct{}, func()) {
+	return f.ch, func() {}
+}
+
+func TestBuildsEndpoint(t *testing.T) {
+	// no source: an empty snapshot, with arrays (not null)
+	srv, _ := newServer(t, &fakeSrc{})
+	b, _ := io.ReadAll(get(t, srv.URL+"/api/builds", "").Body)
+	for _, k := range []string{`"active":[]`, `"history":[]`, `"runners":[]`} {
+		if !strings.Contains(string(b), k) {
+			t.Fatalf("empty snapshot lacks %s: %s", k, b)
+		}
+	}
+	// with a source
+	fb := &fakeBuilds{ch: make(chan struct{}, 1), snap: builds.Snapshot{
+		Active: []builds.Run{{ID: 5, Repo: "betaweb", State: "running", Runner: "fw"}},
+		Err:    "gh: x",
+	}}
+	hs := NewHostSet()
+	s2 := httptest.NewServer(HandlerWithBuilds(&fakeSrc{}, fb, hs))
+	defer s2.Close()
+	hs.Allow(strings.TrimPrefix(s2.URL, "http://"))
+	var got builds.Snapshot
+	if err := json.NewDecoder(get(t, s2.URL+"/api/builds", "").Body).Decode(&got); err != nil || got.Active[0].ID != 5 || got.Err != "gh: x" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestSSEDeliversBuildsEvent(t *testing.T) {
+	fb := &fakeBuilds{ch: make(chan struct{}, 1), snap: builds.Snapshot{Active: []builds.Run{{ID: 7}}}}
+	hs := NewHostSet()
+	srv := httptest.NewServer(HandlerWithBuilds(&fakeSrc{}, fb, hs))
+	t.Cleanup(srv.Close)
+	hs.Allow(strings.TrimPrefix(srv.URL, "http://"))
+	resp := get(t, srv.URL+"/api/events", "")
+	fb.ch <- struct{}{}
+	sc := bufio.NewScanner(resp.Body)
+	lines := make(chan string, 16)
+	go func() {
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	var ev, data string
+	timeout := time.After(5 * time.Second)
+	for data == "" {
+		select {
+		case l, ok := <-lines:
+			if !ok {
+				t.Fatal("stream closed")
+			}
+			if v, ok := strings.CutPrefix(l, "event: "); ok {
+				ev = v
+			}
+			if v, ok := strings.CutPrefix(l, "data: "); ok {
+				data = v
+			}
+		case <-timeout:
+			t.Fatal("no event")
+		}
+	}
+	var env struct {
+		Loop string
+		Data builds.Snapshot
+	}
+	if err := json.Unmarshal([]byte(data), &env); err != nil || ev != "builds" || env.Loop != "" || env.Data.Active[0].ID != 7 {
+		t.Fatalf("event %q data %q %v", ev, data, err)
 	}
 }
