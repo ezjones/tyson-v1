@@ -103,7 +103,7 @@ func TestSplitOrderCapRunnersAndArchived(t *testing.T) {
 	if len(s.History) != 20 || s.History[0].ID != 25 || s.History[19].ID != 6 {
 		t.Fatalf("history len %d first %d", len(s.History), s.History[0].ID)
 	}
-	if len(s.Runners) != 2 || s.Runners[0] != (RunnerInfo{"fw", true, true}) || s.Runners[1] != (RunnerInfo{"runner2", false, false}) {
+	if len(s.Runners) != 2 || s.Runners[0].Name != "fw" || !s.Runners[0].Online || !s.Runners[0].Busy || s.Runners[1].Name != "runner2" || s.Runners[1].Online || s.Runners[1].Busy {
 		t.Fatalf("runners %+v", s.Runners)
 	}
 	if f.n("repos/o/old/actions/runs?per_page=20") != 0 {

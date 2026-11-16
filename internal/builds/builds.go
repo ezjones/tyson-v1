@@ -75,6 +75,14 @@ type RunnerInfo struct {
 	Name   string `json:"name"`
 	Online bool   `json:"online"`
 	Busy   bool   `json:"busy"`
+	// Set from the switch config and state (see Controller); zero without one.
+	Switch   bool   `json:"switch"`   // the hub can turn this runner on and off
+	Draining bool   `json:"draining"` // Off asked while busy: stops when the job ends
+	Want     string `json:"want"`     // "on", "off" or "" (nothing asked yet)
+	Err      string `json:"err"`      // last switch problem, "" when fine
+	Pending  bool   `json:"pending"`  // a switch command is running right now
+
+	org string // the org it belongs to
 }
 
 // Snapshot is everything the panel shows.
@@ -115,23 +123,98 @@ type Poller struct {
 	now  func() time.Time
 	orgs []string
 
-	mu      sync.Mutex // guards everything below
-	snap    Snapshot
-	repos   map[string]orgRepos
-	names   map[int64]string // runner name by run id
-	final   map[int64]bool   // run ids whose runner name is settled
-	fails   int
-	subs    map[int]chan struct{}
-	nextSub int
+	mu       sync.Mutex // guards everything below
+	overlay  overlay
+	lastSent Snapshot // last applied snapshot subscribers were told about
+	soon     time.Duration
+	soonSet  bool
+	wake     chan struct{}
+	snap     Snapshot
+	repos    map[string]orgRepos
+	names    map[int64]string // runner name by run id
+	final    map[int64]bool   // run ids whose runner name is settled
+	fails    int
+	subs     map[int]chan struct{}
+	nextSub  int
 }
 
 // New returns a Poller for orgs.
 func New(r Runner, now func() time.Time, orgs []string) *Poller {
-	return &Poller{
+	pl := &Poller{
 		r: r, now: now, orgs: orgs,
 		snap:  Snapshot{Active: []Run{}, History: []Run{}, Runners: []RunnerInfo{}},
 		repos: map[string]orgRepos{}, names: map[int64]string{}, final: map[int64]bool{},
-		subs: map[int]chan struct{}{},
+		subs: map[int]chan struct{}{}, wake: make(chan struct{}, 1),
+	}
+	pl.lastSent = clone(pl.snap)
+	return pl
+}
+
+// overlay decorates the runners of a snapshot (the switch state) and gets a
+// turn after every good poll.
+type overlay interface {
+	apply(runners []RunnerInfo)
+	afterPoll(ctx context.Context, runners []RunnerInfo)
+}
+
+func (p *Poller) setOverlay(o overlay) {
+	p.mu.Lock()
+	p.overlay = o
+	p.mu.Unlock()
+}
+
+// applied returns a copy of the raw snapshot with the overlay on. Caller holds p.mu.
+func (p *Poller) applied() Snapshot {
+	s := clone(p.snap)
+	if p.overlay != nil {
+		p.overlay.apply(s.Runners)
+	}
+	return s
+}
+
+// Touch tells subscribers if the applied snapshot changed (switch state moved).
+func (p *Poller) Touch() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.signalIfChanged()
+}
+
+// PollSoon asks the Run loop to poll again in d instead of at its usual pace.
+func (p *Poller) PollSoon(d time.Duration) {
+	p.mu.Lock()
+	p.soon, p.soonSet = d, true
+	p.mu.Unlock()
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (p *Poller) takeSoon() (time.Duration, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, ok := p.soon, p.soonSet
+	p.soonSet = false
+	return d, ok
+}
+
+// Fresh asks GitHub now for the runners of org (never the cached snapshot).
+func (p *Poller) Fresh(ctx context.Context, org string) ([]RunnerInfo, error) {
+	return p.runnersOf(ctx, org)
+}
+
+func (p *Poller) signalIfChanged() {
+	cur := p.applied()
+	cur.At = 0
+	if reflect.DeepEqual(cur, p.lastSent) {
+		return
+	}
+	p.lastSent = cur
+	for _, ch := range p.subs {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -139,7 +222,7 @@ func New(r Runner, now func() time.Time, orgs []string) *Poller {
 func (p *Poller) Snapshot() Snapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return clone(p.snap)
+	return p.applied()
 }
 
 func clone(s Snapshot) Snapshot {
@@ -172,11 +255,21 @@ func (p *Poller) Run(ctx context.Context) {
 	for {
 		p.Poll(ctx)
 		t := time.NewTimer(p.delay())
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-t.C:
+		for waiting := true; waiting; {
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-p.wake:
+				t.Stop()
+				d, ok := p.takeSoon()
+				if !ok {
+					d = p.delay()
+				}
+				t = time.NewTimer(d)
+			case <-t.C:
+				waiting = false
+			}
 		}
 	}
 }
@@ -204,8 +297,6 @@ func (p *Poller) delay() time.Duration {
 func (p *Poller) Poll(ctx context.Context) {
 	next, err := p.fetch(ctx)
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	old := p.snap
 	if err != nil {
 		p.fails++
 		p.snap.Err = errText(err)
@@ -213,15 +304,15 @@ func (p *Poller) Poll(ctx context.Context) {
 		p.fails = 0
 		p.snap = next
 	}
-	a, b := old, p.snap
-	a.At, b.At = 0, 0
-	if !reflect.DeepEqual(a, b) {
-		for _, ch := range p.subs {
-			select {
-			case ch <- struct{}{}:
-			default:
-			}
-		}
+	p.signalIfChanged()
+	o := p.overlay
+	var raw []RunnerInfo
+	if err == nil {
+		raw = append(raw, p.snap.Runners...)
+	}
+	p.mu.Unlock()
+	if o != nil && err == nil {
+		o.afterPoll(ctx, raw)
 	}
 }
 
@@ -320,6 +411,24 @@ func (p *Poller) runnerName(ctx context.Context, org, repo string, id int64) (st
 	return "", nil
 }
 
+func (p *Poller) runnersOf(ctx context.Context, org string) ([]RunnerInfo, error) {
+	var rr struct {
+		Runners []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+			Busy   bool   `json:"busy"`
+		} `json:"runners"`
+	}
+	if err := p.get(ctx, "orgs/"+org+"/actions/runners", &rr); err != nil {
+		return nil, err
+	}
+	var out []RunnerInfo
+	for _, r := range rr.Runners {
+		out = append(out, RunnerInfo{Name: r.Name, Online: r.Status == "online", Busy: r.Busy, org: org})
+	}
+	return out, nil
+}
+
 func (p *Poller) fetch(ctx context.Context) (Snapshot, error) {
 	var all []Run
 	var runners []RunnerInfo
@@ -344,19 +453,11 @@ func (p *Poller) fetch(ctx context.Context) (Snapshot, error) {
 				})
 			}
 		}
-		var rr struct {
-			Runners []struct {
-				Name   string `json:"name"`
-				Status string `json:"status"`
-				Busy   bool   `json:"busy"`
-			} `json:"runners"`
-		}
-		if err := p.get(ctx, "orgs/"+org+"/actions/runners", &rr); err != nil {
+		rs, err := p.runnersOf(ctx, org)
+		if err != nil {
 			return Snapshot{}, err
 		}
-		for _, r := range rr.Runners {
-			runners = append(runners, RunnerInfo{Name: r.Name, Online: r.Status == "online", Busy: r.Busy})
-		}
+		runners = append(runners, rs...)
 	}
 
 	snap := Snapshot{Active: []Run{}, History: []Run{}, Runners: runners}
