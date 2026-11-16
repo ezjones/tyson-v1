@@ -146,8 +146,16 @@ a.gh:hover { text-decoration: underline; }
 .builds-err { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px;
   color: color-mix(in srgb, var(--state-crashed) 65%, var(--dim)); }
 .builds { display: flex; flex-direction: column; gap: 1px; }
-.build { display: grid; grid-template-columns: 15px 92px 140px 96px minmax(0, 1fr) 48px 104px; align-items: center; column-gap: 10px;
-  min-height: 28px; padding: 3px 10px; border-radius: 6px; white-space: nowrap; }
+/* two lines like a loop row: repo · build name · time, then branch · title · runner */
+.build { display: grid; grid-template-columns: 15px 150px minmax(0, 1fr) auto; grid-template-areas: "ic repo wf when" ". branch title brunner";
+  align-items: center; column-gap: 10px; row-gap: 1px; padding: 5px 10px; border-radius: 6px; white-space: nowrap; }
+.build > .ic { grid-area: ic; }
+.build .repo { grid-area: repo; }
+.build .wf { grid-area: wf; justify-self: start; max-width: 100%; }
+.build .when { grid-area: when; }
+.build .branch { grid-area: branch; }
+.build .title { grid-area: title; }
+.build .brunner { grid-area: brunner; text-align: right; }
 .build:hover { background: var(--raised); }
 .build > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .build .repo { font-size: 13px; font-weight: 500; color: var(--text); }
@@ -163,9 +171,8 @@ a.gh:hover { text-decoration: underline; }
 .build-failed > .ic { color: var(--state-crashed); }
 .build-stopped > .ic { color: var(--state-stopped); }
 @container (max-width: 559px) {
-  .build { grid-template-columns: 15px auto minmax(0, 1fr) auto; }
+  .build { grid-template-columns: 15px minmax(0, auto) minmax(0, 1fr) auto; grid-template-areas: "ic repo wf when" ". title title title"; }
   .build .branch, .build .brunner { display: none; }
-  .build .title { grid-column: 2 / -1; grid-row: 2; }
 }
 
 /* log */
