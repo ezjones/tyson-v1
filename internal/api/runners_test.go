@@ -131,8 +131,8 @@ func TestRunnerPostErrors(t *testing.T) {
 		"/api/runners/nope/off":     404,
 		"/api/runners/fw/restart":   404,
 		"/api/runners/busy/off":     409,
-		"/api/runners/fw":           404,
-		"/api/runners/fw/off/extra": 404,
+		"/api/runners/fw":           405,
+		"/api/runners/fw/off/extra": 405,
 		"/api/runners/fw;id/off":    404,
 		"/api/runners/..%2Ffw/off":  404,
 	} {
