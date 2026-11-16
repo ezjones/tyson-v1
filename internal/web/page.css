@@ -143,6 +143,13 @@ a.gh:hover { text-decoration: underline; }
 .rchip.runner-offline { color: var(--state-crashed); }
 .rchip .rname { color: var(--text); }
 .rchip.runner-offline .rname { color: inherit; }
+.rchip.runner-draining { color: var(--state-waiting); }
+.rchip .rerr { min-width: 0; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: color-mix(in srgb, var(--state-crashed) 65%, var(--dim)); }
+.rchip .rsw { height: 16px; margin: 0 -4px 0 2px; padding: 0 7px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 10.5px; cursor: pointer; }
+.rchip .rsw:hover:not(:disabled) { background: color-mix(in srgb, currentColor 18%, transparent); }
+.rchip .rsw:disabled { opacity: .45; cursor: default; }
 .builds-err { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px;
   color: color-mix(in srgb, var(--state-crashed) 65%, var(--dim)); }
 .builds { display: flex; flex-direction: column; gap: 1px; }
@@ -285,4 +292,9 @@ a.gh:hover { text-decoration: underline; }
   .agent { flex-wrap: wrap; height: auto; min-height: 30px; padding: 4px 8px; row-gap: 2px; }
   .agent .doing { flex: 1 1 100px; }
   .agent .stats { flex-basis: 100%; padding-left: 31px; }
+}
+
+@media (max-width: 899px) {
+  .rchip { height: 28px; }
+  .rchip .rsw { height: 28px; min-width: 40px; margin: 0 -8px 0 2px; border-radius: 14px; }
 }

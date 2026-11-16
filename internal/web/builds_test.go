@@ -106,3 +106,50 @@ func TestBuildsLayoutCSS(t *testing.T) {
 		}
 	}
 }
+
+func TestRunnerSwitchChips(t *testing.T) {
+	snap := builds.Snapshot{Runners: []builds.RunnerInfo{
+		{Name: "on1", Online: true, Switch: true},
+		{Name: "off1", Online: false, Switch: true},
+		{Name: "drain1", Online: true, Busy: true, Switch: true, Draining: true},
+		{Name: "pend1", Online: true, Switch: true, Pending: true},
+		{Name: "err1", Online: false, Switch: true, Err: "ssh: <boom>"},
+		{Name: "plain", Online: true},
+	}}
+	_, body, _ := fetch(t, Handler(&fakeSrc{}, fakeBuilds{snap}), "/")
+	panel := between(t, body, `<section id="builds"`, "</section>")
+	chip := func(name string) string {
+		i := strings.Index(panel, `<span class="rname">`+name+`</span>`)
+		if i < 0 {
+			t.Fatalf("no chip %s", name)
+		}
+		i = strings.LastIndex(panel[:i], `<span class="rchip`)
+		return between(t, panel[i:], `<span class="rchip`, "</button></span>")
+	}
+	btn := func(name, action, label string) string {
+		return `<button type="button" class="rsw" data-runner="` + name + `" data-action="` + action + `"`
+	}
+	if c := chip("on1"); !strings.Contains(c, btn("on1", "off", "Off")) || !strings.Contains(c, ">Off") || !strings.Contains(c, "runner-idle") {
+		t.Errorf("online: %s", c)
+	}
+	if c := chip("off1"); !strings.Contains(c, btn("off1", "on", "On")) || !strings.Contains(c, ">On") || !strings.Contains(c, "runner-offline") {
+		t.Errorf("offline: %s", c)
+	}
+	c := chip("drain1")
+	if !strings.Contains(c, "runner-draining") || !strings.Contains(c, "off after this job") || !strings.Contains(c, btn("drain1", "cancel-drain", "")) || !strings.Contains(c, ">Keep on") {
+		t.Errorf("draining: %s", c)
+	}
+	c = chip("pend1")
+	if !strings.Contains(c, "ic-ring") || !strings.Contains(c, " disabled>") {
+		t.Errorf("pending: %s", c)
+	}
+	c = chip("err1")
+	if !strings.Contains(c, `class="rerr" title="ssh: &lt;boom&gt;">ssh: &lt;boom&gt;<`) {
+		t.Errorf("err: %s", c)
+	}
+	i := strings.Index(panel, `<span class="rname">plain</span>`)
+	plain := panel[i : i+strings.Index(panel[i:], "</span></span>")]
+	if strings.Contains(plain, "button") || strings.Contains(plain, "rerr") {
+		t.Errorf("no-switch chip changed: %s", plain)
+	}
+}

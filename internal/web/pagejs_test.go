@@ -64,6 +64,7 @@ class Node {
   constructor(tag) { this.tag = tag; this.children = []; this.className = ""; this.attrs = {}; this.handlers = {}; this._text = ""; this.hidden = false; this.scrollTop = 0; }
   get firstChild() { return this.children[0] || null; }
   appendChild(c) { this.children.push(c); return c; }
+  insertBefore(c, ref) { const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, c); return c; }
   removeChild(c) { this.children = this.children.filter((x) => x !== c); return c; }
   setAttribute(k, v) { this.attrs[k] = v; }
   getAttribute(k) { return this.attrs[k] ?? null; }
@@ -186,5 +187,54 @@ assert.strictEqual(err.textContent, "boom"); assert.strictEqual(err.hidden, fals
 T.renderBuilds({ active: [], history: [], runners: [], err: "" });
 assert.strictEqual(ul.children.length, 1); assert.strictEqual(ul.children[0].textContent, "No builds");
 assert.strictEqual(err.hidden, true);
+`)
+}
+
+func TestRunnerSwitchJS(t *testing.T) {
+	runNode(t, `
+const ul = new Node("ul"), runners = new Node("span");
+byId["#builds ul.builds"] = ul; byId["#builds .runners"] = runners;
+T.renderBuilds({ active: [], history: [], err: "", runners: [
+  { name: "on1", online: true, switch: true },
+  { name: "off1", online: false, switch: true },
+  { name: "drain1", online: true, busy: true, switch: true, draining: true },
+  { name: "pend1", online: true, switch: true, pending: true },
+  { name: "err1", online: false, switch: true, err: "ssh: <boom>" },
+  { name: "plain", online: true } ] });
+const c = runners.children, btn = (i) => c[i].children.find((x) => x.tag === "button");
+assert.deepStrictEqual(c.map((x) => x.className), ["rchip runner-idle", "rchip runner-offline", "rchip runner-draining", "rchip runner-idle", "rchip runner-offline", "rchip runner-idle"]);
+assert.strictEqual(btn(0).textContent, "Off"); assert.strictEqual(btn(0).getAttribute("data-action"), "off");
+assert.strictEqual(btn(0).getAttribute("data-runner"), "on1"); assert.strictEqual(btn(0).getAttribute("type"), "button");
+assert.strictEqual(btn(1).textContent, "On"); assert.strictEqual(btn(1).getAttribute("data-action"), "on");
+assert.strictEqual(btn(2).textContent, "Keep on"); assert.strictEqual(btn(2).getAttribute("data-action"), "cancel-drain");
+assert.ok(c[2].textContent.includes("off after this job"));
+assert.strictEqual(c[3].children[0].className, "ic ic-ring"); assert.strictEqual(btn(3).disabled, true);
+assert.strictEqual(btn(0).disabled, undefined);
+const e = c[4].children.find((x) => x.className === "rerr");
+assert.strictEqual(e.textContent, "ssh: <boom>"); assert.strictEqual(e.getAttribute("title"), "ssh: <boom>");
+assert.strictEqual(btn(5), undefined); assert.strictEqual(c[5].children.length, 2);
+
+// click: method, URL, header
+const calls = []; let confirms = [], answer = true;
+sandbox.confirm = (m) => { confirms.push(m); return answer; };
+sandbox.fetch = (u, o) => { calls.push([u, o]); return Promise.resolve({ ok: true }); };
+(async () => {
+  const b = { disabled: false, a: { "data-runner": "a b", "data-action": "on" }, getAttribute(k) { return this.a[k]; } };
+  await T.switchRunner(b);
+  assert.strictEqual(calls[0][0], "/api/runners/a%20b/on"); assert.strictEqual(calls[0][1].method, "POST");
+  assert.strictEqual(calls[0][1].headers["X-Tyson-Action"], "1"); assert.strictEqual(confirms.length, 0, "On asked to confirm");
+  b.a["data-action"] = "off"; answer = false; await T.switchRunner(b);
+  assert.strictEqual(calls.filter((x) => x[0].endsWith("/off")).length, 0, "cancelled confirm still sent"); assert.strictEqual(confirms[0], "Turn a b off as a runner?");
+  assert.strictEqual(b.disabled, false);
+  answer = true; await T.switchRunner(b);
+  assert.ok(calls.some((x) => x[0] === "/api/runners/a%20b/off"));
+  // failure shows the answer's err on the chip
+  const chip = new Node("span"), kept = new Node("button"); chip.appendChild(kept);
+  b.closest = () => chip; chip.querySelector = () => null;
+  sandbox.fetch = () => Promise.resolve({ ok: false, status: 409, statusText: "Conflict", json: () => Promise.resolve({ err: "busy now" }) });
+  await T.switchRunner(b);
+  const re = chip.children.find((x) => x.className === "rerr"); assert.ok(re, "no error on the chip"); assert.strictEqual(re.textContent, "busy now");
+  assert.strictEqual(b.disabled, false);
+})().catch((e) => { console.error(e); process.exit(1); });
 `)
 }

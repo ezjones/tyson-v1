@@ -481,6 +481,58 @@
     return !r.online ? "offline" : r.busy ? "busy" : "idle";
   }
 
+  // One runner chip; keep it identical to newRunnerChip and page.html on the server.
+  function runnerChip(r) {
+    var st = runnerStatus(r), text = st, action = "", label = "";
+    var ring = st === "busy" || (r.switch && r.pending);
+    if (r.switch) {
+      if (r.online && r.draining) { st = "draining"; text = "off after this job"; action = "cancel-drain"; label = "Keep on"; }
+      else if (r.online) { action = "off"; label = "Off"; }
+      else { action = "on"; label = "On"; }
+    }
+    var chip = el("span", "rchip runner-" + st);
+    if (ring) chip.appendChild(icon("ring"));
+    chip.appendChild(el("span", "rname", r.name));
+    chip.appendChild(el("span", "rstate", text));
+    if (r.switch && r.err) {
+      var e = el("span", "rerr", r.err);
+      e.setAttribute("title", r.err);
+      chip.appendChild(e);
+    }
+    if (r.switch) {
+      var b = el("button", "rsw", label);
+      b.setAttribute("type", "button");
+      b.setAttribute("data-runner", r.name);
+      b.setAttribute("data-action", action);
+      if (r.pending) b.disabled = true;
+      chip.appendChild(b);
+    }
+    return chip;
+  }
+
+  // Flip a runner. The builds SSE event re-renders the chip; one refresh after the answer covers SSE being down.
+  function switchRunner(btn) {
+    var name = btn.getAttribute("data-runner"), action = btn.getAttribute("data-action");
+    if (!name || !action) return;
+    if (action === "off" && !confirm("Turn " + name + " off as a runner?")) return;
+    btn.disabled = true;
+    var chip = btn.closest ? btn.closest(".rchip") : null;
+    var fail = function (msg) {
+      if (!chip) return;
+      var e = chip.querySelector(".rerr");
+      if (!e) { e = el("span", "rerr", ""); chip.insertBefore(e, btn); }
+      e.textContent = msg;
+      e.setAttribute("title", msg);
+    };
+    return fetch("/api/runners/" + encodeURIComponent(name) + "/" + action, { method: "POST", headers: { "X-Tyson-Action": "1" } })
+      .then(function (res) {
+        if (res.ok) return null;
+        return res.json().then(function (j) { return (j && j.err) || res.statusText || ("error " + res.status); }, function () { return res.statusText || ("error " + res.status); })
+          .then(fail);
+      }, function () { fail("hub not reachable"); })
+      .then(function () { btn.disabled = false; return refreshBuilds(); });
+  }
+
   function renderBuilds(snap) {
     var ul = $("#builds ul.builds");
     if (!ul || !snap) return;
@@ -488,14 +540,7 @@
     var runners = $("#builds .runners");
     if (runners) {
       clear(runners);
-      (snap.runners || []).forEach(function (r) {
-        var st = runnerStatus(r);
-        var chip = el("span", "rchip runner-" + st);
-        if (st === "busy") chip.appendChild(icon("ring"));
-        chip.appendChild(el("span", "rname", r.name));
-        chip.appendChild(el("span", "rstate", st));
-        runners.appendChild(chip);
-      });
+      (snap.runners || []).forEach(function (r) { runners.appendChild(runnerChip(r)); });
     }
     var err = $("#builds .builds-err");
     if (err) {
@@ -531,6 +576,12 @@
     if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
     var t = ev.target;
     if (!t || !t.closest) return;
+    var sw = t.closest("#builds button.rsw");
+    if (sw) {
+      ev.preventDefault();
+      switchRunner(sw);
+      return;
+    }
     var more = t.closest(".more");
     if (more) {
       var note = $("#detail .note");
@@ -598,7 +649,7 @@
 
   // The test hook: a test sets __TYSON_TEST__ before loading to reach the helpers.
   if (typeof globalThis !== "undefined" && globalThis.__TYSON_TEST__) {
-    globalThis.__tyson = { shortModel: shortModel, shortScope: shortScope, addLog: addLog, scrollLogToEnd: scrollLogToEnd, onLogScroll: onLogScroll, renderBuilds: renderBuilds, tickBuilds: tickBuilds, buildWhen: buildWhen };
+    globalThis.__tyson = { shortModel: shortModel, shortScope: shortScope, addLog: addLog, scrollLogToEnd: scrollLogToEnd, onLogScroll: onLogScroll, renderBuilds: renderBuilds, tickBuilds: tickBuilds, buildWhen: buildWhen, switchRunner: switchRunner };
   }
 
   setInterval(renderLoops, 30000);

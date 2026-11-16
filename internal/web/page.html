@@ -69,7 +69,7 @@
 <section id="builds" class="panel" aria-label="Builds">
   <div class="builds-head">
     <h2>Builds</h2>
-    <span class="runners">{{range .Builds.Runners}}<span class="rchip runner-{{.Status}}">{{if eq .Status "busy"}}<span class="ic ic-ring" aria-hidden="true"></span>{{end}}<span class="rname">{{.Name}}</span><span class="rstate">{{.Status}}</span></span>{{end}}</span>
+    <span class="runners">{{range .Builds.Runners}}<span class="rchip runner-{{.Status}}">{{if .Ring}}<span class="ic ic-ring" aria-hidden="true"></span>{{end}}<span class="rname">{{.Name}}</span><span class="rstate">{{.Text}}</span>{{if .Err}}<span class="rerr" title="{{.Err}}">{{.Err}}</span>{{end}}{{if .Switch}}<button type="button" class="rsw" data-runner="{{.Name}}" data-action="{{.Action}}"{{if .Pend}} disabled{{end}}>{{.Label}}</button>{{end}}</span>{{end}}</span>
     <span class="builds-err"{{if .Builds.Err}} title="{{.Builds.Err}}"{{else}} hidden{{end}}>{{.Builds.Err}}</span>
   </div>
   <ul class="builds">

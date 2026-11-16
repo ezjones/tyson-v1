@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/model"
 	"github.com/ezjones/tyson-loop/internal/monitor"
 )
@@ -102,3 +103,18 @@ func (f *fixture) Log(lf monitor.LogFilter) []model.LogEntry {
 func (f *fixture) Subscribe() (<-chan monitor.Event, func()) {
 	return make(chan monitor.Event), func() {}
 }
+
+// fixtureBuilds is a fixed builds snapshot with every runner-switch chip state.
+type fixtureBuilds struct{}
+
+func (fixtureBuilds) Snapshot() builds.Snapshot {
+	return builds.Snapshot{Runners: []builds.RunnerInfo{
+		{Name: "idle", Online: true, Switch: true},
+		{Name: "busy", Online: true, Busy: true},
+		{Name: "drain", Online: true, Busy: true, Switch: true, Draining: true},
+		{Name: "pending", Online: true, Switch: true, Pending: true},
+		{Name: "offline", Online: false, Switch: true},
+		{Name: "broken", Online: false, Switch: true, Err: "ssh: connect to host: connection timed out"},
+	}}
+}
+func (fixtureBuilds) Subscribe() (<-chan struct{}, func()) { return make(chan struct{}), func() {} }
