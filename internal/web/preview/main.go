@@ -40,7 +40,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 	src := newFixture()
 	hosts := api.NewHostSet()
 	hosts.Allow(ln.Addr().String())
-	srv := &http.Server{Handler: api.Handler(src, hosts, web.Handler(src)), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: api.Handler(src, hosts, web.Handler(src, nil)), ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
 	if _, err := fmt.Fprintf(stdout, "preview: http://%s/\n", ln.Addr()); err != nil {
 		srv.Close()

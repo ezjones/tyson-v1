@@ -149,7 +149,7 @@ func runHub(args []string, stderr io.Writer) int {
 
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.
 func hubHandler(src api.Source, bs api.BuildsSource, hosts *api.HostSet) http.Handler {
-	return api.HandlerWithBuilds(src, bs, hosts, web.Handler(src))
+	return api.HandlerWithBuilds(src, bs, hosts, web.Handler(src, bs))
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {

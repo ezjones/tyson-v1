@@ -63,7 +63,7 @@ func rowFixture() []model.Loop {
 }
 
 func TestRowNoDoubledLabels(t *testing.T) {
-	_, body, _ := fetch(t, Handler(&fakeSrc{loops: rowFixture()}), "/")
+	_, body, _ := fetch(t, Handler(&fakeSrc{loops: rowFixture()}, nil), "/")
 	icons := map[string]bool{}
 	for _, n := range []string{"stop", "land", "gate", "alert", "pause", "ring", "done", "you", "hourglass", "coordinator", "implementer", "reviewer", "compare", "external", "restart", "play"} {
 		icons[n] = true
@@ -102,7 +102,7 @@ func TestRowNoDoubledLabels(t *testing.T) {
 }
 
 func TestNoteOnlyInDetail(t *testing.T) {
-	h := Handler(&fakeSrc{loops: rowFixture()})
+	h := Handler(&fakeSrc{loops: rowFixture()}, nil)
 	const note = "exit 137 after step 4"
 	_, body, _ := fetch(t, h, "/")
 	if list := between(t, body, `<section id="loops"`, "</section>"); strings.Contains(list, note) {
@@ -118,7 +118,7 @@ func TestNoteOnlyInDetail(t *testing.T) {
 }
 
 func TestIconsServed(t *testing.T) {
-	h := Handler(&fakeSrc{})
+	h := Handler(&fakeSrc{}, nil)
 	names := []string{"alert", "compare", "coordinator", "done", "external", "gate", "hourglass", "implementer", "land", "pause", "play", "restart", "reviewer", "ring", "stop", "you"}
 	for _, n := range names {
 		code, body, hdr := fetch(t, h, "/static/icons/"+n+".svg")
@@ -161,7 +161,7 @@ func TestHeaderCounts(t *testing.T) {
 		model.Loop{ID: "example/beta#3", Repo: "example/beta", Scope: "x", State: "waiting", Item: "#3", Title: "Wait", Since: now},
 		model.Loop{ID: "example/beta#5", Repo: "example/beta", Scope: "y", State: "stopped", Item: "#5", Title: "Stopped one", Since: now},
 	)
-	_, body, _ := fetch(t, Handler(&fakeSrc{loops: loops}), "/")
+	_, body, _ := fetch(t, Handler(&fakeSrc{loops: loops}, nil), "/")
 	top := between(t, body, `<header`, "</header>")
 	for filter, want := range map[string]string{"need": "1", "running": "1", "waiting": "1", "crashed": "1", "done": "2"} {
 		m := regexp.MustCompile(`data-filter="` + filter + `"[^>]*>\s*<b>(\d+)</b>`).FindStringSubmatch(top)
@@ -178,7 +178,7 @@ func TestHeaderCounts(t *testing.T) {
 		}
 	}
 	// the crashed link filters to crashed loops only
-	_, f, _ := fetch(t, Handler(&fakeSrc{loops: loops}), "/?state=crashed")
+	_, f, _ := fetch(t, Handler(&fakeSrc{loops: loops}, nil), "/?state=crashed")
 	list := between(t, f, `<section id="loops"`, "</section>")
 	if !strings.Contains(list, "Broken run") || strings.Contains(list, "Pick") {
 		t.Error("state=crashed filter wrong")
@@ -186,7 +186,7 @@ func TestHeaderCounts(t *testing.T) {
 }
 
 func TestTabsAndBackLink(t *testing.T) {
-	h := Handler(&fakeSrc{loops: rowFixture()})
+	h := Handler(&fakeSrc{loops: rowFixture()}, nil)
 	_, body, _ := fetch(t, h, "/")
 	if !strings.Contains(body, `href="/?view=log`) || !strings.Contains(body, `class="tab on"`) {
 		t.Error("Loops/Log tabs missing")

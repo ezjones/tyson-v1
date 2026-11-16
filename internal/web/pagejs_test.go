@@ -28,7 +28,7 @@ func TestPageJSNoInnerHTML(t *testing.T) {
 }
 
 func TestPageJSServedAndLinked(t *testing.T) {
-	h := Handler(&fakeSrc{loops: loopsFixture()})
+	h := Handler(&fakeSrc{loops: loopsFixture()}, nil)
 	code, js, hdr := fetch(t, h, "/static/page.js")
 	if code != 200 || !strings.Contains(hdr.Get("Content-Type"), "javascript") || js == "" {
 		t.Fatalf("page.js: %d %q", code, hdr.Get("Content-Type"))
@@ -78,7 +78,7 @@ const ol = new Node("ol"), scroller = new Node("div"), pill = new Node("button")
 pill.hidden = true;
 Object.defineProperty(scroller, "scrollHeight", { get() { return ol.children.length * 20; } });
 scroller.clientHeight = 100;
-const byId = { "#log .log": ol, ".pane.left": scroller, "#newlines": pill };
+const byId = { "#log .log": ol, "#log": scroller, "#newlines": pill };
 const sandbox = {
   __TYSON_TEST__: true, console, URLSearchParams, Date, Math, String, Number, JSON, parseInt, setInterval() {},
   location: { search: "?view=log" },
@@ -147,5 +147,44 @@ assert.strictEqual(ss("plan-x"), "plan-x");
 assert.strictEqual(ss("mediakit#354 mediakit#353 mediakit#188"), "mediakit#354 +2");
 assert.strictEqual(ss(""), "");
 assert.strictEqual(ss(undefined), "");
+`)
+}
+
+func TestBuildsJS(t *testing.T) {
+	runNode(t, `
+assert.ok(T && T.renderBuilds && T.buildWhen, "page.js exposes no builds hooks");
+const ul = new Node("ul"), runners = new Node("span"), err = new Node("span");
+byId["#builds ul.builds"] = ul; byId["#builds .runners"] = runners; byId["#builds .builds-err"] = err;
+const now = Date.now();
+const mk = (id, state, runner, url) => ({ id, repo: "bw", workflow: "CI", title: "t", branch: "main", state, url, runner, created: now - 300000, started: now - 240000, updated: now - 60000 });
+T.renderBuilds({ active: [mk(1, "running", "fw", "https://x/1"), mk(2, "queued", "", "http://x/2")],
+  history: [mk(3, "ok", "runner2", "https://x/3"), mk(4, "failed", "fw", "javascript:alert(1)"), mk(5, "stopped", "fw", "")],
+  runners: [{ name: "fw", online: true, busy: true }, { name: "p", online: true }, { name: "o", online: false }], err: "boom" });
+assert.strictEqual(ul.children.length, 5);
+const want = [["build-running", "ic-ring"], ["build-queued", "ic-pause"], ["build-ok", "ic-done"], ["build-failed", "ic-alert"], ["build-stopped", "ic-stop"]];
+ul.children.forEach((li, i) => {
+  assert.strictEqual(li.className, "build " + want[i][0]);
+  assert.strictEqual(li.children[0].className, "ic " + want[i][1]);
+  assert.strictEqual(String(li.getAttribute("data-run")), String(i + 1));
+});
+const link = (li) => li.children[2];
+assert.strictEqual(link(ul.children[0]).tag, "a");
+assert.strictEqual(link(ul.children[0]).href, "https://x/1");
+assert.strictEqual(link(ul.children[0]).target, "_blank");
+assert.strictEqual(link(ul.children[0]).rel, "noopener noreferrer");
+assert.strictEqual(link(ul.children[0]).children[0].className, "ic ic-external");
+assert.strictEqual(link(ul.children[3]).tag, "span", "javascript: url became a link");
+assert.strictEqual(link(ul.children[4]).tag, "span");
+assert.ok(ul.children[0].getAttribute("data-since"), "running row does not tick");
+assert.strictEqual(ul.children[2].getAttribute("data-since"), null);
+assert.strictEqual(ul.children[1].children[5].textContent, "\u2014", "empty runner");
+assert.strictEqual(ul.children[1].children[6].textContent, "queued 5m");
+assert.strictEqual(ul.children[2].children[6].textContent, "3m \u00b7 1m ago");
+assert.deepStrictEqual(runners.children.map((c) => c.className), ["rchip runner-busy", "rchip runner-idle", "rchip runner-offline"]);
+assert.strictEqual(runners.children[0].children[0].className, "ic ic-ring");
+assert.strictEqual(err.textContent, "boom"); assert.strictEqual(err.hidden, false);
+T.renderBuilds({ active: [], history: [], runners: [], err: "" });
+assert.strictEqual(ul.children.length, 1); assert.strictEqual(ul.children[0].textContent, "No builds");
+assert.strictEqual(err.hidden, true);
 `)
 }

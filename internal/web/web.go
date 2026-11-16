@@ -96,6 +96,7 @@ type view struct {
 	Log_     bool // the Log tab is open
 	NRepos   int
 	NLoops   int
+	Builds   buildsView
 }
 
 // Link builds a page URL that keeps the current view, filters and mode, with
@@ -205,15 +206,15 @@ func itemURL(l model.Loop) string {
 }
 
 // Handler serves GET / and /static/*.
-func Handler(src api.Source) http.Handler {
+func Handler(src api.Source, bs api.BuildsSource) http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(static, ".")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(sub)))
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { page(w, r, src) })
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { page(w, r, src, bs) })
 	return mux
 }
 
-func page(w http.ResponseWriter, r *http.Request, src api.Source) {
+func page(w http.ResponseWriter, r *http.Request, src api.Source, bs api.BuildsSource) {
 	q := r.URL.Query()
 	v := view{Filter: q.Get("state"), Repo: q.Get("repo"), Mode: q.Get("mode"), Now: time.Now().UnixMilli()}
 	v.Log_ = q.Get("view") == "log"
@@ -250,6 +251,9 @@ func page(w http.ResponseWriter, r *http.Request, src api.Source) {
 		v.Loops = append(v.Loops, r)
 	}
 	v.NLoops, v.NRepos = len(loops), len(v.Repos)
+	if bs != nil {
+		v.Builds = newBuildsView(bs.Snapshot(), v.Now)
+	}
 	sort.Strings(v.Repos)
 	if sel != "" {
 		step := 0

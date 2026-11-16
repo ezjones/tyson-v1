@@ -388,7 +388,11 @@
   // once the user scrolls up it stays put and the "new lines" pill offers the way back.
   var following = true;
 
-  function scroller() { return $(".pane.left"); }
+  // Wide: the Log panel scrolls itself (Builds sits under it). Narrow: the whole left pane scrolls.
+  function scroller() {
+    var narrow = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 899px)").matches;
+    return narrow ? $(".pane.left") : $("#log");
+  }
 
   function atEnd(sc) { return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 24; }
 
@@ -425,6 +429,102 @@
     else showPill(true);
   }
 
+  // ---- Builds ----
+  // Mirrors the Builds panel the server renders (buildsview.go): same classes, same time text.
+
+  var BUILD_ICON = { running: "ring", queued: "pause", ok: "done", failed: "alert", stopped: "stop" };
+
+  function safeUrl(u) {
+    return /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
+  }
+
+  // The time text of a run and the instant a live one counts from (0 when it does not tick).
+  function buildWhen(r, now) {
+    var since;
+    if (r.state === "running") {
+      since = r.started || r.created || 0;
+      return { text: ago(now - since), since: since };
+    }
+    if (r.state === "queued") return { text: "queued " + ago(now - r.created), since: r.created || 0 };
+    var parts = [];
+    if (r.started > 0 && r.updated >= r.started) parts.push(ago(r.updated - r.started));
+    if (r.updated > 0) parts.push(ago(now - r.updated) + " ago");
+    return { text: parts.join(" \u00b7 "), since: 0 };
+  }
+
+  function buildRow(r, now) {
+    var state = BUILD_ICON[r.state] ? r.state : "stopped";
+    var li = el("li", "build build-" + state);
+    li.setAttribute("data-run", r.id);
+    li.setAttribute("data-state", state);
+    var w = buildWhen(r, now);
+    if (w.since) li.setAttribute("data-since", w.since);
+    li.appendChild(icon(BUILD_ICON[state]));
+    li.appendChild(el("b", "repo", r.repo));
+    var url = safeUrl(r.url);
+    var wf = el(url ? "a" : "span", "gh wf", r.workflow);
+    if (url) {
+      wf.href = url;
+      wf.target = "_blank";
+      wf.rel = "noopener noreferrer";
+      wf.appendChild(icon("external"));
+    }
+    li.appendChild(wf);
+    li.appendChild(el("span", "branch", r.branch));
+    li.appendChild(el("span", "title", r.title));
+    li.appendChild(el("span", "brunner", r.runner || "\u2014"));
+    li.appendChild(el("span", "when", w.text));
+    return li;
+  }
+
+  function runnerStatus(r) {
+    return !r.online ? "offline" : r.busy ? "busy" : "idle";
+  }
+
+  function renderBuilds(snap) {
+    var ul = $("#builds ul.builds");
+    if (!ul || !snap) return;
+    var now = Date.now();
+    var runners = $("#builds .runners");
+    if (runners) {
+      clear(runners);
+      (snap.runners || []).forEach(function (r) {
+        var st = runnerStatus(r);
+        var chip = el("span", "rchip runner-" + st);
+        if (st === "busy") chip.appendChild(icon("ring"));
+        chip.appendChild(el("span", "rname", r.name));
+        chip.appendChild(el("span", "rstate", st));
+        runners.appendChild(chip);
+      });
+    }
+    var err = $("#builds .builds-err");
+    if (err) {
+      err.textContent = snap.err || "";
+      if (snap.err) err.setAttribute("title", snap.err);
+      err.hidden = !snap.err;
+    }
+    clear(ul);
+    var runs = (snap.active || []).concat(snap.history || []);
+    if (!runs.length) ul.appendChild(el("li", "empty", "No builds"));
+    runs.forEach(function (r) { ul.appendChild(buildRow(r, now)); });
+  }
+
+  function refreshBuilds() {
+    return getJSON("/api/builds").then(renderBuilds).catch(function () {});
+  }
+
+  // Once a second only the running and queued rows change their time.
+  function tickBuilds() {
+    var now = Date.now();
+    document.querySelectorAll("#builds li[data-since]").forEach(function (li) {
+      var since = parseInt(li.getAttribute("data-since"), 10) || 0;
+      var w = li.querySelector(".when");
+      if (!w || !since) return;
+      var d = ago(now - since);
+      w.textContent = li.getAttribute("data-state") === "queued" ? "queued " + d : d;
+    });
+  }
+
   // ---- Wiring ----
 
   document.addEventListener("click", function (ev) {
@@ -459,8 +559,7 @@
     if (ev && ev.preventDefault) ev.preventDefault();
     scrollLogToEnd();
   });
-  var sc0 = scroller();
-  if (sc0) sc0.addEventListener("scroll", onLogScroll);
+  [$("#log"), $(".pane.left")].forEach(function (n) { if (n) n.addEventListener("scroll", onLogScroll); });
 
   function connect() {
     if (typeof EventSource === "undefined") return;
@@ -480,8 +579,11 @@
     es.addEventListener("log", function (ev) {
       try { addLog(JSON.parse(ev.data).data); } catch (e) { /* ignore a bad frame */ }
     });
+    es.addEventListener("builds", function (ev) {
+      try { renderBuilds(JSON.parse(ev.data).data); } catch (e) { /* ignore a bad frame */ }
+    });
     // EventSource reconnects by itself; resync once it does.
-    es.addEventListener("open", function () { refreshLoops(); });
+    es.addEventListener("open", function () { refreshLoops(); refreshBuilds(); });
   }
 
   // The hub line: the server prints repos and loops; uptime and tailnet come from /api/health.
@@ -496,11 +598,12 @@
 
   // The test hook: a test sets __TYSON_TEST__ before loading to reach the helpers.
   if (typeof globalThis !== "undefined" && globalThis.__TYSON_TEST__) {
-    globalThis.__tyson = { shortModel: shortModel, shortScope: shortScope, addLog: addLog, scrollLogToEnd: scrollLogToEnd, onLogScroll: onLogScroll };
+    globalThis.__tyson = { shortModel: shortModel, shortScope: shortScope, addLog: addLog, scrollLogToEnd: scrollLogToEnd, onLogScroll: onLogScroll, renderBuilds: renderBuilds, tickBuilds: tickBuilds, buildWhen: buildWhen };
   }
 
   setInterval(renderLoops, 30000);
   setInterval(refreshHub, 30000);
+  setInterval(tickBuilds, 1000);
   refreshHub();
   refreshLoops();
   connect();

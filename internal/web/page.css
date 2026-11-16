@@ -4,7 +4,7 @@
   --bg: #131518; --chrome: #101114; --panel: #17191d; --surface: #1d1f23; --selected: #282a2d; --raised: #202226;
   --border: #292b2e; --text: #eeeeef; --muted: #b4b7bc; --dim: #8a8d93; --accent: #54a6d8;
   --state-needs-you: #f05940; --state-crashed: #f05940; --state-running: #e59039; --state-waiting: #d7a658;
-  --state-stopped: #8a8d93; --state-done: #76a8ff;
+  --state-stopped: #8a8d93; --build-ok: #5fb97a; --state-done: #76a8ff;
   --role-coordinator: #5b9cff; --role-implementer: #c678dd; --role-reviewer: #ff7eb6; --role-gate: #3fb8af; --role-compare: #4fc1e9;
   --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, monospace;
 }
@@ -40,10 +40,13 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 /* body: list left, detail right, each scrolling on its own */
 .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .pane { min-width: 0; min-height: 0; overflow-y: auto; }
-.pane.left { background: var(--bg); border-right: 1px solid var(--border); }
+.pane.left { display: flex; flex-direction: column; background: var(--bg); border-right: 1px solid var(--border); }
+/* wide: Loops (or Log) on top, Builds below, each scrolling on its own */
+.pane.left > .panel { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.pane.left > #builds { border-top: 1px solid var(--border); }
 .pane.right { background: var(--panel); }
 .panel { min-width: 0; padding: 8px; }
-#loops { container-type: inline-size; }
+#loops, #builds { container-type: inline-size; }
 .back { display: none; padding: 10px 14px; color: var(--accent); border-bottom: 1px solid var(--border); background: var(--chrome); }
 #detail > h2 { display: none; }
 .empty { padding: 8px; color: var(--dim); }
@@ -127,6 +130,42 @@ a.gh:hover { text-decoration: underline; }
   .loop .now { grid-column: 3; }
   .loop .since { grid-column: 4; }
   .loop .ask { grid-column: 3; }
+}
+
+/* builds: one line per run, never wrapping */
+.builds-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 26px; padding: 0 10px 4px; }
+.builds-head h2 { margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+.runners { display: flex; flex-wrap: wrap; gap: 6px; }
+.rchip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; color: var(--dim);
+  background: color-mix(in srgb, currentColor 11%, transparent); }
+.rchip .ic { width: 11px; height: 11px; animation: spin .9s linear infinite; }
+.rchip.runner-busy { color: var(--state-running); }
+.rchip.runner-offline { color: var(--state-crashed); }
+.rchip .rname { color: var(--text); }
+.rchip.runner-offline .rname { color: inherit; }
+.builds-err { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px;
+  color: color-mix(in srgb, var(--state-crashed) 65%, var(--dim)); }
+.builds { display: flex; flex-direction: column; gap: 1px; }
+.build { display: grid; grid-template-columns: 15px minmax(60px, auto) minmax(0, auto) minmax(0, 1fr) minmax(0, 1fr) 64px auto; align-items: center; column-gap: 10px;
+  min-height: 28px; padding: 3px 10px; border-radius: 6px; white-space: nowrap; }
+.build:hover { background: var(--raised); }
+.build > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.build .repo { font-size: 13px; font-weight: 500; color: var(--text); }
+.build .wf { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); }
+.build span.wf { color: var(--muted); }
+.build .branch, .build .brunner { color: var(--dim); }
+.build .title { font-size: 12.5px; color: var(--text); }
+.build .brunner { font-size: 11.5px; }
+.build .when { text-align: right; font-size: 11.5px; color: var(--dim); }
+.build-running > .ic { color: var(--state-running); animation: spin .9s linear infinite; }
+.build-queued > .ic { color: var(--state-waiting); }
+.build-ok > .ic { color: var(--build-ok); }
+.build-failed > .ic { color: var(--state-crashed); }
+.build-stopped > .ic { color: var(--state-stopped); }
+@container (max-width: 559px) {
+  .build { grid-template-columns: 15px auto minmax(0, 1fr) auto; }
+  .build .branch, .build .brunner { display: none; }
+  .build .title { grid-column: 2 / -1; grid-row: 2; }
 }
 
 /* log */
@@ -231,7 +270,8 @@ a.gh:hover { text-decoration: underline; }
 /* one column under 900 px: the list, or the open loop with a back link */
 @media (max-width: 899px) {
   .cols { grid-template-columns: 1fr; }
-  .pane.left { border-right: 0; }
+  .pane.left { display: block; border-right: 0; overflow-y: auto; }
+  .pane.left > .panel { overflow: visible; }
   body.has-detail .pane.left { display: none; }
   body:not(.has-detail) .pane.right { display: none; }
   body.has-detail .back { display: block; }

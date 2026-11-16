@@ -66,6 +66,28 @@
   </ol>
   <button type="button" id="newlines" class="pill-new" hidden>new lines &darr;</button>
 </section>
+<section id="builds" class="panel" aria-label="Builds">
+  <div class="builds-head">
+    <h2>Builds</h2>
+    <span class="runners">{{range .Builds.Runners}}<span class="rchip runner-{{.Status}}">{{if eq .Status "busy"}}<span class="ic ic-ring" aria-hidden="true"></span>{{end}}<span class="rname">{{.Name}}</span><span class="rstate">{{.Status}}</span></span>{{end}}</span>
+    <span class="builds-err"{{if .Builds.Err}} title="{{.Builds.Err}}"{{else}} hidden{{end}}>{{.Builds.Err}}</span>
+  </div>
+  <ul class="builds">
+  {{range .Builds.Rows}}
+    <li class="build build-{{.State}}" data-run="{{.ID}}" data-state="{{.State}}"{{if .Live}} data-since="{{.Since}}"{{end}}>
+      <span class="ic ic-{{.Icon}}" aria-hidden="true"></span>
+      <b class="repo">{{.Repo}}</b>
+      {{if .Link}}<a class="gh wf" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Workflow}}<span class="ic ic-external" aria-hidden="true"></span></a>{{else}}<span class="gh wf">{{.Workflow}}</span>{{end}}
+      <span class="branch">{{.Branch}}</span>
+      <span class="title">{{.Title}}</span>
+      <span class="brunner">{{.Runner}}</span>
+      <span class="when">{{.When}}</span>
+    </li>
+  {{else}}
+    <li class="empty">No builds</li>
+  {{end}}
+  </ul>
+</section>
 </div>
 <div class="pane right">
 <a class="back" href="{{.Link "loop" ""}}">&larr; Loops</a>

@@ -59,7 +59,7 @@ func fetch(t *testing.T, h http.Handler, path string) (int, string, http.Header)
 }
 
 func TestPageRendersLoops(t *testing.T) {
-	h := Handler(&fakeSrc{loops: loopsFixture()})
+	h := Handler(&fakeSrc{loops: loopsFixture()}, nil)
 	code, body, hdr := fetch(t, h, "/")
 	if code != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/html") {
 		t.Fatalf("status %d type %q", code, hdr.Get("Content-Type"))
@@ -83,7 +83,7 @@ func TestPageShowsNoSecret(t *testing.T) {
 		{Time: time.Now(), Who: "implementer", Kind: "read", Text: "cat ‹redacted: .dev.vars›"},
 		{Time: time.Now(), Who: "implementer", Kind: "say", Text: `<script>alert(1)</script>`},
 	}, log: []model.LogEntry{{At: 1, Loop: "example/alpha#7", Repo: "example/alpha", Who: "implementer", Kind: "say", Text: `<img src=x onerror=alert(2)>`}}}
-	_, body, _ := fetch(t, Handler(src), "/?loop=example/alpha%237")
+	_, body, _ := fetch(t, Handler(src, nil), "/?loop=example/alpha%237")
 	if !strings.Contains(body, "‹redacted: .dev.vars›") {
 		t.Error("redaction marker missing from the page")
 	}
@@ -102,7 +102,7 @@ var scriptTag = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)</script>`)
 
 func TestStaticNoInlineStyle(t *testing.T) {
 	src := &fakeSrc{loops: loopsFixture(), feed: []model.FeedLine{{Time: time.Now(), Who: "gate", Kind: "say", Text: "x"}}}
-	h := Handler(src)
+	h := Handler(src, nil)
 	_, body, _ := fetch(t, h, "/?loop=example/alpha%237")
 	if regexp.MustCompile(`(?i)\sstyle\s*=`).MatchString(body) || strings.Contains(strings.ToLower(body), "<style") {
 		t.Error("inline style in page")
@@ -130,7 +130,7 @@ func TestStaticNoInlineStyle(t *testing.T) {
 }
 
 func TestCrashedRow(t *testing.T) {
-	_, body, _ := fetch(t, Handler(&fakeSrc{loops: loopsFixture()}), "/")
+	_, body, _ := fetch(t, Handler(&fakeSrc{loops: loopsFixture()}, nil), "/")
 	i := strings.Index(body, `data-loop="example/gamma#9"`)
 	if i < 0 {
 		t.Fatal("crashed loop has no row")
@@ -155,11 +155,11 @@ func TestCrashedRow(t *testing.T) {
 		t.Error("the note is in the row; it belongs to the detail only")
 	}
 	// crashed has its own count and filter; the need-you filter holds needs-you only
-	_, f, _ := fetch(t, Handler(&fakeSrc{loops: loopsFixture()}), "/?state=crashed")
+	_, f, _ := fetch(t, Handler(&fakeSrc{loops: loopsFixture()}, nil), "/?state=crashed")
 	if !strings.Contains(f, "Broken run") || strings.Contains(f, "Add the thing") || strings.Contains(f, "Pick a name") {
 		t.Error("state=crashed filter wrong")
 	}
-	_, f, _ = fetch(t, Handler(&fakeSrc{loops: loopsFixture()}), "/?state=need")
+	_, f, _ = fetch(t, Handler(&fakeSrc{loops: loopsFixture()}, nil), "/?state=need")
 	if !strings.Contains(f, "Pick a name") || strings.Contains(f, "Broken run") {
 		t.Error("state=need filter wrong")
 	}
@@ -194,7 +194,7 @@ func TestDetailHasStepChipsAndAgents(t *testing.T) {
 		{Time: time.Date(2026, 11, 14, 22, 12, 48, 0, time.Local), Who: "coordinator", Kind: "Bash", Text: "git status"},
 		{Time: time.Date(2026, 11, 14, 22, 13, 6, 0, time.Local), Who: "coordinator", Kind: "say", Text: "the last line"},
 	}
-	h := Handler(&detailSrc{fakeSrc{loops: loops, feed: feed}})
+	h := Handler(&detailSrc{fakeSrc{loops: loops, feed: feed}}, nil)
 	_, body, _ := fetch(t, h, "/?loop=example/alpha%237")
 	d := between(t, body, `<section id="detail"`, "</section>")
 	flat := regexp.MustCompile(`<[^>]*>`).ReplaceAllString(d, " ")
@@ -231,7 +231,7 @@ func TestLogOrderOldestFirst(t *testing.T) {
 		{At: 1000, Loop: "example/alpha#7", Repo: "example/alpha", Who: "coordinator", Kind: "say", Text: "first line"},
 		{At: 2000, Loop: "example/alpha#7", Repo: "example/alpha", Who: "coordinator", Kind: "say", Text: "second line"},
 	}
-	h := Handler(&fakeSrc{loops: loopsFixture(), log: log})
+	h := Handler(&fakeSrc{loops: loopsFixture(), log: log}, nil)
 	_, body, _ := fetch(t, h, "/?view=log")
 	l := between(t, body, `<section id="log"`, "</section>")
 	a, b, c := strings.Index(l, "first line"), strings.Index(l, "second line"), strings.Index(l, "third line")
@@ -250,7 +250,7 @@ func flatText(s string) string {
 func TestWebRowProgress(t *testing.T) {
 	loops := loopsFixture()
 	loops[0].Progress = &model.Progress{Plan: "site-chat", Done: 1, Total: 98}
-	_, body, _ := fetch(t, Handler(&fakeSrc{loops: loops}), "/?loop=example/alpha%237")
+	_, body, _ := fetch(t, Handler(&fakeSrc{loops: loops}, nil), "/?loop=example/alpha%237")
 	row := flatText(between(t, body, `data-loop="example/alpha#7" data-state`, "</li>"))
 	if !strings.Contains(row, "observe 1/98") {
 		t.Errorf("row lacks progress after the scope: %q", row)
@@ -268,12 +268,12 @@ func TestWebRowProgress(t *testing.T) {
 func TestAcceptCountHiddenWhenEmpty(t *testing.T) {
 	src := &emptyAccept{}
 	src.loops = loopsFixture()
-	_, body, _ := fetch(t, Handler(src), "/?loop=example/alpha%237")
+	_, body, _ := fetch(t, Handler(src, nil), "/?loop=example/alpha%237")
 	d := flatText(between(t, body, `<section id="detail"`, "</section>"))
 	if strings.Contains(d, "0/0 done") {
 		t.Errorf("empty acceptance count shown: %q", d)
 	}
-	_, body, _ = fetch(t, Handler(&fakeSrc{loops: loopsFixture()}), "/?loop=example/alpha%237")
+	_, body, _ = fetch(t, Handler(&fakeSrc{loops: loopsFixture()}, nil), "/?loop=example/alpha%237")
 	if d := flatText(between(t, body, `<section id="detail"`, "</section>")); !strings.Contains(d, "1/2 done") {
 		t.Errorf("acceptance count missing when there are bullets: %q", d)
 	}
