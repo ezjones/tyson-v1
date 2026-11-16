@@ -38,7 +38,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... [--orgs a,b] | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] [--runner hc|tmux] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | top | web [--print] | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
+const usage = "usage: tyson version | hub [--port 7433] [--allow-host name]... [--orgs a,b] | start <repo dir> <scope> [--note t | --note-file f] [--knob K=V]... [--force] [--runner hc|tmux] | stop <id> --after-step | attach <id> | status [--json] | log [--follow] [--repo r] [--loop id] | watch <loop> | runner on|off|cancel-drain <name> | top | web [--print] | install-herdr [--src .] [--dest d] [--dry-run] | engine --loop <id> --log-dir <dir> [--note-file f --note-style positional|flag] -- <argv>\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -61,6 +61,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runAttach(args[1:], stderr, syscall.Exec)
 	case "status", "log", "watch":
 		return runCLI(args[0], args[1:], stdout, stderr)
+	case "runner":
+		return runRunner(args[1:], stdout, stderr)
 	case "web":
 		return runWeb(args[1:], stdout, stderr)
 	case "top":
@@ -78,7 +80,8 @@ type hostFlags []string
 func (h *hostFlags) String() string     { return strings.Join(*h, ",") }
 func (h *hostFlags) Set(v string) error { *h = append(*h, v); return nil }
 
-// runHub serves the read-only API until HUP, TERM or INT.
+// runHub serves the API until HUP, TERM or INT. It is read-only except the
+// runner switch, which exists only for runners named in runners.conf.
 func runHub(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("hub", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -112,6 +115,12 @@ func runHub(args []string, stderr io.Writer) int {
 		}
 	}
 	poller := builds.New(builds.GH{}, time.Now, orgList)
+	logf := func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) }
+	var rc api.RunnerControl
+	if cfg := builds.LoadConfig(filepath.Join(roots.ConfigDir, "tyson", "runners.conf"), logf); len(cfg) > 0 {
+		rc = builds.NewController(cfg, builds.RealExec{}, poller, time.Now, logf)
+		logf("tyson: runner switch for %d runner(s) from runners.conf", len(cfg))
+	}
 	go poller.Run(ctx)
 
 	hosts := api.NewHostSet()
@@ -126,7 +135,6 @@ func runHub(args []string, stderr io.Writer) int {
 			hosts.Allow(h + ":" + ps)
 		}
 	}
-	logf := func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) }
 	tailnet := func() (netip.Addr, error) {
 		a, err := api.TailnetAddr(net.Interfaces, func(i net.Interface) ([]net.Addr, error) { return i.Addrs() })
 		if err == nil {
@@ -135,7 +143,7 @@ func runHub(args []string, stderr io.Writer) int {
 		}
 		return a, err
 	}
-	err := api.Listen(ctx, hubHandler(mon, poller, hosts), sock, *port, tailnet, logf)
+	err := api.Listen(ctx, hubHandler(mon, poller, rc, hosts), sock, *port, tailnet, logf)
 	if errors.Is(err, api.ErrRunning) {
 		fmt.Fprintf(stderr, "tyson: hub already running (%s)\n", sock)
 		return 1
@@ -148,8 +156,8 @@ func runHub(args []string, stderr io.Writer) int {
 }
 
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.
-func hubHandler(src api.Source, bs api.BuildsSource, hosts *api.HostSet) http.Handler {
-	return api.HandlerWithBuilds(src, bs, hosts, web.Handler(src, bs))
+func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, hosts *api.HostSet) http.Handler {
+	return api.HandlerFull(src, bs, rc, hosts, web.Handler(src, bs))
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {
@@ -451,6 +459,22 @@ func runCLI(cmd string, args []string, stdout, stderr io.Writer) int {
 		err = c.Watch(ctx, stdout, launch.ResolveID(pos[0]), color)
 	}
 	if err != nil && ctx.Err() == nil {
+		fmt.Fprintf(stderr, "tyson: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// runRunner is tyson runner on|off|cancel-drain <name>, over the hub's unix socket.
+func runRunner(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 || (args[0] != "on" && args[0] != "off" && args[0] != "cancel-drain") {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	c := cli.Client{Sock: filepath.Join(paths.Default().RuntimeDir, "tyson-loop", "hub.sock")}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := c.RunnerAction(ctx, stdout, args[1], args[0]); err != nil {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)
 		return 1
 	}

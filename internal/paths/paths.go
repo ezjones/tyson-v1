@@ -17,6 +17,7 @@ type Roots struct {
 	Proc           string
 	Home           string
 	RuntimeDir     string
+	ConfigDir      string // $XDG_CONFIG_HOME or ~/.config
 	CacheDir       string
 	StateDir       string // ~/.local/state/tyson-loop
 	ShareDir       string // ~/.local/share/tyson-loop
@@ -33,7 +34,12 @@ func Default() Roots {
 	if run == "" {
 		run = "/run/user/" + strconv.Itoa(os.Getuid())
 	}
+	cfg := os.Getenv("XDG_CONFIG_HOME")
+	if cfg == "" {
+		cfg = filepath.Join(home, ".config")
+	}
 	return Roots{
+		ConfigDir:      cfg,
 		GitRepos:       filepath.Join(home, "gitrepos"),
 		ClaudeProjects: filepath.Join(home, ".claude", "projects"),
 		Proc:           "/proc",

@@ -1,5 +1,5 @@
-// Package cli is the read-only command-line view of the tyson hub. It only
-// issues GET requests over the hub's unix socket.
+// Package cli is the command-line view of the tyson hub over its unix
+// socket. It only issues GET requests, except the runner switch's POST.
 package cli
 
 import (
@@ -49,6 +49,19 @@ func (c Client) errDown() error { return downError{c.Sock} }
 
 // get opens path on the hub. The caller closes the body.
 func (c Client) get(ctx context.Context, path string) (*http.Response, error) {
+	resp, err := c.do(ctx, http.MethodGet, path)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("hub: %s %s", path, resp.Status)
+	}
+	return resp, nil
+}
+
+// do sends the request over the socket and returns the response whatever its status.
+func (c Client) do(ctx context.Context, method, path string) (*http.Response, error) {
 	if _, err := os.Stat(c.Sock); err != nil {
 		return nil, c.errDown()
 	}
@@ -56,7 +69,7 @@ func (c Client) get(ctx context.Context, path string) (*http.Response, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", c.Sock)
 	}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://hub"+path, nil)
+	req, err := http.NewRequestWithContext(ctx, method, "http://hub"+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -70,10 +83,6 @@ func (c Client) get(ctx context.Context, path string) (*http.Response, error) {
 			return nil, c.errDown()
 		}
 		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
-		return nil, fmt.Errorf("hub: %s %s", path, resp.Status)
 	}
 	return resp, nil
 }
