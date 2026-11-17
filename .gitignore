@@ -1,3 +1,4 @@
 .worktrees/
 /tyson
 .superpowers/
+.playwright-mcp/
