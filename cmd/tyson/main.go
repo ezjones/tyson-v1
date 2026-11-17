@@ -527,6 +527,8 @@ func runTop(args []string, stdout, stderr io.Writer) int {
 		Start:  func(argv []string) error { return exec.Command(argv[0], argv[1:]...).Run() },
 		Attach: func(id string) *exec.Cmd { return exec.Command(self, "attach", id) },
 		Stop:   topStop(roots),
+		// The dragged pane sizes.
+		SizesFile: filepath.Join(roots.StateDir, "top-sizes.json"),
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "tyson: %v\n", err)

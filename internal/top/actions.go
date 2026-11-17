@@ -139,6 +139,7 @@ const HelpText = `tyson top: the loops on this machine, from the hub
   r                   refresh from the hub
   click a build       open its run on GitHub (Builds, under the loops)
   drag the Builds title line, or the │ between the panes, to resize them
+                      (kept in ~/.local/state/tyson-loop/top-sizes.json)
   ?                   this help     q, ctrl+c   quit
 
 Inside tmux, a switches the client to the loop's session; the way back is your

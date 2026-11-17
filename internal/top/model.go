@@ -26,6 +26,8 @@ type Options struct {
 	Opener []string
 	// Start runs the opener argv and waits for it.
 	Start func(argv []string) error
+	// SizesFile keeps the dragged pane sizes between runs ("": not kept).
+	SizesFile string
 }
 
 // Health is /api/health.
@@ -117,7 +119,9 @@ func New(c cli.Client, o Options) Model {
 	ctx, cancel := context.WithCancel(context.Background())
 	in := textinput.New()
 	in.Prompt = "/ "
-	return Model{opts: o, c: c, ctx: ctx, cancel: cancel, events: make(chan tea.Msg, 64), view: "list", following: true, input: in}
+	s := loadSizes(o.SizesFile)
+	return Model{opts: o, c: c, ctx: ctx, cancel: cancel, events: make(chan tea.Msg, 64), view: "list", following: true, input: in,
+		buildsRows: s.BuildsRows, splitPm: s.SplitPm}
 }
 
 // Run runs the dashboard until the user quits.
@@ -227,8 +231,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseClickMsg, tea.MouseWheelMsg:
 		return m.mouse(msg)
 	case tea.MouseMotionMsg, tea.MouseReleaseMsg:
-		m, _ = m.dragMouse(msg)
-		return m, nil
+		return m.dragMouse(msg)
+	case sizesSavedMsg:
+		if msg.err != nil {
+			m.status = "saving pane sizes: " + msg.err.Error()
+		}
 	case loopsMsg:
 		old := m.indexOf(m.selected)
 		m.loops = append([]model.Loop(nil), msg...)

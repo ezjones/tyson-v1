@@ -1,10 +1,16 @@
 package top
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // The panes' dividers can be dragged with the mouse: the Builds title line up
 // and down, and (wide) the │ between the list and the detail left and right.
-// The sizes last until tyson top quits.
+// The sizes are saved in Options.SizesFile on release and read back at start.
 
 const (
 	dragBuilds = "builds"
@@ -48,18 +54,82 @@ func (m Model) dragTo(mo tea.Mouse) Model {
 	return m.refit()
 }
 
-// dragMouse handles the motion and release of a drag; ok is false when no drag runs.
-func (m Model) dragMouse(msg tea.Msg) (Model, bool) {
+// dragMouse handles the motion and release of a drag; a release saves the sizes.
+func (m Model) dragMouse(msg tea.Msg) (Model, tea.Cmd) {
 	if m.drag == "" {
-		return m, false
+		return m, nil
 	}
 	switch msg := msg.(type) {
 	case tea.MouseMotionMsg:
-		return m.dragTo(msg.Mouse()), true
+		return m.dragTo(msg.Mouse()), nil
 	case tea.MouseReleaseMsg:
 		m = m.dragTo(msg.Mouse())
 		m.drag = ""
-		return m, true
+		return m, m.saveSizesCmd()
 	}
-	return m, false
+	return m, nil
+}
+
+// Sizes are the dragged pane sizes, kept in Options.SizesFile between runs.
+type Sizes struct {
+	BuildsRows int `json:"buildsRows,omitempty"` // the Builds panel's height in rows
+	SplitPm    int `json:"splitPm,omitempty"`    // the list pane's width in ‰ when wide
+}
+
+// loadSizes reads the sizes file; a missing or bad file is no sizes.
+func loadSizes(path string) Sizes {
+	var s Sizes
+	if path == "" {
+		return s
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(b, &s) != nil {
+		return Sizes{}
+	}
+	if s.BuildsRows < 0 || s.BuildsRows > 1000 {
+		s.BuildsRows = 0
+	}
+	if s.SplitPm != 0 {
+		s.SplitPm = max(splitMinPm, min(s.SplitPm, splitMaxPm))
+	}
+	return s
+}
+
+// saveSizes writes the sizes file through a temp file and a rename.
+func saveSizes(path string, s Sizes) error {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".top-sizes-*")
+	if err != nil {
+		return err
+	}
+	_, werr := tmp.Write(append(b, '\n'))
+	cerr := tmp.Close()
+	if werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = os.Rename(tmp.Name(), path)
+	}
+	if werr != nil {
+		os.Remove(tmp.Name())
+	}
+	return werr
+}
+
+// sizesSavedMsg reports a failed save on the action line.
+type sizesSavedMsg struct{ err error }
+
+// saveSizesCmd saves the current sizes (nil without a sizes file).
+func (m Model) saveSizesCmd() tea.Cmd {
+	path, s := m.opts.SizesFile, Sizes{BuildsRows: m.buildsRows, SplitPm: m.splitPm}
+	if path == "" {
+		return nil
+	}
+	return func() tea.Msg { return sizesSavedMsg{saveSizes(path, s)} }
 }

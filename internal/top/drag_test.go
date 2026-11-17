@@ -1,11 +1,14 @@
 package top
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/ezjones/tyson-loop/internal/builds"
+	"github.com/ezjones/tyson-loop/internal/cli"
 )
 
 func press(x, y int) tea.MouseClickMsg { return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft} }
@@ -118,5 +121,81 @@ func TestDragSplitDivider(t *testing.T) {
 	m, _ = step(t, m, release(159, 5))
 	if m.leftWidth() != (160*splitMaxPm+500)/1000 {
 		t.Fatalf("right clamp %d", m.leftWidth())
+	}
+}
+
+func TestSizesSavedAndReadBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state", "top-sizes.json")
+	m := New(cli.Client{Sock: "/nonexistent"}, Options{SizesFile: path})
+	m, _ = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 24})
+	m, _ = step(t, m, loopsMsg{lp("a", "running")})
+	m, _ = step(t, m, buildsMsg(snap()))
+	m, _ = step(t, m, press(m.leftWidth(), 5))
+	m, cmd := step(t, m, release(64, 5))
+	m, _ = step(t, m, runSave(t, cmd))
+	m, _ = step(t, m, press(5, m.buildsTop()))
+	m, cmd = step(t, m, release(5, 12))
+	m, _ = step(t, m, runSave(t, cmd))
+	if m.status != "" {
+		t.Fatalf("status %q", m.status)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || string(b) != `{"buildsRows":12,"splitPm":400}`+"\n" {
+		t.Fatalf("file %q %v", b, err)
+	}
+	n := New(cli.Client{Sock: "/nonexistent"}, Options{SizesFile: path})
+	n, _ = step(t, n, tea.WindowSizeMsg{Width: 160, Height: 24})
+	n, _ = step(t, n, buildsMsg(snap()))
+	if n.leftWidth() != 64 || n.buildsTop() != 12 {
+		t.Fatalf("read back: width %d top %d", n.leftWidth(), n.buildsTop())
+	}
+}
+
+// runSave runs the batch a release returned and returns its sizesSavedMsg.
+func runSave(t *testing.T, cmd tea.Cmd) tea.Msg {
+	t.Helper()
+	for _, msg := range runBatch(cmd) {
+		if s, ok := msg.(sizesSavedMsg); ok {
+			return s
+		}
+	}
+	t.Fatal("release saved nothing")
+	return nil
+}
+
+func TestSizesFileBadOrOutOfRange(t *testing.T) {
+	dir := t.TempDir()
+	for body, want := range map[string]Sizes{
+		"not json":                          {},
+		`{"buildsRows":-3,"splitPm":5}`:     {SplitPm: splitMinPm},
+		`{"buildsRows":7,"splitPm":99999}`:  {BuildsRows: 7, SplitPm: splitMaxPm},
+		`{"buildsRows":5000,"splitPm":500}`: {SplitPm: 500},
+	} {
+		p := filepath.Join(dir, "s.json")
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadSizes(p); got != want {
+			t.Errorf("%s: %+v, want %+v", body, got, want)
+		}
+	}
+	if got := loadSizes(filepath.Join(dir, "none.json")); got != (Sizes{}) {
+		t.Errorf("missing: %+v", got)
+	}
+}
+
+func TestSizesSaveErrorShows(t *testing.T) {
+	dir := t.TempDir()
+	block := filepath.Join(dir, "file")
+	if err := os.WriteFile(block, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := New(cli.Client{Sock: "/nonexistent"}, Options{SizesFile: filepath.Join(block, "top-sizes.json")})
+	m, _ = step(t, m, tea.WindowSizeMsg{Width: 160, Height: 24})
+	m, _ = step(t, m, press(m.leftWidth(), 5))
+	m, cmd := step(t, m, release(64, 5))
+	m, _ = step(t, m, runSave(t, cmd))
+	if !strings.HasPrefix(m.status, "saving pane sizes: ") {
+		t.Fatalf("status %q", m.status)
 	}
 }
