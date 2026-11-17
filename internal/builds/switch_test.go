@@ -523,3 +523,80 @@ func TestFlipsAreLogged(t *testing.T) {
 		t.Fatal("nothing logged")
 	}
 }
+
+// stepGH answers runner-list calls from a script: call number n (1-based, counted
+// from arming) gets step n; a step may block. Anything else goes to the inner Runner.
+type stepGH struct {
+	Runner
+	mu    sync.Mutex
+	n     int
+	steps []func() string
+}
+
+func (s *stepGH) Run(ctx context.Context, args ...string) ([]byte, error) {
+	if args[1] == runnersPath {
+		s.mu.Lock()
+		i := s.n
+		s.n++
+		var step func() string
+		if i < len(s.steps) {
+			step = s.steps[i]
+		}
+		s.mu.Unlock()
+		if step != nil {
+			return []byte(step()), nil
+		}
+	}
+	return s.Runner.Run(ctx, args...)
+}
+
+func TestStaleDrainCheckAfterCancelAndReDrainNeverStops(t *testing.T) {
+	r := newRig(t, fwBusy)
+	r.do(t, "fw", "off") // draining
+	entered, release := make(chan struct{}), make(chan struct{})
+	r.p.r = &stepGH{Runner: r.gh, steps: []func() string{
+		func() string { return idleBoth },                            // the poll itself: idle
+		func() string { close(entered); <-release; return idleBoth }, // afterPoll's fresh check, held in flight
+		func() string { return fwBusy },                              // the user's Off check: a job got assigned
+	}}
+	done := make(chan struct{})
+	go func() { r.p.Poll(context.Background()); close(done) }()
+	<-entered
+	r.do(t, "fw", "cancel-drain")
+	if res := r.do(t, "fw", "off"); res.State != "draining" {
+		t.Fatalf("Off on a busy runner: %+v", res)
+	}
+	close(release) // the stale idle answer lands now
+	<-done
+	if r.ex.n() != 0 {
+		t.Fatalf("stopped on a stale idle answer: %v", r.ex.calls)
+	}
+	if !r.runner("fw").Draining {
+		t.Error("drain lost")
+	}
+}
+
+func TestOffWhenGitHubDoesNotListTheRunnerDoesNothing(t *testing.T) {
+	r := newRig(t, `{"runners":[{"name":"runner2","status":"online","busy":false}]}`)
+	res := r.do(t, "fw", "off")
+	if r.ex.n() != 0 {
+		t.Fatalf("exec for an unlisted runner: %v", r.ex.calls)
+	}
+	if res.Err == "" || !strings.Contains(res.Err, "not listed by GitHub") {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
+func TestDrainingRunnerDroppedFromGitHubListCancelsDrain(t *testing.T) {
+	r := newRig(t, fwBusy)
+	r.do(t, "fw", "off")
+	r.f.set(runnersPath, `{"runners":[{"name":"runner2","status":"online","busy":false}]}`)
+	r.p.Poll(context.Background())
+	if r.ex.n() != 0 {
+		t.Fatalf("exec: %v", r.ex.calls)
+	}
+	res := r.c.result("fw")
+	if res.State == "draining" || !strings.Contains(res.Err, "not listed by GitHub; drain cancelled") {
+		t.Fatalf("res = %+v", res)
+	}
+}

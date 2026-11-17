@@ -39,7 +39,7 @@ func (f *fake) n(path string) int     { f.mu.Lock(); defer f.mu.Unlock(); return
 
 const (
 	reposPath   = "orgs/o/repos?per_page=100"
-	runnersPath = "orgs/o/actions/runners"
+	runnersPath = "orgs/o/actions/runners?per_page=100"
 	runsA       = "repos/o/a/actions/runs?per_page=20"
 )
 
