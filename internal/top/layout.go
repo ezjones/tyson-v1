@@ -14,8 +14,13 @@ const wideMin = 120
 
 func (m Model) wide() bool { return m.width >= wideMin }
 
-// leftWidth is the list pane's width when wide (55 %).
-func (m Model) leftWidth() int { return m.width * 55 / 100 }
+// leftWidth is the list pane's width when wide: 55 %, or where the divider was dragged.
+func (m Model) leftWidth() int {
+	if m.splitPm > 0 {
+		return (m.width*m.splitPm + 500) / 1000
+	}
+	return m.width * 55 / 100
+}
 
 // padTo cuts s to w columns and pads it with spaces to exactly w.
 func padTo(s string, w int) string {
@@ -90,6 +95,9 @@ func (m Model) mouse(msg tea.Msg) (Model, tea.Cmd) {
 	mo := click.Mouse()
 	if mo.Button != tea.MouseLeft {
 		return m, nil
+	}
+	if dm, ok := m.startDrag(mo); ok {
+		return dm, nil
 	}
 	if (m.wide() && mo.X < m.leftWidth()) || (!m.wide() && m.view != "detail") {
 		if r, ok := m.buildAt(mo.Y); ok {

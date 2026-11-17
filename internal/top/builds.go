@@ -87,8 +87,9 @@ func (m Model) buildsNeed() int {
 }
 
 // buildsHeight is the rows the panel takes at the bottom of the list: at most
-// 40 % of the room under the header (3 rows at least), and never the last two
-// rows the loops need for one row. 0: no panel.
+// 40 % of the room under the header (3 rows at least), or the height its title
+// line was dragged to, and never the last two rows the loops need for one row.
+// 0: no panel.
 func (m Model) buildsHeight() int {
 	need := m.buildsNeed()
 	if need == 0 || m.height <= 0 {
@@ -96,6 +97,9 @@ func (m Model) buildsHeight() int {
 	}
 	avail := m.height - m.headerHeight()
 	h := min(need, max(3, avail*2/5), avail-2)
+	if m.buildsRows > 0 { // dragged: that height, while it fits
+		h = min(m.buildsRows, avail-2)
+	}
 	if h < 2 {
 		return 0
 	}

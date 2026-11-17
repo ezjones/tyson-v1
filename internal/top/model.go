@@ -96,6 +96,9 @@ type Model struct {
 	logOff      int // log lines scrolled up from the bottom (0: following)
 	byProject   bool
 	health      Health
+	drag        string          // the divider being dragged: dragBuilds, dragSplit or ""
+	buildsRows  int             // the Builds panel's dragged height (0: automatic)
+	splitPm     int             // the list pane's dragged width in ‰ when wide (0: 55 %)
 	builds      builds.Snapshot // the Builds panel (empty: the hub polls no org)
 	// following: a follower goroutine is running (until its followDoneMsg).
 	following bool
@@ -223,6 +226,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	case tea.MouseClickMsg, tea.MouseWheelMsg:
 		return m.mouse(msg)
+	case tea.MouseMotionMsg, tea.MouseReleaseMsg:
+		m, _ = m.dragMouse(msg)
+		return m, nil
 	case loopsMsg:
 		old := m.indexOf(m.selected)
 		m.loops = append([]model.Loop(nil), msg...)
