@@ -244,3 +244,14 @@ func TestFollowerBuildsEvent(t *testing.T) {
 		t.Fatal("no done")
 	}
 }
+
+// Run fields come from GitHub: every cell goes through fit, which cleans control bytes.
+func TestBuildRowCleansControlBytes(t *testing.T) {
+	m := buildsModel(t, 120, 20)
+	r := builds.Run{Repo: "r\x1b]0;x\x07", Workflow: "w\x1b[2J", Branch: "b\x1b[31m", Title: "t\x1b[H", Runner: "n\x1b[K", State: builds.StateOK}
+	for _, s := range []string{"\x1b]0;", "\x1b[2J", "\x1b[31m", "\x1b[H", "\x1b[K", "\x07"} {
+		if strings.Contains(m.buildRow(r, buildsNow, 5), s) {
+			t.Fatalf("row keeps %q", s)
+		}
+	}
+}
