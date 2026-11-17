@@ -91,6 +91,11 @@ func (m Model) mouse(msg tea.Msg) (Model, tea.Cmd) {
 	if mo.Button != tea.MouseLeft {
 		return m, nil
 	}
+	if (m.wide() && mo.X < m.leftWidth()) || (!m.wide() && m.view != "detail") {
+		if r, ok := m.buildAt(mo.Y); ok {
+			return m.openBuild(r)
+		}
+	}
 	switch {
 	case m.wide() && mo.X > m.leftWidth():
 		return m.clickDetail(mo.X-m.leftWidth()-1, mo.Y, m.width-m.leftWidth()-1)

@@ -204,6 +204,9 @@ func hubServer(t *testing.T, sse string) cli.Client {
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"ok":true,"repos":1,"loops":1,"up":"1s"}`)
 	})
+	mux.HandleFunc("/api/builds", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"active":[{"id":7,"repo":"betaweb","state":"running"}],"runners":[{"name":"fw","online":true}]}`)
+	})
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, sse)
 	})

@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/cli"
 	"github.com/ezjones/tyson-loop/internal/model"
 )
@@ -95,6 +96,7 @@ type Model struct {
 	logOff      int // log lines scrolled up from the bottom (0: following)
 	byProject   bool
 	health      Health
+	builds      builds.Snapshot // the Builds panel (empty: the hub polls no org)
 	// following: a follower goroutine is running (until its followDoneMsg).
 	following bool
 	// retrying: a retry timer is pending.
@@ -124,7 +126,7 @@ func Run(c cli.Client, o Options) error {
 }
 
 func (m Model) fetchAll() tea.Cmd {
-	cmds := []tea.Cmd{fetchLoops(m.ctx, m.c), fetchLog(m.ctx, m.c), fetchHealth(m.ctx, m.c)}
+	cmds := []tea.Cmd{fetchLoops(m.ctx, m.c), fetchLog(m.ctx, m.c), fetchHealth(m.ctx, m.c), fetchBuilds(m.ctx, m.c)}
 	if m.detailID != "" {
 		cmds = append(cmds, fetchDetailStep(m.ctx, m.c, m.detailID, m.stepSel))
 	}
@@ -264,6 +266,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if d := Detail(msg); d.ID == m.detailID && (m.stepSel == 0 || d.StepN == m.stepSel) {
 			m.detail = &d
 		}
+	case buildsMsg:
+		m.builds = builds.Snapshot(msg)
+		return m.refit(), nil
 	case healthMsg:
 		m.health = Health(msg)
 		m.errLine = ""

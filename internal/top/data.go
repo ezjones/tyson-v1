@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/cli"
 	"github.com/ezjones/tyson-loop/internal/model"
 )
@@ -66,6 +67,18 @@ func fetchHealth(ctx context.Context, c cli.Client) tea.Cmd {
 	}
 }
 
+// fetchBuilds gets the Builds panel. Its errors are dropped: a hub without
+// /api/builds is not down, and a hub that is down is reported by the others.
+func fetchBuilds(ctx context.Context, c cli.Client) tea.Cmd {
+	return func() tea.Msg {
+		var b builds.Snapshot
+		if err := c.GetJSON(ctx, "/api/builds", &b); err != nil {
+			return nil // the other fetches report a hub that is down
+		}
+		return buildsMsg(b)
+	}
+}
+
 // follow runs one SSE follower on /api/events until the stream ends or ctx is
 // done, sending the events as messages to out, then followDoneMsg. Callers
 // start the next follower only after reading followDoneMsg.
@@ -93,6 +106,13 @@ func follow(ctx context.Context, c cli.Client, out chan<- tea.Msg) {
 			}
 			if json.Unmarshal(data, &m) == nil {
 				send(stepMsg{ID: m.Loop, Steps: m.Data})
+			}
+		case "builds":
+			var m struct {
+				Data builds.Snapshot `json:"data"`
+			}
+			if json.Unmarshal(data, &m) == nil {
+				send(buildsMsg(m.Data))
 			}
 		case "log":
 			var m struct {

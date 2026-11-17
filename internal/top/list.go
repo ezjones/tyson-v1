@@ -99,7 +99,7 @@ func (m Model) capacity(n int) int {
 	if m.height <= 0 {
 		return n
 	}
-	return max(1, (m.height-m.headerHeight())/2)
+	return max(1, (m.height-m.headerHeight()-m.buildsHeight())/2)
 }
 
 // topRow is the scroll offset, clamped to the list.
@@ -306,6 +306,7 @@ func (m Model) handleMouse(msg tea.Msg) Model {
 					return m.refit()
 				}
 			}
+		case m.buildsTop() >= 0 && mouse.Y >= m.buildsTop():
 		case mouse.Y >= m.headerHeight():
 			if i := m.topRow(len(v)) + (mouse.Y-m.headerHeight())/2; i < len(v) {
 				m.selected = v[i].ID
@@ -583,13 +584,29 @@ func (m Model) listView() []string {
 		if len(m.loops) > 0 {
 			msg = "no loops match the filters"
 		}
-		return append(lines, styleDim.Render(" "+msg))
+		lines = append(lines, styleDim.Render(" "+msg))
+	} else {
+		now := m.now()
+		top := m.topRow(len(v))
+		for i := top; i < len(v) && i < top+m.capacity(len(v)); i++ {
+			r := m.row(v[i], v[i].ID == m.selected, now)
+			lines = append(lines, r[0], r[1])
+		}
 	}
-	now := m.now()
-	top := m.topRow(len(v))
-	for i := top; i < len(v) && i < top+m.capacity(len(v)); i++ {
-		r := m.row(v[i], v[i].ID == m.selected, now)
-		lines = append(lines, r[0], r[1])
+	return m.withBuilds(lines)
+}
+
+// withBuilds puts the Builds panel under the loops, at the bottom of the screen.
+func (m Model) withBuilds(lines []string) []string {
+	bh := m.buildsHeight()
+	if bh == 0 {
+		return lines
 	}
-	return lines
+	if top := m.buildsTop(); top >= 0 {
+		for len(lines) < top {
+			lines = append(lines, "")
+		}
+		lines = lines[:top]
+	}
+	return append(lines, m.buildsLines(bh)...)
 }

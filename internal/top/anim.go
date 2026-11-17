@@ -42,7 +42,7 @@ func (m Model) wantAnim() bool {
 	if l, _, ok := m.shownLoop(); ok && animated(l.State) {
 		return true
 	}
-	return false
+	return m.view != "log" && m.buildsAnim()
 }
 
 // animIcon is the state glyph of this frame; it is one column wide in every frame.

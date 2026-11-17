@@ -69,8 +69,10 @@ func (m Model) pageURL() string {
 }
 
 // openPage runs the browser opener as a command; its output never reaches the screen.
-func (m Model) openPage() (Model, tea.Cmd) {
-	u := m.pageURL()
+func (m Model) openPage() (Model, tea.Cmd) { return m.openURL(m.pageURL()) }
+
+// openURL opens u in the browser.
+func (m Model) openURL(u string) (Model, tea.Cmd) {
 	opener, start := m.opts.Opener, m.opts.Start
 	return m, func() tea.Msg {
 		if len(opener) == 0 || start == nil {
@@ -135,6 +137,7 @@ const HelpText = `tyson top: the loops on this machine, from the hub
   s                   stop after its current step (asks y/n)
   w                   open the web page (the selected loop's, if any)
   r                   refresh from the hub
+  click a build       open its run on GitHub (Builds, under the loops)
   ?                   this help     q, ctrl+c   quit
 
 Inside tmux, a switches the client to the loop's session; the way back is your
