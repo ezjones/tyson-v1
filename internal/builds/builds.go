@@ -419,7 +419,7 @@ func (p *Poller) runnersOf(ctx context.Context, org string) ([]RunnerInfo, error
 			Busy   bool   `json:"busy"`
 		} `json:"runners"`
 	}
-	if err := p.get(ctx, "orgs/"+org+"/actions/runners", &rr); err != nil {
+	if err := p.get(ctx, "orgs/"+org+"/actions/runners?per_page=100", &rr); err != nil {
 		return nil, err
 	}
 	var out []RunnerInfo

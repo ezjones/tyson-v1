@@ -599,4 +599,7 @@ func TestDrainingRunnerDroppedFromGitHubListCancelsDrain(t *testing.T) {
 	if res.State == "draining" || !strings.Contains(res.Err, "not listed by GitHub; drain cancelled") {
 		t.Fatalf("res = %+v", res)
 	}
+	if r.c.st["fw"].gen < 2 {
+		t.Errorf("gen not bumped: %d", r.c.st["fw"].gen)
+	}
 }

@@ -158,6 +158,7 @@ type Result struct {
 
 type swState struct {
 	draining, running bool
+	gen               int // bumped on every change of draining
 	want, err         string
 	wantAt            time.Time // when the last command succeeded; zero if none yet
 }
@@ -227,6 +228,9 @@ func (c *Controller) do(ctx context.Context, w Where, action string) (Result, er
 	case action == "cancel-drain":
 		wasDraining := s.draining
 		s.draining = false
+		if wasDraining {
+			s.gen++
+		}
 		if wasDraining && s.want == "off" {
 			s.want = ""
 		}
@@ -238,6 +242,7 @@ func (c *Controller) do(ctx context.Context, w Where, action string) (Result, er
 		return Result{}, ErrBusy
 	case s.draining: // On or a second Off while draining: cancel the drain
 		s.draining = false
+		s.gen++
 		s.want = ""
 		c.mu.Unlock()
 		c.p.Touch()
@@ -265,6 +270,7 @@ func (c *Controller) do(ctx context.Context, w Where, action string) (Result, er
 		c.mu.Lock()
 		s.running = false
 		s.draining = true
+		s.gen++
 		s.want = "off"
 		c.mu.Unlock()
 		c.p.Touch()
@@ -285,7 +291,8 @@ func (c *Controller) busy(ctx context.Context, w Where) (bool, error) {
 			return r.Busy, nil
 		}
 	}
-	return false, nil // not registered with GitHub: it cannot hold a job
+	// Not listed: GitHub's list may be truncated or lagging, so it is not proof of idle.
+	return false, fmt.Errorf("%s not listed by GitHub", w.Name)
 }
 
 // runCmd runs the enable/disable command. The caller has set running.
@@ -352,22 +359,40 @@ func (c *Controller) apply(runners []RunnerInfo) {
 // afterPoll advances the drains: a draining runner that the poll shows idle
 // gets one more fresh check and, if still idle, is stopped.
 func (c *Controller) afterPoll(ctx context.Context, runners []RunnerInfo) {
-	idle := map[string]bool{}
+	idle, listed := map[string]bool{}, map[string]bool{}
 	for _, r := range runners {
-		if w, ok := c.cfg[r.Name]; ok && w.Org == r.org && !r.Busy {
-			idle[r.Name] = true
+		if w, ok := c.cfg[r.Name]; ok && w.Org == r.org {
+			listed[r.Name] = true
+			if !r.Busy {
+				idle[r.Name] = true
+			}
 		}
 	}
-	var names []string
+	type cand struct {
+		name string
+		gen  int
+	}
+	var cands []cand
 	c.mu.Lock()
 	for n, s := range c.st {
-		if s.draining && !s.running && idle[n] {
-			names = append(names, n)
+		if !s.draining || s.running {
+			continue
+		}
+		if !listed[n] { // GitHub dropped it: nothing to wait for, and no proof of idle
+			s.draining = false
+			s.gen++
+			s.want = ""
+			s.err = "not listed by GitHub; drain cancelled"
+			continue
+		}
+		if idle[n] {
+			cands = append(cands, cand{n, s.gen})
 		}
 	}
 	c.mu.Unlock()
-	sort.Strings(names)
-	for _, n := range names {
+	sort.Slice(cands, func(i, j int) bool { return cands[i].name < cands[j].name })
+	for _, cd := range cands {
+		n := cd.name
 		w := c.cfg[n]
 		busy, err := c.busy(ctx, w)
 		if err != nil || busy {
@@ -375,11 +400,13 @@ func (c *Controller) afterPoll(ctx context.Context, runners []RunnerInfo) {
 		}
 		c.mu.Lock()
 		s := c.st[n]
-		if !s.draining || s.running { // cancelled meanwhile
+		// Cancelled, or cancelled and re-drained, since the check began: its answer is stale.
+		if s.gen != cd.gen || !s.draining || s.running {
 			c.mu.Unlock()
 			continue
 		}
 		s.draining, s.running = false, true
+		s.gen++
 		c.mu.Unlock()
 		c.logf("tyson: runner switch %s: %s drained, stopping", c.now().Format(time.RFC3339), n)
 		c.runCmd(ctx, w, false)
