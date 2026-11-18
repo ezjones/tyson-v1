@@ -276,6 +276,10 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
       const winInfo = await page.evaluate(probe, { masks: applicable.map((m) => ({ id: m.id, sel: m.sel })) });
       for (const id of info.wins) {
         const rect = await page.evaluate((i) => { const r = document.getElementById(i).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, id);
+        // A mask with "cropBelow" ends the window shot where its first box inside the window starts: the section it hides has
+        // a different height on the page, and everything under it is that section, so both shots stop there (nothing else is cut).
+        const cuts = applicable.filter((m) => m.cropBelow).flatMap((m) => winInfo.maskRects[m.id] || []).filter((r) => r.x < rect.x + rect.w && r.x + r.w > rect.x && r.y > rect.y && r.y < rect.y + rect.h).map((r) => r.y - rect.y);
+        if (cuts.length) rect.h = Math.max(1, Math.floor(Math.min(...cuts)));
         const png = rect.w > 0 && rect.h > 0 ? await page.screenshot({ type: "png", clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h } }).catch(() => null) : null;
         const maskRects = Object.fromEntries(Object.entries(winInfo.maskRects).map(([k, rs]) => [k, rs.map((r) => ({ x: r.x - rect.x, y: r.y - rect.y, w: r.w, h: r.h }))]));
         frame.wins.push({ id, png, rect: { x: 0, y: 0, w: rect.w, h: rect.h }, maskRects });

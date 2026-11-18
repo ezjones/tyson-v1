@@ -32,10 +32,11 @@
       "learning-commits",
       "settings"
     ],
-    "why": "Intro line: the prototype's literal counts vs the real counts (ONLINE before the first load)",
+    "why": "Intro line: the prototype's literal counts vs the real counts (ONLINE before the first load). On the 390 px frame at 3000 ms the intro is still fading out, so the line is still visible then",
     "task": 6,
     "times": [
-      1000
+      1000,
+      3000
     ]
   },
   {
@@ -118,20 +119,13 @@
   },
   {
     "id": "needs",
-    "sel": "#w-brief .now > .h, #w-brief .now > .alrt, #w-brief .now > .q, #w-brief .now > .qmore, #w-brief .now > .lnote",
+    "sel": "#w-brief .now > :is(.h, .alrt, .q, .qmore, .lnote), #w-brief #needsw > :is(.h, .alrt, .q, .qmore, .lnote)",
     "screens": [
-      "home"
+      "home",
+      "settings"
     ],
-    "why": "Needs-you groups: the fixture has no /api/needs issues and the prototype's groups are samples; the breaker card is the empty one",
-    "task": 7
-  },
-  {
-    "id": "fstat",
-    "sel": "#fstat",
-    "screens": [
-      "home"
-    ],
-    "why": "World readout: the page draws the real counts, the prototype its sample line",
-    "task": 7
+    "why": "Needs-you groups: the fixture has no /api/needs issues and the prototype's groups are samples; the breaker card is the empty one. cropBelow: a window shot ends where this section starts, because the section's height differs (sample groups vs the real empty frame) and nothing lies under it; everything it hides is already masked. The page wraps the section in a display:contents #needsw, so its children are matched there as well",
+    "task": 7,
+    "cropBelow": true
   }
 ]

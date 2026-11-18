@@ -43,7 +43,7 @@ test("masks.json: Task 6's named masks", () => {
   };
   t6("clock", "#fc");
   t6("intro-sub", "#intro .sub");
-  assert.deepEqual(by["intro-sub"].times, [1000]);
+  assert.deepEqual(by["intro-sub"].times, [1000, 3000]); // the intro still fades at 3000 ms on the 390 frame
   t6("toasts", "#toasts");
   t6("sidebar-order", "#dock .nv");
   assert.deepEqual(by["sidebar-order"].viewports, [1440]);
@@ -59,14 +59,16 @@ test("masks.json: Task 7's masks, and the temporary breaker-pulse mask is gone",
   const masks = JSON.parse(readFileSync(fileURLToPath(new URL("./masks.json", import.meta.url)), "utf8"));
   const by = Object.fromEntries(masks.map((m) => [m.id, m]));
   assert.equal(by["breaker-pulse"], undefined);
+  assert.equal(by.fstat, undefined, "the world readout is identical on both sides (fixture data), so its mask was dropped");
   for (const [id, sel] of [
-    ["needs", "#w-brief .now > .h, #w-brief .now > .alrt, #w-brief .now > .q, #w-brief .now > .qmore, #w-brief .now > .lnote"],
-    ["fstat", "#fstat"],
+    // the page wraps the section in a display:contents #needsw, so its children are matched there too
+    ["needs", "#w-brief .now > :is(.h, .alrt, .q, .qmore, .lnote), #w-brief #needsw > :is(.h, .alrt, .q, .qmore, .lnote)"],
   ]) {
     assert.ok(by[id], "mask " + id);
     assert.equal(by[id].sel, sel, id);
     assert.equal(String(by[id].task), "7", id);
     assert.ok(by[id].why.trim() !== "", id);
-    assert.deepEqual(by[id].screens, ["home"], id);
+    assert.deepEqual(by[id].screens, ["home", "settings"], id); // settings shows Home behind it
+    assert.equal(by[id].cropBelow, true, id);
   }
 });
