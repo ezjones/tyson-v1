@@ -4,6 +4,11 @@
 .mframe i:nth-child(1){left:-6px;top:-6px;border-right:0;border-bottom:0}.mframe i:nth-child(2){right:-6px;top:-6px;border-left:0;border-bottom:0}
 .mframe i:nth-child(3){left:-6px;bottom:-6px;border-right:0;border-top:0}.mframe i:nth-child(4){right:-6px;bottom:-6px;border-left:0;border-top:0}
 .poweron-line{position:fixed;z-index:9555;pointer-events:none;height:2px;background:#e6fbf6;box-shadow:0 0 18px 3px rgba(var(--mint-rgb),.6);transform:scaleX(0)}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-html.calm *{animation:none!important}
-html.calm #desk.tile .win{transition:opacity .16s}
+/* Calm (the setting) and prefers-reduced-motion (the OS) are the same thing: html.calm, set by settings.js.
+   Every transition becomes a short fade; nothing moves, nothing loops. */
+@keyframes calmfade{from{opacity:0}to{opacity:1}}
+html.calm *,html.calm *:before,html.calm *:after{animation:none!important;transition:opacity .16s ease-out!important}
+html.calm .win{animation:calmfade .16s ease-out!important}
+html.calm #crt:after{animation:none}
+html.calm .win .sweep{display:none}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:opacity .16s ease-out!important}}

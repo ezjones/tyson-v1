@@ -3,6 +3,7 @@
 // injected storage so node can test them; createShell is the DOM part and needs a document.
 import { html, mount } from "./html.js";
 import { href } from "./router.js";
+import { loadPrefs, savePrefs, applyPrefs, settingsView, setPref } from "./settings.js";
 
 export const LAYOUT_KEY = "tyson-layout";
 export const POWER_KEY = "tyson-poweron";
@@ -172,6 +173,8 @@ export function createShell(deps) {
   const session = deps.session || win.sessionStorage;
 
   let state = loadLayout(storage);
+  let prefs = loadPrefs(storage);
+  applyPrefs(doc, prefs, win.matchMedia && win.matchMedia.bind(win));
   let focusK = null;
   let z = 10;
   let lastSrc = null;
@@ -228,7 +231,7 @@ export function createShell(deps) {
     mount(e, html`<span class="cd a"></span><span class="cd b"></span><span class="cd c"></span><span class="cd d"></span>
       <div class="tb"><span class="nm">${TITLE[k]}</span><span class="ctl"><button data-max="${k}" class="tonly" aria-label="Full screen">+</button><button data-close="${k}" aria-label="Close">×</button></span></div>
       <div class="wb"></div>`);
-    mount(e.querySelector(".wb"), PAGES[k]());
+    mount(e.querySelector(".wb"), k === "settings" ? settingsView(prefs) : PAGES[k]());
     desk.appendChild(e);
     if (win.ResizeObserver) {
       new win.ResizeObserver(() => {
@@ -426,7 +429,17 @@ export function createShell(deps) {
     if (!t) return;
     const d = t.dataset;
     lastSrc = t;
-    if (d.nav) {
+    if (d.pref) {
+      const next = setPref(prefs, d.pref, d.val);
+      if (next !== prefs) {
+        prefs = next;
+        savePrefs(storage, prefs);
+        applyPrefs(doc, prefs, win.matchMedia && win.matchMedia.bind(win));
+        const sw = doc.getElementById("w-settings");
+        if (sw) mount(sw.querySelector(".wb"), settingsView(prefs));
+      }
+      lastSrc = null;
+    } else if (d.nav) {
       if (d.nav === "settings") open("settings", t);
       else win.location.hash = href(d.nav);
     } else if (d.home) win.location.hash = href("home");

@@ -12,7 +12,7 @@ function fakeDoc() {
   const mk = (s) => ({ add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c), toggle: (c, on) => (on ? s.add(c) : s.delete(c)) });
   return {
     cls, bcls, vars, attrs,
-    documentElement: { classList: mk(cls), style: { setProperty: (k, v) => { vars[k] = v; } }, setAttribute: (k, v) => { attrs[k] = v; }, dataset: attrs },
+    documentElement: { classList: mk(cls), style: { setProperty: (k, v) => { vars[k] = v; } }, setAttribute: (k, v) => { attrs[k] = v; } },
     body: { classList: mk(bcls) },
   };
 }
@@ -65,7 +65,7 @@ test("prefers-reduced-motion also sets calm", () => {
 test("apply sets palette, fonts and switches", () => {
   const d = fakeDoc();
   applyPrefs(d, { ...DEFAULTS, palette: "glass", font: "Oxanium", mono: "Share Tech Mono", retro: true, sweep: false, texture: "none" }, mm(false));
-  assert.equal(d.attrs.palette, "glass");
+  assert.equal(d.attrs["data-palette"], "glass");
   assert.match(d.vars["--t"], /^"Oxanium"/);
   assert.match(d.vars["--mono"], /^"Share Tech Mono"/);
   for (const c of ["retro", "no-sweep", "no-texture"]) assert.ok(d.cls.has(c), c);

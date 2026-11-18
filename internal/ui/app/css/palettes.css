@@ -1,0 +1,44 @@
+/* Palettes change only the chrome. The data colours (--orange, --red, --crit and every role/state colour) are fixed in base.css and never set here. Teal is the base.css default. */
+html[data-palette="amber"]{--mint:#f6c08f;--mint-rgb:246,192,143;--teal:#d9822b;--lime:#ffd98a;--sky:#f0b98a;--steel:#d8bba3;--line-rgb:214,178,150;--line2:rgba(232,200,176,.62);--text:#eee2d8;--muted:#c7af9e;--dim:#927a6a;--bg:#0f0b09;--panel:rgba(22,16,13,.9)}
+html[data-palette="amber"] #desk{background:radial-gradient(circle,rgba(214,178,150,.10) 1px,transparent 1.3px) 0 0/24px 24px,radial-gradient(1200px 600px at 55% 0%,rgba(90,55,30,.35),transparent 70%),linear-gradient(180deg,#15100c,#0a0807)}
+html[data-palette="amber"] body.float .win{background:#15100d}html[data-palette="amber"] body.float .win.focus{background:#18120e}
+html[data-palette="graphite"]{--mint:#e2e6e8;--mint-rgb:226,230,232;--teal:#8f9aa0;--lime:#f2f2ea;--sky:#c6cfd4;--steel:#b9c0c4;--line-rgb:190,196,200;--line2:rgba(210,214,217,.6);--text:#e6e8e9;--muted:#abb2b6;--dim:#7c8489;--bg:#0b0c0d;--panel:rgba(18,19,21,.9)}
+html[data-palette="graphite"] #desk{background:radial-gradient(circle,rgba(190,196,200,.09) 1px,transparent 1.3px) 0 0/24px 24px,radial-gradient(1200px 600px at 55% 0%,rgba(60,64,68,.35),transparent 70%),linear-gradient(180deg,#121416,#09090a)}
+html[data-palette="graphite"] body.float .win{background:#121416}html[data-palette="graphite"] body.float .win.focus{background:#15171a}
+html[data-palette="arc"]{--mint:#7fe3ff;--mint-rgb:127,227,255;--teal:#19b8e6;--lime:#ffb15a;--sky:#9fdcff;--steel:#c9d2d8;--line-rgb:176,190,198;--line2:rgba(214,224,230,.62);--text:#eef2f4;--muted:#aab6bd;--dim:#77838a;--bg:#141618;--panel:rgba(26,28,31,.92)}
+html[data-palette="arc"] #desk{background:radial-gradient(circle,rgba(176,190,198,.08) 1px,transparent 1.3px) 0 0/6px 6px,radial-gradient(1100px 650px at 50% 45%,rgba(25,184,230,.16),transparent 70%),linear-gradient(180deg,#1d2023,#111315)}
+html[data-palette="arc"] body.float .win{background:#1a1d20}html[data-palette="arc"] body.float .win.focus{background:#1d2124}
+html[data-palette="blueprint"]{--mint:#5ad8f5;--mint-rgb:90,216,245;--teal:#2ec4e6;--lime:#ff5468;--sky:#7fd6ff;--steel:#a9c6d2;--line-rgb:70,170,200;--line2:rgba(110,200,230,.62);--text:#e3f4fa;--muted:#9fc0cc;--dim:#5f8794;--bg:#04070a;--panel:rgba(5,10,14,.94)}
+html[data-palette="blueprint"] #desk{background:linear-gradient(rgba(70,170,200,.07) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,rgba(70,170,200,.07) 1px,transparent 1px) 0 0/32px 32px,radial-gradient(1000px 600px at 50% 60%,rgba(46,196,230,.10),transparent 70%),#04070a}
+html[data-palette="blueprint"] body.float .win{background:#060c11}html[data-palette="blueprint"] body.float .win.focus{background:#08111a}
+html[data-palette="nebula"]{--mint:#6cc8ff;--mint-rgb:108,200,255;--teal:#3a8dff;--lime:#c9b8ff;--sky:#8fd0ff;--steel:#b8b4dc;--line-rgb:150,150,220;--line2:rgba(190,190,240,.6);--text:#ece9ff;--muted:#aeaad6;--dim:#77739f;--bg:#0b0820;--panel:rgba(16,12,40,.9)}
+html[data-palette="nebula"] #desk{background:radial-gradient(900px 600px at 30% 70%,rgba(160,30,60,.35),transparent 70%),radial-gradient(1000px 700px at 70% 30%,rgba(60,40,170,.45),transparent 70%),radial-gradient(600px 400px at 55% 50%,rgba(60,170,255,.18),transparent 70%),linear-gradient(180deg,#0d0a26,#07051a)}
+html[data-palette="nebula"] body.float .win{background:#120e2e}html[data-palette="nebula"] body.float .win.focus{background:#151135}
+html[data-palette="nebula"] #bar,html[data-palette="nebula"] #dock{background:#09061a}
+html[data-palette="void"]{--mint:#9fd8db;--mint-rgb:159,216,219;--teal:#5fa9b0;--lime:#ecebb0;--sky:#9fd2e0;--steel:#9fb4b8;--line-rgb:150,182,188;--line2:rgba(170,200,205,.55);--text:#cfdcde;--muted:#8fa4a8;--dim:#5b6c70;--bg:#020303;--panel:rgba(4,6,7,.94)}
+html[data-palette="void"] #desk{background:radial-gradient(circle,rgba(150,182,188,.10) 1px,transparent 1.3px) 0 0/28px 28px,linear-gradient(180deg,#040606,#000)}
+html[data-palette="void"] body.float .win{background:#050707}html[data-palette="void"] body.float .win.focus{background:#070a0a}
+html[data-palette="void"] .pill{background:#26343a;color:#a9c6cb}
+html[data-palette="glass"]{--mint:#cfeaff;--mint-rgb:207,234,255;--teal:#7fbfff;--lime:#ffffff;--sky:#a8d6ff;--steel:#c4d8ec;--line-rgb:190,220,250;--line2:rgba(215,235,255,.7);--text:#f1f7ff;--muted:#a9c3dc;--dim:#6f8cab;--bg:#081521;--panel:rgba(12,30,48,.82)}
+html[data-palette="glass"] #desk{background:radial-gradient(circle,rgba(190,220,250,.12) 1px,transparent 1.3px) 0 0/22px 22px,radial-gradient(1300px 700px at 50% 35%,rgba(70,130,190,.38),transparent 72%),linear-gradient(180deg,#0f2436,#06111b)}
+html[data-palette="glass"] body.float .win{background:#0e2235}html[data-palette="glass"] body.float .win.focus{background:#11283d}
+html[data-palette="glass"] .win{box-shadow:0 0 24px rgba(150,200,255,.08)}
+/* Retro: one overlay over everything (scanlines, phosphor mask, vignette, roll band, flicker). */
+#crt{position:fixed;inset:0;z-index:9999;pointer-events:none;display:none}
+html.retro #crt{display:block}
+#crt:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(180deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(255,60,60,.035) 0 1px,rgba(60,255,120,.035) 1px 2px,rgba(60,120,255,.035) 2px 3px);mix-blend-mode:multiply}
+#crt:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 58%,rgba(0,0,0,.55) 100%),linear-gradient(180deg,transparent 0,rgba(var(--mint-rgb),.05) 48%,rgba(var(--mint-rgb),.09) 50%,rgba(var(--mint-rgb),.05) 52%,transparent 100%) 0 0/100% 300%;animation:roll 7s linear infinite,flick 4.3s steps(1) infinite}
+@keyframes roll{from{background-position:0 0,0 100%}to{background-position:0 0,0 -200%}}
+@keyframes flick{0%,100%{opacity:1}31%{opacity:.86}32%{opacity:1}77%{opacity:.92}78%{opacity:1}}
+/* Scan line off, background texture none */
+html.no-sweep .win .sweep{display:none}
+html.no-texture #desk{background:linear-gradient(180deg,var(--bg),var(--bg))!important}
+html.no-texture #desk:after{display:none}
+/* Settings page */
+.setg{display:grid;grid-template-columns:150px 1fr;gap:14px 18px;align-items:center;margin:6px 0 4px}
+.setg .segc{flex-wrap:wrap;gap:4px}
+.setg .segc button{border:1px solid var(--hair);padding:8px 14px}
+.setg .segc.fonts button{font-size:13px;letter-spacing:.08em;text-transform:none;font-weight:400}
+.setg .segc button.on{border-color:var(--mint);background:rgba(var(--mint-rgb),.08)}
+.setg .sw{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px}
+.setg p{grid-column:2;font:300 12px var(--mono);color:var(--dim);margin-top:-8px}
