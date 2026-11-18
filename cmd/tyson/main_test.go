@@ -315,3 +315,31 @@ func TestHubHandlerWiresRunnerSwitch(t *testing.T) {
 		t.Errorf("no controller: POST = %d, want 405", w.Code)
 	}
 }
+
+func TestHubHandlerServesOS(t *testing.T) {
+	hosts := api.NewHostSet()
+	hosts.Allow("127.0.0.1:7433")
+	h := hubHandler(emptySrc{}, nil, nil, hosts)
+	do := func(method, path, host string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		r.Host = host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := do("GET", "/os", "127.0.0.1:7433"); w.Code != 200 || !strings.Contains(w.Body.String(), "TYSON//OS") {
+		t.Errorf("/os = %d", w.Code)
+	}
+	if w := do("GET", "/os/static/main.js", "127.0.0.1:7433"); w.Code != 200 {
+		t.Errorf("/os/static/main.js = %d", w.Code)
+	}
+	if w := do("GET", "/os", "evil.test"); w.Code == 200 {
+		t.Errorf("/os with a foreign Host = %d, want refused", w.Code)
+	}
+	if w := do("POST", "/os", "127.0.0.1:7433"); w.Code == 200 {
+		t.Errorf("POST /os = %d, want refused", w.Code)
+	}
+	if w := do("GET", "/", "127.0.0.1:7433"); w.Code != 200 {
+		t.Errorf("/ = %d", w.Code)
+	}
+}

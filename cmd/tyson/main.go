@@ -31,6 +31,7 @@ import (
 	"github.com/ezjones/tyson-loop/internal/paths"
 	"github.com/ezjones/tyson-loop/internal/procscan"
 	"github.com/ezjones/tyson-loop/internal/top"
+	"github.com/ezjones/tyson-loop/internal/ui"
 	"github.com/ezjones/tyson-loop/internal/web"
 	"github.com/ezjones/tyson-loop/internal/wrap"
 )
@@ -157,7 +158,15 @@ func runHub(args []string, stderr io.Writer) int {
 
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.
 func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, hosts *api.HostSet) http.Handler {
-	return api.HandlerFull(src, bs, rc, hosts, web.Handler(src, bs))
+	old, os := web.Handler(src, bs), ui.Handler("/os/")
+	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p := r.URL.Path; p == "/os" || strings.HasPrefix(p, "/os/") {
+			os.ServeHTTP(w, r)
+			return
+		}
+		old.ServeHTTP(w, r)
+	})
+	return api.HandlerFull(src, bs, rc, hosts, page)
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {
