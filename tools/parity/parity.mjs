@@ -3,6 +3,9 @@
 //   node tools/parity/parity.mjs [--all] [--strict] [--out DIR] [--only id,id]
 // Default: self-parity (prototype vs prototype, every screen) plus parity for screens marked "ported".
 // --all: parity for every screen. --strict: --all, and fails if any screen is not ported.
+// Legs (PARITY_LEGS=fixture,live,soak,drop,empty,hostile, default all): live = the page on the stub api (tools/parity/serve
+// -mode live) against the prototype, masks tagged "leg": "live" apply; soak/drop = 50 loop events and a dropped event stream;
+// empty = no data at all; hostile = screens with "hostile": true (or PARITY_HOSTILE=id,id) on injection data.
 // Exit 0 passed, 1 failed. Needs only 127.0.0.1 and the cached playwright chromium; see the plan, Task 1.
 import { chromium } from "playwright-core";
 import { realMode, defaultPoolSize, moveOffscreen } from "./chrome.mjs";
