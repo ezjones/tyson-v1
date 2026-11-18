@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createStore } from "./store.js";
+
+// Synthetic fixtures and fakes only: no network, no real timers.
+const loopA = { id: "a", repo: "o/r", scope: "s", state: "running", title: "A", step: 1, steps: [] };
+const loopB = { id: "b", repo: "o/r", scope: "t", state: "waiting", title: "B", step: 2, steps: [] };
+const snap = { active: [{ id: "1", state: "running" }], history: [], runners: [], err: "", at: 5 };
+
+function fakes(routes) {
+  const calls = [];
+  const fetch = async (url) => {
+    calls.push(url);
+    const body = routes[url];
+    if (body === undefined) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(typeof body === "function" ? body() : body)) };
+  };
+  const sources = [];
+  class FakeES {
+    constructor(url) { this.url = url; this.h = {}; this.closed = false; sources.push(this); }
+    addEventListener(k, f) { this.h[k] = f; }
+    close() { this.closed = true; }
+    emit(k, data) { this.h[k] && this.h[k](data === undefined ? {} : { data: typeof data === "string" ? data : JSON.stringify(data) }); }
+  }
+  const timers = [];
+  const setTimeout_ = (f, ms) => { const t = { f, ms, off: false }; timers.push(t); return t; };
+  const clearTimeout_ = (t) => { if (t) t.off = true; };
+  const fire = () => { const t = timers.find((x) => !x.off); t.off = true; t.f(); return t; };
+  return { calls, fetch, sources, FakeES, timers, setTimeout_, clearTimeout_, fire };
+}
+
+function make(routes) {
+  const f = fakes(routes);
+  const store = createStore({ fetch: f.fetch, EventSource: f.FakeES, now: () => 1000, setTimeout: f.setTimeout_, clearTimeout: f.clearTimeout_ });
+  return { store, f };
+}
+
+const routes = () => ({ "/api/loops": [loopA, loopB], "/api/builds": snap });
+
+test("load fetches loops and builds", async () => {
+  const { store, f } = make(routes());
+  await store.load();
+  assert.deepEqual(f.calls.sort(), ["/api/builds", "/api/loops"]);
+  assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
+  assert.equal(store.state.builds.at, 5);
+});
+
+test("load survives one failing route and dedupes ids", async () => {
+  const { store } = make({ "/api/loops": [loopA, loopA, loopB] });
+  await store.load();
+  assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
+});
+
+test("apply loop upserts without duplicates and empty data removes", async () => {
+  const { store } = make(routes());
+  await store.load();
+  store.apply({ type: "loop", data: { loop: "a", data: { ...loopA, state: "needs-you" } } });
+  store.apply({ type: "loop", data: JSON.stringify({ loop: "c", data: { id: "c", state: "running", steps: [] } }) });
+  assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b", "c"]);
+  assert.equal(store.state.loops[0].state, "needs-you");
+  store.apply({ type: "loop", data: { loop: "b" } });
+  store.apply({ type: "loop", data: { loop: "c", data: null } });
+  assert.deepEqual(store.state.loops.map((l) => l.id), ["a"]);
+});
+
+test("apply step replaces the steps of that loop; unknown loop ignored", async () => {
+  const { store } = make(routes());
+  await store.load();
+  store.apply({ type: "step", data: { loop: "a", data: [{ n: 1, end: "ok" }, { n: 2, end: "" }] } });
+  assert.equal(store.state.loops[0].steps.length, 2);
+  store.apply({ type: "step", data: { loop: "zzz", data: [{ n: 1 }] } });
+  assert.equal(store.state.loops.length, 2);
+});
+
+test("apply log appends and keeps at most 2000", () => {
+  const { store } = make(routes());
+  for (let i = 0; i < 2005; i++) store.apply({ type: "log", data: { data: { at: i, text: "x" + i } } });
+  assert.equal(store.state.log.length, 2000);
+  assert.equal(store.state.log[1999].at, 2004);
+});
+
+test("apply builds replaces the snapshot", () => {
+  const { store } = make(routes());
+  store.apply({ type: "builds", data: { data: snap } });
+  assert.equal(store.state.builds.active[0].id, "1");
+});
+
+test("bad frames are ignored and subscribers are notified, unsubscribe works", () => {
+  const { store } = make(routes());
+  let n = 0;
+  const off = store.subscribe(() => n++);
+  store.apply({ type: "builds", data: "{not json" });
+  store.apply({ type: "nope", data: {} });
+  assert.equal(n, 0);
+  store.apply({ type: "builds", data: { data: snap } });
+  assert.equal(n, 1);
+  off();
+  store.apply({ type: "builds", data: { data: snap } });
+  assert.equal(n, 1);
+});
+
+test("SSE events reach apply; drop -> reconnecting -> reopen -> one load, no duplicates", async () => {
+  const { store, f } = make(routes());
+  assert.equal(store.status, "live");
+  store.start();
+  assert.equal(f.sources.length, 1);
+  assert.equal(f.sources[0].url, "/api/events");
+  f.sources[0].emit("open");
+  await store.settled();
+  assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
+  f.sources[0].emit("loop", { loop: "a", data: { ...loopA, title: "A2" } });
+  assert.equal(store.state.loops[0].title, "A2");
+
+  f.sources[0].emit("error");
+  assert.equal(store.status, "reconnecting");
+  assert.ok(f.sources[0].closed);
+  f.sources[0].emit("error"); // a second error before the retry does not stack timers
+  assert.equal(f.timers.filter((t) => !t.off).length, 1);
+  const before = f.calls.length;
+  f.fire();
+  assert.equal(f.sources.length, 2);
+  assert.equal(f.calls.length, before, "no load before the stream is back");
+  f.sources[1].emit("open");
+  await store.settled();
+  assert.equal(store.status, "live");
+  assert.equal(f.calls.length - before, 2, "exactly one load: loops and builds");
+  assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
+  // events after the reconnect still do not duplicate
+  f.sources[1].emit("loop", { loop: "b", data: loopB });
+  assert.equal(store.state.loops.length, 2);
+});
+
+test("backoff doubles 1 to 30 s and resets after a reopen", async () => {
+  const { store, f } = make(routes());
+  store.start();
+  const waits = [];
+  for (let i = 0; i < 8; i++) {
+    f.sources[f.sources.length - 1].emit("error");
+    waits.push(f.fire().ms);
+  }
+  assert.deepEqual(waits, [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  f.sources[f.sources.length - 1].emit("open");
+  await store.settled();
+  f.sources[f.sources.length - 1].emit("error");
+  assert.equal(f.fire().ms, 1000);
+});
+
+test("stop closes the stream and cancels the retry", () => {
+  const { store, f } = make(routes());
+  store.start();
+  f.sources[0].emit("error");
+  store.stop();
+  assert.ok(f.timers.every((t) => t.off));
+  assert.ok(f.sources[0].closed);
+});
