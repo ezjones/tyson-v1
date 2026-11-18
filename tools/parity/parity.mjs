@@ -156,6 +156,7 @@ const clickSel = ({ sel, nth }) => {
 
 // ---- one capture session: one fresh context, one side, one screen, one viewport ----
 async function session(browser, side, origin, protoOrigin, fixture, screen, vp, masksFor) {
+  const T0 = Date.now(); const lap = (m) => process.env.PARITY_TRACE && process.stderr.write(`  [${side} ${screen.id}@${vp.width}] ${m} +${Date.now() - T0} ms\n`);
   const rec = { errors: [], aborted: new Set() };
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, reducedMotion: "no-preference" });
   await route(ctx, side, origin, protoOrigin, rec);
@@ -172,6 +173,7 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     await page.evaluate(() => document.fonts.ready.then(() => 1));
     await new Promise((r) => setTimeout(r, 400));
   }
+  lap("ready");
   const out = { side, frames: [], errors: rec.errors, notes: [] };
   const run = async (ms) => { if (ms > 0) await page.clock.runFor(ms); };
   const times = screen.times;
@@ -210,8 +212,10 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
         frame.wins.push({ id, png, rect: { x: 0, y: 0, w: rect.w, h: rect.h } });
       }
     }
+    lap("frame " + times[i]);
     out.frames.push(frame);
   }
+  lap("done");
   await ctx.close();
   return out;
 }
@@ -289,7 +293,18 @@ async function main() {
 
   if (!existsSync(chromium.executablePath())) fail("parity: playwright chromium missing at " + chromium.executablePath() + " (expected the cached chromium_headless_shell-1228)");
   const serve = await startServe(path.join(ROOT, "docs/design/tyson-os"));
-  const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  const launch = () => chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  const browser = await launch();
+  // Every Chromium has one GPU process, and SwiftShader renders the prototype's WebGL scene on it, so sessions
+  // sharing a browser slow each other down. Each capture session gets a browser of its own from a small pool.
+  const poolSize = Math.max(1, Number(process.env.PARITY_BROWSERS) || 12);
+  const pool = [], waiters = [];
+  const extra = await Promise.all(Array.from({ length: poolSize }, launch));
+  pool.push(...extra);
+  const withBrowser = async (fn) => {
+    const b = pool.length ? pool.pop() : await new Promise((r) => waiters.push(r));
+    try { return await fn(b); } finally { const w = waiters.shift(); if (w) w(b); else pool.push(b); }
+  };
   const lines = [], report = [];
   let failed = false;
   try {
@@ -308,9 +323,12 @@ async function main() {
     const doJob = async ({ s, vp }) => {
       const parity = args.all || s.ported;
       const maskFor = (t) => masks.filter((m) => maskApplies(m, s.id, vp.width, t));
-      const A = await session(browser, "proto", serve.proto, serve.proto, fixture, s, vp, maskFor);
-      const B = await session(browser, "proto", serve.proto, serve.proto, fixture, s, vp, maskFor);
-      const P = parity ? await session(browser, "page", serve.page, serve.proto, fixture, s, vp, maskFor) : null;
+      // The sessions are independent fresh contexts on a fake clock, so they run side by side.
+      const [A, B, P] = await Promise.all([
+        withBrowser((b) => session(b, "proto", serve.proto, serve.proto, fixture, s, vp, maskFor)),
+        withBrowser((b) => session(b, "proto", serve.proto, serve.proto, fixture, s, vp, maskFor)),
+        parity ? withBrowser((b) => session(b, "page", serve.page, serve.proto, fixture, s, vp, maskFor)) : null,
+      ]);
       const res = [];
       for (const sess of P ? [A, B, P] : [A, B]) {
         const why = pageProblems(sess);
@@ -343,7 +361,7 @@ async function main() {
     };
     const queue = [...jobs];
     const all = [];
-    const width = Number(process.env.PARITY_JOBS) || 4;
+    const width = Number(process.env.PARITY_JOBS) || poolSize;
     await Promise.all(Array.from({ length: width }, async () => {
       for (let j = queue.shift(); j; j = queue.shift()) {
         const t0 = Date.now();
@@ -359,7 +377,7 @@ async function main() {
     }
     await cmp.close();
   } finally {
-    await browser.close();
+    await Promise.all([browser, ...pool].map((b) => b.close().catch(() => {})));
     serve.stop();
   }
   const n = report.filter((r) => !r.ok).length;

@@ -30,7 +30,7 @@
     "nav": "Loops",
     "actions": [
       {
-        "sel": "#w-detail .sdot",
+        "sel": "#w-detail .fs[data-fk=\"loop\"] [data-fdir=\"-1\"]",
         "nth": 0
       }
     ],
