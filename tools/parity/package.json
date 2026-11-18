@@ -1,0 +1,10 @@
+{
+  "name": "tyson-parity",
+  "private": true,
+  "type": "module",
+  "description": "Parity check: the real page against the TYSON//OS prototype, screen by screen. Dev only.",
+  "devDependencies": {
+    "playwright-core": "1.61.1",
+    "three": "0.128.0"
+  }
+}

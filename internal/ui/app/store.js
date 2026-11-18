@@ -165,6 +165,11 @@ export function createStore(deps = {}) {
     load,
     apply,
     settled: () => pending,
+    // Fixture mode: replace the state wholesale and notify. Never opens the stream.
+    seed(next) {
+      Object.assign(state, next);
+      notify();
+    },
     // fn(type, loopId) on every loop or step event, before the state notifies.
     onEvent(fn) {
       evs.add(fn);

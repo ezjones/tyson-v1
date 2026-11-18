@@ -1,0 +1,160 @@
+[
+  {
+    "id": "home",
+    "nav": null,
+    "actions": [],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": false,
+    "asserts": []
+  },
+  {
+    "id": "loops",
+    "nav": "Loops",
+    "actions": [],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": true,
+    "asserts": []
+  },
+  {
+    "id": "loop-step",
+    "nav": "Loops",
+    "actions": [
+      {
+        "sel": "#w-detail [data-sdir=\"-1\"]"
+      }
+    ],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": true,
+    "asserts": []
+  },
+  {
+    "id": "builds",
+    "nav": "Builds",
+    "actions": [],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": true,
+    "asserts": []
+  },
+  {
+    "id": "build-other",
+    "nav": "Builds",
+    "actions": [
+      {
+        "sel": "[data-build=\"1\"]"
+      }
+    ],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": true,
+    "asserts": []
+  },
+  {
+    "id": "work",
+    "nav": "Backlog",
+    "actions": [
+      {
+        "sel": "[data-bst=\"Ready\"]"
+      }
+    ],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": true,
+    "asserts": []
+  },
+  {
+    "id": "work-item",
+    "nav": "Backlog",
+    "actions": [
+      {
+        "sel": "[data-bst=\"Ready\"]"
+      },
+      {
+        "sel": ".irow",
+        "nth": 1
+      }
+    ],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": true,
+    "asserts": []
+  },
+  {
+    "id": "learning",
+    "nav": "Brain",
+    "actions": [],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": false,
+    "asserts": []
+  },
+  {
+    "id": "learning-commits",
+    "nav": "Brain",
+    "actions": [
+      {
+        "sel": "[data-repm=\"commits\"]"
+      }
+    ],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": false,
+    "asserts": []
+  },
+  {
+    "id": "settings",
+    "nav": null,
+    "actions": [
+      {
+        "sel": "[data-act=\"settings\"]"
+      }
+    ],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": false,
+    "hostile": false,
+    "asserts": []
+  }
+]
