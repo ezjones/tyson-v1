@@ -6,6 +6,7 @@
       "home",
       "loops",
       "loop-step",
+      "log",
       "builds",
       "build-other",
       "work",
@@ -24,6 +25,7 @@
       "home",
       "loops",
       "loop-step",
+      "log",
       "builds",
       "build-other",
       "work",
@@ -46,6 +48,7 @@
       "home",
       "loops",
       "loop-step",
+      "log",
       "builds",
       "build-other",
       "work",
@@ -65,6 +68,7 @@
       "home",
       "loops",
       "loop-step",
+      "log",
       "builds",
       "build-other",
       "work",
@@ -106,6 +110,7 @@
       "home",
       "loops",
       "loop-step",
+      "log",
       "builds",
       "build-other",
       "work",
@@ -142,5 +147,14 @@
     ],
     "why": "At 390 px and 3000 ms the brief window is still opening: its entrance animation clips inset(50% 0 50% 0) to inset(0), a percentage of the window's own height, and the window is far taller in the prototype (13 sample Needs groups, masked) than on the page, so the visible slice of the world feed differs while the same animation runs on both. Later frames match without it",
     "task": 7
+  },
+  {
+    "id": "log",
+    "sel": "#w-loops .wb",
+    "screens": [
+      "log"
+    ],
+    "why": "The whole Log view: the prototype has no log screen, so its Loops window (same place on both pages) is covered on both sides",
+    "task": 8
   }
 ]

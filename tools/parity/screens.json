@@ -42,7 +42,7 @@
       7000
     ],
     "ported": true,
-    "hostile": false,
+    "hostile": true,
     "asserts": [],
     "dropUplink": true
   },
@@ -61,7 +61,24 @@
       7000
     ],
     "ported": true,
-    "hostile": false,
+    "hostile": true,
+    "asserts": []
+  },
+  {
+    "id": "log",
+    "nav": "Loops",
+    "actions": [
+      {
+        "sel": "[data-act=\"log\"]"
+      }
+    ],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": true,
+    "hostile": true,
     "asserts": []
   },
   {

@@ -158,6 +158,12 @@ test("emptyFailures: NaN, undefined, null, [object in the text; no chrome", () =
   assert.deepEqual(emptyFailures({ text: "annulled nullable", wins: 1, emptyWb: [] }), [], "whole words only");
   assert.match(emptyFailures({ text: "ok", wins: 0, emptyWb: [] })[0], /chrome|window/);
   assert.deepEqual(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-x"] }), [], "a blank window body is a note, not a failure (yet)");
+  // Task 8 (#83, wtl ruling on #80): the loop detail window has honest empty text, so blank is a failure; w-bdetail waits for Task 9
+  assert.deepEqual(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-bdetail"] }), [], "w-bdetail stays a note until Task 9");
+  const blank = emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-detail"] });
+  assert.equal(blank.length, 1);
+  assert.match(blank[0], /w-detail/);
+  assert.equal(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-bdetail", "w-detail"] }).length, 1, "only w-detail fails");
 });
 
 test("soakFailures: leaked renderers, growth, console, title", () => {

@@ -72,3 +72,15 @@ test("masks.json: Task 7's masks, and the temporary breaker-pulse mask is gone",
     assert.equal(by[id].cropBelow, true, id);
   }
 });
+
+test("masks.json: Task 8's log mask; screens.json: the log screen sits after loop-step", () => {
+  const masks = JSON.parse(readFileSync(fileURLToPath(new URL("./masks.json", import.meta.url)), "utf8"));
+  const log = masks.find((m) => m.id === "log");
+  assert.ok(log, "mask log");
+  assert.deepEqual(log.screens, ["log"]);
+  assert.equal(String(log.task), "8");
+  assert.ok(log.why.trim() !== "");
+  const ids = screens.map((s) => s.id);
+  assert.equal(ids.indexOf("log"), ids.indexOf("loop-step") + 1);
+  assert.equal(screens.find((s) => s.id === "loops").dropUplink, true, "the drop leg still asserts the uplink");
+});

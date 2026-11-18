@@ -10,8 +10,8 @@ const patches = load("./patches.json");
 
 const unique = (xs) => new Set(xs).size === xs.length;
 
-test("screens: the plan's ten, unique ids, well-formed", () => {
-  assert.deepEqual(screens.map((s) => s.id), ["home", "loops", "loop-step", "builds", "build-other", "work", "work-item", "learning", "learning-commits", "settings"]);
+test("screens: the plan's ten plus the Log (Task 8), unique ids, well-formed", () => {
+  assert.deepEqual(screens.map((s) => s.id), ["home", "loops", "loop-step", "log", "builds", "build-other", "work", "work-item", "learning", "learning-commits", "settings"]);
   assert.ok(unique(screens.map((s) => s.id)));
   for (const s of screens) {
     assert.equal(typeof s.ported, "boolean", s.id);
@@ -42,4 +42,26 @@ test("patches: why and task set, ids unique", () => {
     assert.ok(typeof p.why === "string" && p.why.trim() !== "", p.id + " why");
     assert.ok(p.task !== undefined && String(p.task).trim() !== "", p.id + " task");
   }
+});
+
+test("Task 8: loops, loop-step and log are hostile, ported, and the log screen opens the Log view in Loops", () => {
+  const by = Object.fromEntries(screens.map((s) => [s.id, s]));
+  for (const id of ["loops", "loop-step", "log"]) {
+    assert.equal(by[id].hostile, true, id + " hostile");
+    assert.equal(by[id].ported, true, id + " ported");
+    assert.equal(by[id].nav, "Loops", id + " nav");
+  }
+  assert.deepEqual(by.log.actions, [{ sel: '[data-act="log"]' }], "a Log control in the Loops window");
+  assert.deepEqual(by.log.times, [1000, 3000, 7000]);
+});
+
+test("Task 8: the log mask hides the whole Log view on the log screen only, both legs; no live-leg mask touches loop-step", () => {
+  const log = masks.find((m) => m.id === "log");
+  assert.ok(log, "mask log");
+  assert.equal(log.sel, "#w-loops .wb");
+  assert.deepEqual(log.screens, ["log"]);
+  assert.equal(String(log.task), "8");
+  assert.match(log.why, /prototype has no log screen/i);
+  assert.equal(log.leg, undefined, "applies on fixture and live");
+  for (const m of masks) if (m.leg === "live") assert.ok(!m.screens.includes("loop-step"), `${m.id}: the live loop-step frame matches fixture mode, the replay was fetched`);
 });

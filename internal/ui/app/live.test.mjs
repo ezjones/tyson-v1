@@ -328,3 +328,82 @@ test("needsGroups: missing input is the empty frame, never a throw", () => {
   assert.equal(g[1].empty, "Nothing waits on you.");
   assert.equal(g[2].empty, "Nothing to land.");
 });
+
+// ---- Task 8: loops and loop detail ----
+import * as L8 from "./live.js";
+const stepMark = (...a) => L8.stepMark(...a), logRows = (...a) => L8.logRows(...a), emptyDetail = (...a) => L8.emptyDetail(...a);
+import { attrURL } from "./html.js";
+
+// stepMark(ST, n, cur) -> "have" | "missing" | "pending"   (pure; the step card and the detail line draw the mark)
+//  ST = STEPS[loopId]: {n: replay | null | undefined}. null = the hub has no replay for that step (a 404, stepEntry null);
+//  undefined = not fetched yet. cur = the loop's live step number: its detail is the live one, so it is always "have".
+//  The "no replay kept" mark shows only for "missing"; a "pending" step shows no mark.
+test("stepMark: have, missing (only when the entry is null), pending (not fetched yet)", () => {
+  const ST = { 1: { feed: [["t", "w", "Edit", "x"]] }, 2: null };
+  assert.equal(stepMark(ST, 1, 5), "have");
+  assert.equal(stepMark(ST, 2, 5), "missing");
+  assert.equal(stepMark(ST, 3, 5), "pending");
+  assert.equal(stepMark({ 5: null }, 5, 5), "have", "the live step needs no replay");
+  assert.equal(stepMark({}, 5, 5), "have");
+  assert.equal(stepMark(undefined, 3, 5), "pending");
+  assert.equal(stepMark(null, 3, 5), "pending");
+  assert.equal(stepMark({ 4: {} }, 4, 5), "have", "an entry object is a replay");
+});
+
+// emptyDetail(loops) -> the honest text of #w-detail when no loop is shown: no loops at all, or none picked.
+test("emptyDetail: honest text, never blank", () => {
+  assert.equal(emptyDetail([]), "No loops yet.");
+  assert.equal(emptyDetail(null), "No loops yet.");
+  assert.equal(emptyDetail(undefined), "No loops yet.");
+  assert.equal(emptyDetail([{ id: "a" }]), "Pick a loop.");
+});
+
+// logRows(log, loops?) -> [{id, href, repo, scope, step, at, row}] , newest first. log = /api/log rows and `log` event data:
+//  {at(ms), loop(id), repo, scope, step, marker?, who?, kind?, text?, item?, what?, mins?, cost?}.
+//  row = [HH:MM:SS local, who, tool, text]: the loop detail's live-feed row (feed2 markup). A transcript line is
+//  [time, who, kind, text] unchanged; a marker line (started / a step end) is [time, who || "coordinator", marker, text naming "step N"].
+//  href = "#/loops/" + encodeURIComponent(loop id) (the renderer passes it through attrURL). No cap, no filtering by loop.
+const T0 = 1700000000000;
+const hms = (ms) => { const d = new Date(ms); return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":"); };
+test("logRows: newest first, feed-row shape, link to the loop", () => {
+  const log = [
+    { at: T0, loop: "r/a", repo: "r", scope: "s", step: 3, marker: "started", item: "r#1", what: "do it" },
+    { at: T0 + 1000, loop: "r/a", repo: "r", scope: "s", step: 3, who: "coordinator", kind: "say", text: "hello" },
+    { at: T0 + 2000, loop: "r/b", repo: "r2", scope: "t", step: 7, marker: "ok", mins: 4, cost: 1.5, what: "done" },
+  ];
+  const rows = logRows(log, []);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((r) => r.id), ["r/b", "r/a", "r/a"]);
+  assert.deepEqual(rows[1].row, [hms(T0 + 1000), "coordinator", "say", "hello"]);
+  assert.equal(rows[2].row[0], hms(T0));
+  assert.equal(rows[2].row[1], "coordinator");
+  assert.equal(rows[2].row[2], "started");
+  assert.ok(rows[2].row[3].includes("step 3"));
+  assert.ok(rows[0].row[3].includes("step 7"));
+  assert.equal(rows[0].row.length, 4);
+  assert.equal(rows[1].href, "#/loops/r%2Fa");
+  assert.equal(attrURL(rows[1].href), rows[1].href, "the link survives attrURL");
+  assert.equal(rows[1].repo, "r");
+  assert.equal(rows[1].step, 3);
+});
+
+test("logRows: equal times keep the later line first; every line of every loop, no cap; bad input is empty", () => {
+  const tie = logRows([{ at: 5, loop: "a", who: "w", kind: "k", text: "first" }, { at: 5, loop: "a", who: "w", kind: "k", text: "second" }], []);
+  assert.deepEqual(tie.map((r) => r.row[3]), ["second", "first"]);
+  const many = Array.from({ length: 2000 }, (_, i) => ({ at: i, loop: "l" + (i % 9), who: "w", kind: "k", text: "t" + i }));
+  const rows = logRows(many, []);
+  assert.equal(rows.length, 2000);
+  assert.equal(rows[0].row[3], "t1999");
+  assert.deepEqual(logRows(null, null), []);
+  assert.deepEqual(logRows(undefined), []);
+  assert.deepEqual(logRows({}, []), []);
+  assert.equal(logRows([null, 3, "x", { at: 1, loop: "a", who: "w", kind: "k", text: "ok" }], []).length, 1, "junk entries are skipped");
+});
+
+test("logRows: hostile text passes through unchanged (the renderer escapes) and a hostile loop id cannot break the link", () => {
+  const H = "<img src=x onerror=1>\"'`${x}";
+  const [r] = logRows([{ at: 1, loop: H, who: H, kind: H, text: H }], []);
+  assert.deepEqual(r.row.slice(1), [H, H, H]);
+  assert.ok(!/[<>"' `]/.test(r.href), "href is percent-encoded: " + r.href);
+  assert.equal(attrURL(r.href), r.href);
+});
