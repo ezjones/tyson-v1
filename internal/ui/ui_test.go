@@ -119,6 +119,9 @@ func TestUIServesAssets(t *testing.T) {
 		{"/os/static/main.js", "text/javascript", "TYSON//OS"},
 		{"/os/static/html.js", "text/javascript", "export"},
 		{"/os/static/icons/gate.svg", "image/svg+xml", "<svg"},
+		{"/os/static/vendor/three/three.module.min.js", "text/javascript", "import"},
+		{"/os/static/fonts/fonts.css", "text/css", "@font-face"},
+		{"/os/static/fonts/titillium-web/titillium-web-latin-400-normal.woff2", "font/woff2", "wOF2"},
 	}
 	for _, c := range cases {
 		w := get(h, c.path)
@@ -138,6 +141,65 @@ func TestUIServesAssets(t *testing.T) {
 	}
 	if w := get(h, "/elsewhere"); w.Code != 404 {
 		t.Errorf("outside prefix = %d, want 404", w.Code)
+	}
+}
+
+// TestUIVendorPinned: VERSION names the vendored three.js release. The
+// minified build holds only the revision (the minor number, "185" for
+// 0.185.1) as REVISION, in three.core.min.js, which three.module.min.js imports.
+func TestUIVendorPinned(t *testing.T) {
+	v, err := os.ReadFile("app/vendor/three/VERSION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ver := strings.TrimSpace(string(v))
+	m := regexp.MustCompile(`^0\.(\d+)\.\d+$`).FindStringSubmatch(ver)
+	if m == nil {
+		t.Fatalf("VERSION %q is not 0.<revision>.<patch>", ver)
+	}
+	for _, f := range []string{"three.module.min.js", "three.core.min.js"} {
+		if _, err := os.Stat("app/vendor/three/" + f); err != nil {
+			t.Error(err)
+		}
+	}
+	core, _ := os.ReadFile("app/vendor/three/three.core.min.js")
+	if !strings.Contains(string(core), `"`+m[1]+`"`) {
+		t.Errorf("three.core.min.js lacks revision %q from VERSION %s", m[1], ver)
+	}
+	if _, err := os.Stat("app/vendor/three/LICENSE"); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestUIFontsCSSResolves: every url() in fonts.css is a file, and every font
+// family dir carries its OFL.txt.
+func TestUIFontsCSSResolves(t *testing.T) {
+	css, err := os.ReadFile("app/fonts/fonts.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	urls := regexp.MustCompile(`url\(\s*["']?([^"')]+)["']?\s*\)`).FindAllStringSubmatch(string(css), -1)
+	if len(urls) == 0 {
+		t.Fatal("fonts.css has no url()")
+	}
+	dirs := map[string]bool{}
+	for _, m := range urls {
+		if strings.Contains(m[1], "://") || strings.HasPrefix(m[1], "/") {
+			t.Errorf("url %q is not relative", m[1])
+			continue
+		}
+		if _, err := os.Stat(filepath.Join("app/fonts", m[1])); err != nil {
+			t.Errorf("url %q: %v", m[1], err)
+		}
+		dirs[filepath.Dir(m[1])] = true
+	}
+	for d := range dirs {
+		if _, err := os.Stat(filepath.Join("app/fonts", d, "OFL.txt")); err != nil {
+			t.Errorf("%s: %v", d, err)
+		}
+	}
+	if !strings.Contains(string(css), "font-display: swap") {
+		t.Error("fonts.css lacks font-display: swap")
 	}
 }
 
