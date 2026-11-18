@@ -22,6 +22,7 @@ const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, 
 const DATA_FILES = ["data.js", "board.js", "steps.js", "jobs.js"];
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const THREE = path.join(HERE, "node_modules/three/build/three.min.js");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const loadJSON = (f) => JSON.parse(readFileSync(path.join(HERE, f), "utf8"));
 const fail = (msg) => { console.error(msg); process.exit(1); };
 
@@ -77,10 +78,12 @@ function startServe(protoDir, extra = []) {
 }
 
 // Routes: the prototype's two CDN hosts are answered from disk; every other off-origin request is aborted.
-async function route(ctx, side, origin, protoOrigin, rec) {
+async function route(ctx, side, origin, protoOrigin, rec, live) {
   const fonts = readFileSync(path.join(ROOT, "internal/ui/app/fonts/fonts.css"), "utf8");
   const three = readFileSync(THREE);
-  await ctx.route("**/*", async (r) => {
+  // Live: the page's own requests (hundreds of step replays) go straight to the stub, not through this handler.
+  const match = live ? (u) => u.origin !== origin || u.pathname === "/favicon.ico" : () => true;
+  await ctx.route((u) => match(u), async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === origin) {
       if (u.pathname === "/favicon.ico") return r.fulfill({ status: 204 });
@@ -112,7 +115,11 @@ function watch(page, side, rec, live) {
     rec.errors.push("console error: " + m.text().slice(0, 200));
   });
   page.on("pageerror", (e) => rec.errors.push("pageerror: " + String(e.message || e).slice(0, 200)));
-  page.on("requestfailed", (r) => { if (!rec.aborted.has(r.url())) rec.errors.push("request failed: " + r.url() + " " + (r.failure()?.errorText || "")); });
+  page.on("requestfailed", (r) => { if (!rec.aborted.has(r.url()) && !(live && new URL(r.url()).pathname === "/api/events")) rec.errors.push("request failed: " + r.url() + " " + (r.failure()?.errorText || "")); });
+  const counted = (r) => { const p = new URL(r.url()).pathname; return p.startsWith("/api/") && p !== "/api/events"; };
+  page.on("request", (r) => { if (counted(r)) rec.inflight++; });
+  page.on("requestfinished", (r) => { if (counted(r)) rec.inflight--; });
+  page.on("requestfailed", (r) => { if (counted(r)) rec.inflight--; });
   page.on("response", (r) => { if (r.status() >= 400 && !(live && r.status() === 404 && expected404(r.url()))) rec.errors.push("response " + r.status() + ": " + r.url()); });
   page.on("request", (r) => { if (side === "page" && !live && new URL(r.url()).pathname.startsWith("/api/")) rec.errors.push("/api request in fixture mode: " + r.url()); });
 }
@@ -168,17 +175,26 @@ const clickSel = ({ sel, nth }) => {
   return !!el;
 };
 
-// Live mode: the fake clock moves in 50 ms steps, with real pauses for the network, until the page has nothing in
-// flight (live.settled(), two checks in a row). Returns the fake ms it took, so the caller can keep the timeline.
+// Live mode: waits, with the fake clock stopped, until no /api request (the event stream apart) has been in flight for 80 ms.
+async function drain(page, rec, maxMs = 15000) {
+  let calm = 0;
+  for (let t = 0; t < maxMs && calm < 2; t += 40) {
+    await sleep(40);
+    calm = rec.inflight === 0 ? calm + 1 : 0;
+  }
+}
+
+// Live mode: the fake clock moves in 10 ms steps, with short real pauses for the network, until the page has nothing
+// in flight (live.settled(), two checks in a row). Returns the fake ms it took, so the caller can keep the timeline.
 async function settle(page, maxMs = 8000) {
   let spent = 0, calm = 0;
   while (spent < maxMs) {
-    await new Promise((r) => setTimeout(r, 70));
+    await sleep(25);
     const ok = await page.evaluate(() => typeof window.TYSON_SETTLED !== "function" || !!window.TYSON_SETTLED());
     calm = ok ? calm + 1 : 0;
     if (calm >= 2) break;
-    await page.clock.runFor(50);
-    spent += 50;
+    await page.clock.runFor(10);
+    spent += 10;
   }
   return spent;
 }
@@ -189,9 +205,9 @@ async function settle(page, maxMs = 8000) {
 async function session(browser, side, origin, protoOrigin, fixture, screen, vp, masksFor, opts = {}) {
   const live = !!opts.live;
   const T0 = Date.now(); const lap = (m) => process.env.PARITY_TRACE && process.stderr.write(`  [${side} ${screen.id}@${vp.width}] ${m} +${Date.now() - T0} ms\n`);
-  const rec = { errors: [], warnings: [], aborted: new Set() };
+  const rec = { errors: [], warnings: [], aborted: new Set(), inflight: 0 };
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, reducedMotion: "no-preference" });
-  await route(ctx, side, origin, protoOrigin, rec);
+  await route(ctx, side, origin, protoOrigin, rec, live);
   const page = await placed(ctx);
   watch(page, side, rec, live);
   await page.clock.install({ time: fixture.SNAP.at - 20000 });
@@ -210,14 +226,17 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
   }
   lap("ready");
   const out = { side, frames: [], errors: rec.errors, warnings: rec.warnings, notes: [], extra: null };
-  // Live: the time the page spent fetching (settle) is fake time already gone; the next runs are shortened by it, so
-  // both legs capture at the same fake instants.
-  let debt = live ? await settle(page) : 0;
+  // Live: after every clock move the page's fetches finish in real time with the fake clock stopped (drain), so both
+  // legs capture at the same fake instants.
+  if (live) await drain(page, rec);
+  // runFor lets real network replies in between fake timers, so a long run is not repeatable on a live page: it moves in
+  // 250 ms steps (live.js's redraw gap) with a drain after each.
   const run = async (ms) => {
-    const want = Math.max(0, ms - debt);
-    debt = Math.max(0, debt - ms);
-    if (want > 0) await page.clock.runFor(want);
-    if (live) debt += await settle(page);
+    if (!live) { if (ms > 0) await page.clock.runFor(ms); return; }
+    for (let left = ms; left > 0; left -= 250) {
+      await page.clock.runFor(Math.min(250, left));
+      await drain(page, rec);
+    }
   };
   const times = screen.times;
   if (screen.nav || screen.actions.length) {
@@ -233,7 +252,7 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     }
     void target;
   }
-  if (opts.after) out.extra = await opts.after({ page, run, rec, origin });
+  if (opts.after) out.extra = await opts.after({ page, run, rec, origin, settle: () => settle(page) });
   let prev = 0;
   for (let i = 0; i < times.length; i++) {
     await run(times[i] - prev);
@@ -256,7 +275,7 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
         frame.wins.push({ id, png, rect: { x: 0, y: 0, w: rect.w, h: rect.h } });
       }
     }
-    lap("frame " + times[i]);
+    lap("frame " + times[i] + (process.env.PARITY_TRACE === "2" ? " anims " + info.anims.join(",") : ""));
     out.frames.push(frame);
   }
   lap("done");
@@ -265,7 +284,6 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
 }
 
 // ---- the extra legs (live mode on a stub api, or hostile data in fixture mode) ----
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const post = (origin, p) => fetch(origin + p, { method: "POST" }).then((r) => { if (!r.ok) throw new Error(`POST ${p} -> ${r.status}`); });
 const VP0 = VIEWPORTS[0];
 const noMasks = () => [];
@@ -287,7 +305,7 @@ const hostileProbe = () => ({
 });
 
 // The soak: 50 loop events, 20 s of fake time; renderers, console and the open detail pane.
-const soakAfter = (origin) => async ({ page, run }) => {
+const soakAfter = (origin) => async ({ page, run, settle }) => {
   await page.evaluate(() => {
     const e = document.getElementById("w-detail");
     if (!e || getComputedStyle(e).display === "none") { const t = document.querySelector("[data-loop]"); if (t) t.click(); }
@@ -297,6 +315,7 @@ const soakAfter = (origin) => async ({ page, run }) => {
   const title0 = await title();
   await post(origin, "/__stub/emit");
   for (let i = 0; i < 40; i++) await run(500);
+  await settle();
   const t = await page.evaluate(() => {
     const vis = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none";
     return { gl: typeof window.TYSON_GL_LIVE === "function" ? window.TYSON_GL_LIVE() : -1, canvases: [...document.querySelectorAll("canvas")].filter(vis).length };
@@ -305,7 +324,7 @@ const soakAfter = (origin) => async ({ page, run }) => {
 };
 
 // The drop: the stream ends once; the page says so, comes back, and no loop row is doubled.
-const dropAfter = (origin, uplink) => async ({ page, run }) => {
+const dropAfter = (origin, uplink) => async ({ page, run, settle }) => {
   const why = [];
   const up = () => page.evaluate(() => (document.querySelector(".uplink") || { innerText: "" }).innerText);
   const rows = () => page.evaluate(() => [...document.querySelectorAll(".lrow .lw")].map((e) => e.textContent));
@@ -324,6 +343,7 @@ const dropAfter = (origin, uplink) => async ({ page, run }) => {
   // The reconnected stream delivers: an emit changes a row.
   await post(origin, "/__stub/emit");
   for (let i = 0; i < 12; i++) await run(500);
+  await settle();
   const after = await rows();
   const dup = duplicates(after);
   if (dup.length) why.push("loop rows appear twice: " + dup.join(" | ").slice(0, 160));
