@@ -158,3 +158,20 @@ export function soakFailures(p) {
 }
 
 export const duplicates = (xs) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];
+
+// screens.json "asserts": [{sel, texts}] (the matching elements' texts, in order, equal) or [{sel, contains}] (each
+// string is a substring of some matching element's text). `got` maps each sel to those texts. Returns the failures.
+export function assertFailures(asserts, got) {
+  const out = [];
+  for (const a of asserts || []) {
+    const have = (got && got[a.sel]) || [];
+    if (!have.length) { out.push(`${a.sel}: no matching element`); continue; }
+    if (a.texts) {
+      if (have.length !== a.texts.length || a.texts.some((t, i) => have[i] !== t)) out.push(`${a.sel}: want [${a.texts.join(" | ")}], got [${have.join(" | ")}]`);
+    }
+    for (const c of a.contains || []) {
+      if (!have.some((t) => t.includes(c))) out.push(`${a.sel}: no element contains "${c}" (got [${have.join(" | ")}])`);
+    }
+  }
+  return out;
+}

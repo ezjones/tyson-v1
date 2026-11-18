@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { LIMITS, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, maskApplies, navLabel, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
+import { LIMITS, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, assertFailures, maskApplies, navLabel, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
@@ -281,6 +281,10 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     lap("frame " + times[i] + (process.env.PARITY_TRACE === "2" ? " anims " + info.anims.join(",") : ""));
     out.frames.push(frame);
   }
+  if (opts.asserts && screen.asserts && screen.asserts.length) {
+    const got = await page.evaluate((sels) => Object.fromEntries(sels.map((s) => [s, [...document.querySelectorAll(s)].map((e) => e.textContent.trim())])), screen.asserts.map((a) => a.sel));
+    out.assertFails = assertFailures(screen.asserts, got);
+  }
   lap("done");
   await ctx.close();
   return out;
@@ -480,7 +484,7 @@ async function main() {
       const [A, B, P, L] = await Promise.all([
         withBrowser((b) => session(b, "proto", serve.proto, serve.proto, fixture, s, vp, probeMasks)),
         withBrowser((b) => session(b, "proto", serve.proto, serve.proto, fixture, s, vp, probeMasks)),
-        parity ? withBrowser((b) => session(b, "page", serve.page, serve.proto, fixture, s, vp, probeMasks)) : null,
+        parity ? withBrowser((b) => session(b, "page", serve.page, serve.proto, fixture, s, vp, probeMasks, { asserts: true })) : null,
         live ? withBrowser((b) => session(b, "page", liveStub.page, serve.proto, fixture, s, vp, probeMasks, { live: true })) : null,
       ]);
       const res = [];
@@ -489,6 +493,7 @@ async function main() {
         const why = pageProblems(sess);
         if (why.length) res.push({ line: `FAIL  ${label}  ${s.id}@${vp.width}x${vp.height}  ${why.join("; ")}`, ok: false });
       }
+      if (P && P.assertFails && P.assertFails.length) res.push({ line: `FAIL  asserts  ${s.id}@${vp.width}x${vp.height}  ${P.assertFails.join("; ")}`, ok: false });
       for (let i = 0; i < A.frames.length; i++) {
         const t = s.times[i], name = frameName(s.id, vp.width, vp.height, t);
         const jobsC = [["self", A.frames[i], B.frames[i], "self/" + name, "fixture"]];
