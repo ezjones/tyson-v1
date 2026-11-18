@@ -98,8 +98,8 @@ func get(h http.Handler, path string) *httptest.ResponseRecorder {
 }
 
 func TestUICSPHeader(t *testing.T) {
-	h := Handler("/os/")
-	for _, p := range []string{"/os", "/os/", "/os/static/main.js", "/os/static/icons/gate.svg"} {
+	h := Handler()
+	for _, p := range []string{"/", "/static/main.js", "/static/icons/gate.svg"} {
 		w := get(h, p)
 		if w.Code != 200 {
 			t.Errorf("%s = %d", p, w.Code)
@@ -118,16 +118,16 @@ func TestUICSPHeader(t *testing.T) {
 }
 
 func TestUIServesAssets(t *testing.T) {
-	h := Handler("/os/")
+	h := Handler()
 	cases := []struct{ path, typ, body string }{
-		{"/os", "text/html", "TYSON//OS"},
-		{"/os/static/index.html", "text/html", "main.js"},
-		{"/os/static/main.js", "text/javascript", "TYSON//OS"},
-		{"/os/static/html.js", "text/javascript", "export"},
-		{"/os/static/icons/gate.svg", "image/svg+xml", "<svg"},
-		{"/os/static/vendor/three/three.module.min.js", "text/javascript", "import"},
-		{"/os/static/fonts/fonts.css", "text/css", "@font-face"},
-		{"/os/static/fonts/titillium-web/titillium-web-latin-400-normal.woff2", "font/woff2", "wOF2"},
+		{"/", "text/html", "TYSON//OS"},
+		{"/static/index.html", "text/html", "main.js"},
+		{"/static/main.js", "text/javascript", "TYSON//OS"},
+		{"/static/html.js", "text/javascript", "export"},
+		{"/static/icons/gate.svg", "image/svg+xml", "<svg"},
+		{"/static/vendor/three/three.module.min.js", "text/javascript", "import"},
+		{"/static/fonts/fonts.css", "text/css", "@font-face"},
+		{"/static/fonts/titillium-web/titillium-web-latin-400-normal.woff2", "font/woff2", "wOF2"},
 	}
 	for _, c := range cases {
 		w := get(h, c.path)
@@ -142,11 +142,11 @@ func TestUIServesAssets(t *testing.T) {
 			t.Errorf("%s body lacks %q", c.path, c.body)
 		}
 	}
-	if w := get(h, "/os/static/nope.js"); w.Code != 404 {
+	if w := get(h, "/static/nope.js"); w.Code != 404 {
 		t.Errorf("missing asset = %d, want 404", w.Code)
 	}
 	if w := get(h, "/elsewhere"); w.Code != 404 {
-		t.Errorf("outside prefix = %d, want 404", w.Code)
+		t.Errorf("unknown path = %d, want 404", w.Code)
 	}
 }
 
@@ -225,8 +225,8 @@ func TestUINodeTests(t *testing.T) {
 }
 
 func TestUIFavicon(t *testing.T) {
-	h := Handler("/os/")
-	for _, p := range []string{"/favicon.ico", "/os/static/favicon.svg"} {
+	h := Handler()
+	for _, p := range []string{"/favicon.ico", "/static/favicon.svg"} {
 		w := get(h, p)
 		if w.Code != 200 {
 			t.Errorf("%s = %d, want 200", p, w.Code)
@@ -242,8 +242,48 @@ func TestUIFavicon(t *testing.T) {
 			t.Errorf("%s lacks nosniff", p)
 		}
 	}
-	w := get(h, "/os")
+	w := get(h, "/")
 	if !strings.Contains(w.Body.String(), `rel="icon"`) {
 		t.Error("index.html has no <link rel=icon>")
+	}
+}
+
+func TestUIRedirects(t *testing.T) {
+	h := Handler()
+	for _, c := range []struct{ from, to string }{
+		{"/?loop=rcache%2Fm3-kit%4020261114-225448", "/#/loops/rcache%2Fm3-kit@20261114-225448"},
+		{"/?loop=a%20b%23c", "/#/loops/a%20b%23c"},
+		{"/?view=log", "/#/log"},
+		{"/os", "/"},
+		{"/os/", "/"},
+	} {
+		w := get(h, c.from)
+		if w.Code != http.StatusFound || w.Header().Get("Location") != c.to {
+			t.Errorf("%s = %d %q, want 302 %q", c.from, w.Code, w.Header().Get("Location"), c.to)
+		}
+	}
+	if w := get(h, "/?state=need"); w.Code != 200 {
+		t.Errorf("/?state=need = %d, want the index", w.Code)
+	}
+}
+
+func TestIndexUsesRootStaticPaths(t *testing.T) {
+	w := get(Handler(), "/")
+	if strings.Contains(w.Body.String(), "/os/") {
+		t.Error("index.html still names /os/")
+	}
+	appFiles(t, func(rel string, b []byte) {
+		if strings.HasPrefix(rel, "vendor/") || strings.HasSuffix(rel, ".test.mjs") {
+			return
+		}
+		if strings.Contains(string(b), "/os/static") {
+			t.Errorf("%s still names /os/static", rel)
+		}
+	})
+}
+
+func TestOldWebPackageGone(t *testing.T) {
+	if _, err := os.Stat(filepath.Join("..", "web")); !os.IsNotExist(err) {
+		t.Errorf("internal/web still exists (err %v)", err)
 	}
 }

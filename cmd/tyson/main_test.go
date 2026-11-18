@@ -133,8 +133,8 @@ func TestHubHandlerServesPage(t *testing.T) {
 	if w := get("/", "127.0.0.1:7433"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
 		t.Errorf("/ = %d %q, want 200 text/html", w.Code, w.Header().Get("Content-Type"))
 	}
-	if w := get("/static/page.js", "127.0.0.1:7433"); w.Code != 200 {
-		t.Errorf("/static/page.js = %d, want 200", w.Code)
+	if w := get("/static/main.js", "127.0.0.1:7433"); w.Code != 200 {
+		t.Errorf("/static/main.js = %d, want 200", w.Code)
 	}
 	if w := get("/api/loops", "127.0.0.1:7433"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
 		t.Errorf("/api/loops = %d %q, want 200 json", w.Code, w.Header().Get("Content-Type"))
@@ -316,7 +316,7 @@ func TestHubHandlerWiresRunnerSwitch(t *testing.T) {
 	}
 }
 
-func TestHubHandlerServesOS(t *testing.T) {
+func TestHubHandlerServesUI(t *testing.T) {
 	hosts := api.NewHostSet()
 	hosts.Allow("127.0.0.1:7433")
 	h := hubHandler(emptySrc{}, nil, nil, nil, hosts, nil, nil, nil)
@@ -327,19 +327,29 @@ func TestHubHandlerServesOS(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	if w := do("GET", "/os", "127.0.0.1:7433"); w.Code != 200 || !strings.Contains(w.Body.String(), "TYSON//OS") {
-		t.Errorf("/os = %d", w.Code)
+	if w := do("GET", "/", "127.0.0.1:7433"); w.Code != 200 || !strings.Contains(w.Body.String(), "TYSON//OS") ||
+		!strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'self'") {
+		t.Errorf("/ = %d, want the new index with the CSP", w.Code)
 	}
-	if w := do("GET", "/os/static/main.js", "127.0.0.1:7433"); w.Code != 200 {
-		t.Errorf("/os/static/main.js = %d", w.Code)
+	if w := do("GET", "/static/main.js", "127.0.0.1:7433"); w.Code != 200 {
+		t.Errorf("/static/main.js = %d", w.Code)
 	}
-	if w := do("GET", "/os", "evil.test"); w.Code == 200 {
-		t.Errorf("/os with a foreign Host = %d, want refused", w.Code)
+	if w := do("GET", "/favicon.ico", "127.0.0.1:7433"); w.Code != 200 {
+		t.Errorf("/favicon.ico = %d", w.Code)
 	}
-	if w := do("POST", "/os", "127.0.0.1:7433"); w.Code == 200 {
-		t.Errorf("POST /os = %d, want refused", w.Code)
+	if w := do("GET", "/?loop=x%2Fy", "127.0.0.1:7433"); w.Code != 302 || w.Header().Get("Location") != "/#/loops/x%2Fy" {
+		t.Errorf("/?loop= = %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if w := do("GET", "/", "127.0.0.1:7433"); w.Code != 200 {
-		t.Errorf("/ = %d", w.Code)
+	if w := do("GET", "/os", "127.0.0.1:7433"); w.Code != 302 || w.Header().Get("Location") != "/" {
+		t.Errorf("/os = %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := do("GET", "/", "evil.test"); w.Code == 200 {
+		t.Errorf("/ with a foreign Host = %d, want refused", w.Code)
+	}
+	if w := do("POST", "/", "127.0.0.1:7433"); w.Code == 200 || w.Code == 302 {
+		t.Errorf("POST / = %d, want refused", w.Code)
+	}
+	if w := do("GET", "/api/loops", "127.0.0.1:7433"); w.Code != 200 {
+		t.Errorf("/api/loops = %d", w.Code)
 	}
 }
