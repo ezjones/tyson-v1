@@ -70,6 +70,12 @@ func TestUINoOutsideURLs(t *testing.T) {
 		if strings.HasPrefix(rel, "vendor/") && strings.HasPrefix(base, "LICENSE") {
 			return
 		}
+		if strings.HasPrefix(rel, "fonts/") && base == "OFL.txt" {
+			return // license text
+		}
+		if strings.HasPrefix(rel, "vendor/") && strings.HasSuffix(rel, ".js") {
+			return // vendored three.js: URLs in comments and doc strings, it fetches nothing
+		}
 		for _, m := range urlRE.FindAllString(string(b), -1) {
 			// the SVG namespace names a format, it is never fetched
 			if strings.HasSuffix(rel, ".svg") && m == "http://www.w3.org/2000/svg" {

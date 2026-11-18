@@ -1,0 +1,140 @@
+@font-face {
+  font-family: "Titillium Web";
+  font-style: normal;
+  font-weight: 200;
+  font-display: swap;
+  src: url("titillium-web/titillium-web-latin-200-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Titillium Web";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("titillium-web/titillium-web-latin-300-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Titillium Web";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("titillium-web/titillium-web-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Titillium Web";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("titillium-web/titillium-web-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Oxanium";
+  font-style: normal;
+  font-weight: 200;
+  font-display: swap;
+  src: url("oxanium/oxanium-latin-200-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Oxanium";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("oxanium/oxanium-latin-300-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Oxanium";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("oxanium/oxanium-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Oxanium";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("oxanium/oxanium-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("chakra-petch/chakra-petch-latin-300-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("chakra-petch/chakra-petch-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("chakra-petch/chakra-petch-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("rajdhani/rajdhani-latin-300-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("rajdhani/rajdhani-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("rajdhani/rajdhani-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Jura";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("jura/jura-latin-300-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Jura";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("jura/jura-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Jura";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("jura/jura-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("jetbrains-mono/jetbrains-mono-latin-300-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("jetbrains-mono/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Share Tech Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("share-tech-mono/share-tech-mono-latin-400-normal.woff2") format("woff2");
+}

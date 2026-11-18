@@ -1,0 +1,4 @@
+html, body { margin: 0; background: #05090b; color: #cfe; font-family: "Titillium Web", sans-serif; font-weight: 300; }
+#app { padding: 24px; letter-spacing: 0.12em; }
+#app h1 { font-weight: 600; margin: 0 0 12px; }
+#wire { display: block; width: 240px; height: 240px; }

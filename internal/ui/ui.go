@@ -5,6 +5,7 @@ package ui
 import (
 	"embed"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -12,6 +13,13 @@ import (
 
 //go:embed app
 var appFS embed.FS
+
+// The host's mime tables may lack these; the page needs them exact under nosniff.
+func init() {
+	mime.AddExtensionType(".woff2", "font/woff2")
+	mime.AddExtensionType(".js", "text/javascript; charset=utf-8")
+	mime.AddExtensionType(".css", "text/css; charset=utf-8")
+}
 
 const csp = "default-src 'self'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; " +
 	"script-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
