@@ -117,20 +117,21 @@
     "task": 6
   },
   {
-    "id": "breaker-pulse",
-    "sel": ".alrt .apl",
+    "id": "needs",
+    "sel": "#w-brief .now > .h, #w-brief .now > .alrt, #w-brief .now > .q, #w-brief .now > .qmore, #w-brief .now > .lnote",
     "screens": [
       "home"
     ],
-    "why": "pulse phase restarts on live redraw; the card becomes the empty one in Task 7, which removes this mask",
-    "task": 6,
-    "leg": "live",
-    "viewports": [
-      390
+    "why": "Needs-you groups: the fixture has no /api/needs issues and the prototype's groups are samples; the breaker card is the empty one",
+    "task": 7
+  },
+  {
+    "id": "fstat",
+    "sel": "#fstat",
+    "screens": [
+      "home"
     ],
-    "times": [
-      7000
-    ],
-    "pad": 14
+    "why": "World readout: the page draws the real counts, the prototype its sample line",
+    "task": 7
   }
 ]

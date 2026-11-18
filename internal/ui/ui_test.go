@@ -356,6 +356,7 @@ func TestUIFixtureNotServed(t *testing.T) {
 func TestUINoPrototypeFakes(t *testing.T) {
 	fakes := []string{
 		"13 NEED YOU", "13 need you", "ask me anything", "runner2 · 1 runner on", "10*3600", "breakerToast",
+		"Ruling: a ‘not a card’", "ERR 845", "twemoji", "Q.decide",
 	}
 	appFiles(t, func(rel string, b []byte) {
 		if strings.HasSuffix(rel, ".test.mjs") || strings.HasPrefix(rel, "vendor/") {

@@ -54,3 +54,19 @@ test("masks.json: Task 6's named masks", () => {
   assert.deepEqual(by["title-work"].screens, ["work", "work-item"]);
   assert.deepEqual(by["title-learning"].screens, ["learning", "learning-commits"]);
 });
+
+test("masks.json: Task 7's masks, and the temporary breaker-pulse mask is gone", () => {
+  const masks = JSON.parse(readFileSync(fileURLToPath(new URL("./masks.json", import.meta.url)), "utf8"));
+  const by = Object.fromEntries(masks.map((m) => [m.id, m]));
+  assert.equal(by["breaker-pulse"], undefined);
+  for (const [id, sel] of [
+    ["needs", "#w-brief .now > .h, #w-brief .now > .alrt, #w-brief .now > .q, #w-brief .now > .qmore, #w-brief .now > .lnote"],
+    ["fstat", "#fstat"],
+  ]) {
+    assert.ok(by[id], "mask " + id);
+    assert.equal(by[id].sel, sel, id);
+    assert.equal(String(by[id].task), "7", id);
+    assert.ok(by[id].why.trim() !== "", id);
+    assert.deepEqual(by[id].screens, ["home"], id);
+  }
+});

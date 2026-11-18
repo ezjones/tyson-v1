@@ -260,3 +260,71 @@ test("reselect finds an id that moved and falls back when it vanished", () => {
   assert.equal(reselect([], "a", 0), 0);
   assert.equal(reselect(null, "a", 5), 5);
 });
+
+// needsGroups(NEEDS, loops, at) -> [{title, items, empty, more, rest, count}]  (pure; R.needs draws it)
+//  NEEDS = /api/needs {loops:[{id,repo,scope,state,item,title,ask,note,since(ms)}], issues:[{repo,number,title,url,updatedAt}]}
+//  loops = the loop list (state, repo, scope, step, since in ms); at = now in ms.
+//  Three groups in order: Decide, Waiting on you, Ready to land. A row is [title, sub, agoText] (the prototype's q[0..2]).
+//  items = the first 3 rows; more = hidden count (render "+N more"); rest = the hidden rows; count = all rows.
+//  agoText is the prototype's: minutes under an hour "5m", else "1h 05m".
+import { needsGroups } from "./live.js";
+
+const MIN = 60000;
+const waitLoop = (i) => ({ id: "l" + i, repo: "r" + i, scope: "s" + i, state: "needs-you", item: "r" + i + "#" + i, title: "T" + i, ask: "A" + i, note: "", since: 1e9 - 5 * MIN });
+const doneLoop = (i) => ({ id: "d" + i, repo: "tyson-loop", scope: "phase " + i, state: "done", step: 4 + i, since: 1e9 - 65 * MIN });
+const AT = 1e9;
+
+test("needsGroups: Decide is always the Pipeline placeholder", () => {
+  for (const n of [0, 3, 7]) {
+    const g = needsGroups({ loops: Array.from({ length: n }, (_, i) => waitLoop(i)), issues: [] }, [], AT);
+    assert.deepEqual(g.map((x) => x.title), ["Decide", "Waiting on you", "Ready to land"]);
+    assert.equal(g[0].empty, "Comes with Pipeline (#52).");
+    assert.deepEqual(g[0].items, []);
+  }
+});
+
+test("needsGroups: Waiting on you gives the empty text for 0, 3 rows for 3, 3 rows and +4 more for 7", () => {
+  const w = (n) => needsGroups({ loops: Array.from({ length: n }, (_, i) => waitLoop(i)), issues: [] }, [], AT)[1];
+  assert.equal(w(0).empty, "Nothing waits on you.");
+  assert.equal(w(0).items.length, 0);
+  assert.equal(w(3).items.length, 3);
+  assert.equal(w(3).more, 0);
+  assert.equal(w(7).items.length, 3);
+  assert.equal(w(7).more, 4);
+  assert.equal(w(7).rest.length, 4);
+  assert.equal(w(7).count, 7);
+  assert.equal(w(1).items[0][2], "5m");
+});
+
+test("needsGroups: Waiting on you lists the loops first, then the issues", () => {
+  const g = needsGroups({
+    loops: [waitLoop(1)],
+    issues: [{ repo: "ezjones/tyson-loop", number: 9, title: "Fix it", url: "https://example.test/9", updatedAt: new Date(1e9 - 125 * MIN).toISOString() }],
+  }, [], AT)[1];
+  assert.equal(g.items.length, 2);
+  assert.ok(g.items[0].join(" ").includes("r1"));
+  assert.equal(g.items[1][0], "Fix it");
+  assert.ok(g.items[1][1].includes("tyson-loop") && g.items[1][1].includes("#9"));
+  assert.equal(g.items[1][2], "2h 05m");
+});
+
+test("needsGroups: Ready to land is the loops in state done", () => {
+  const loops = [{ ...waitLoop(1), step: 2 }, doneLoop(0), doneLoop(1)];
+  const g = needsGroups({ loops: [], issues: [] }, loops, AT)[2];
+  assert.equal(g.items.length, 2);
+  assert.deepEqual(g.items[0], ["tyson-loop · phase 0", "4 steps", "1h 05m"]);
+  assert.equal(g.items[1][1], "5 steps");
+  const none = needsGroups({ loops: [], issues: [] }, [waitLoop(1)], AT)[2];
+  assert.equal(none.empty, "Nothing to land.");
+  assert.deepEqual(none.items, []);
+  const seven = needsGroups({ loops: [], issues: [] }, Array.from({ length: 7 }, (_, i) => doneLoop(i)), AT)[2];
+  assert.equal(seven.items.length, 3);
+  assert.equal(seven.more, 4);
+});
+
+test("needsGroups: missing input is the empty frame, never a throw", () => {
+  const g = needsGroups(null, null, AT);
+  assert.equal(g.length, 3);
+  assert.equal(g[1].empty, "Nothing waits on you.");
+  assert.equal(g[2].empty, "Nothing to land.");
+});
