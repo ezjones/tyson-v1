@@ -15,7 +15,7 @@ export function createStore(deps = {}) {
   const clearT = deps.clearTimeout || globalThis.clearTimeout.bind(globalThis);
   const url = deps.url || "/api/events";
 
-  const state = { loops: [], builds: null, board: null, log: [] };
+  const state = { loops: [], builds: null, board: null, needs: null, log: [] };
   const subs = new Set();
   const evs = new Set();
   let status = "live";
@@ -41,10 +41,11 @@ export function createStore(deps = {}) {
 
   // Re-fetch everything. A route that fails keeps its previous data.
   function load() {
-    pending = Promise.all([getJSON("/api/loops").catch(() => null), getJSON("/api/builds").catch(() => null), getJSON("/api/log?limit=500").catch(() => null), getJSON("/api/board").catch(() => null)]).then(([loops, builds, log, board]) => {
+    pending = Promise.all([getJSON("/api/loops").catch(() => null), getJSON("/api/builds").catch(() => null), getJSON("/api/log?limit=500").catch(() => null), getJSON("/api/board").catch(() => null), getJSON("/api/needs").catch(() => null)]).then(([loops, builds, log, board, needs]) => {
       if (Array.isArray(loops)) state.loops = dedupe(loops);
       if (builds && typeof builds === "object") state.builds = builds;
       if (board && typeof board === "object" && !Array.isArray(board)) state.board = board;
+      if (needs && typeof needs === "object" && !Array.isArray(needs)) state.needs = needs;
       if (Array.isArray(log)) state.log = log.slice(-LOG_MAX);
       notify();
     });
@@ -96,6 +97,11 @@ export function createStore(deps = {}) {
         if (!d || typeof d !== "object") return;
         state.builds = d;
         break;
+      case "needs":
+        // data = the whole Needs object {loops, issues}, not wrapped.
+        if (!Array.isArray(m.loops) && !Array.isArray(m.issues)) return;
+        state.needs = m;
+        break;
       case "board": {
         // data = the changed items; merge by (board, id) into the snapshot.
         if (!Array.isArray(d) || !state.board) return;
@@ -126,7 +132,7 @@ export function createStore(deps = {}) {
     if (!running || !ES) return;
     const src = new ES(url);
     es = src;
-    for (const type of ["loop", "step", "log", "builds", "board"]) {
+    for (const type of ["loop", "step", "log", "builds", "board", "needs"]) {
       src.addEventListener(type, (e) => apply({ type, data: e.data }));
     }
     src.addEventListener("open", () => {
