@@ -1,6 +1,6 @@
 // A windowed list: only the rows in view plus an overscan are in the DOM.
 // windowRange is pure; mountList(el, {rowH, overscan, render}) drives a scroll container el
-// (anything with innerHTML, clientHeight, scrollTop and addEventListener, so node can fake it).
+// (anything html.js can mount into, with clientHeight, scrollTop and addEventListener, so node can fake it).
 import { html, mount } from "./html.js";
 
 export function windowRange(total, scrollTop, viewH, rowH, overscan = 6) {
