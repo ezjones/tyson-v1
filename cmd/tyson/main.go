@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ezjones/tyson-loop/internal/api"
+	"github.com/ezjones/tyson-loop/internal/board"
 	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/cli"
 	"github.com/ezjones/tyson-loop/internal/hc"
@@ -123,6 +124,8 @@ func runHub(args []string, stderr io.Writer) int {
 		logf("tyson: runner switch for %d runner(s) from runners.conf", len(cfg))
 	}
 	go poller.Run(ctx)
+	bpoller := board.New(board.GH{}, time.Now, board.Discover(roots, logf))
+	go bpoller.Run(ctx)
 
 	hosts := api.NewHostSet()
 	hosts.SetPort(*port)
@@ -144,7 +147,7 @@ func runHub(args []string, stderr io.Writer) int {
 		}
 		return a, err
 	}
-	err := api.Listen(ctx, hubHandler(mon, poller, rc, hosts), sock, *port, tailnet, logf)
+	err := api.Listen(ctx, hubHandler(mon, poller, rc, bpoller, hosts), sock, *port, tailnet, logf)
 	if errors.Is(err, api.ErrRunning) {
 		fmt.Fprintf(stderr, "tyson: hub already running (%s)\n", sock)
 		return 1
@@ -157,7 +160,7 @@ func runHub(args []string, stderr io.Writer) int {
 }
 
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.
-func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, hosts *api.HostSet) http.Handler {
+func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd api.BoardSource, hosts *api.HostSet) http.Handler {
 	old, os := web.Handler(src, bs), ui.Handler("/os/")
 	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := r.URL.Path; p == "/os" || strings.HasPrefix(p, "/os/") {
@@ -166,7 +169,7 @@ func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, hosts
 		}
 		old.ServeHTTP(w, r)
 	})
-	return api.HandlerFull(src, bs, rc, hosts, page)
+	return api.HandlerWithBoard(src, bs, rc, bd, hosts, page)
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ezjones/tyson-loop/internal/board"
 	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/model"
 	"github.com/ezjones/tyson-loop/internal/monitor"
@@ -30,6 +31,14 @@ type Source interface {
 type BuildsSource interface {
 	Snapshot() builds.Snapshot
 	Subscribe() (<-chan struct{}, func())
+}
+
+// BoardSource is the GitHub Project items the API serves; *board.Poller
+// implements it. The Subscribe channel may drop changes when its reader is
+// slow; the page refetches GET /api/board then, so a drop sends nothing.
+type BoardSource interface {
+	Snapshot() board.Snapshot
+	Subscribe() (<-chan board.Change, func())
 }
 
 // jobsSource is what a builds source offers beyond BuildsSource for the run
@@ -123,6 +132,13 @@ const runnerPrefix = "/api/runners/"
 // another origin cannot send it, and no CORS preflight is ever approved); the
 // unix socket needs neither.
 func HandlerFull(src Source, bs BuildsSource, rc RunnerControl, hosts *HostSet, page ...http.Handler) http.Handler {
+	return HandlerWithBoard(src, bs, rc, nil, hosts, page...)
+}
+
+// HandlerWithBoard is HandlerFull plus a board source: GET /api/board returns
+// its Snapshot and /api/events carries "board" events. A nil bd means no
+// boards: /api/board answers empty arrays and the stream sends none.
+func HandlerWithBoard(src Source, bs BuildsSource, rc RunnerControl, bd BoardSource, hosts *HostSet, page ...http.Handler) http.Handler {
 	started := time.Now()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/loops", func(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +190,7 @@ func HandlerFull(src Source, bs BuildsSource, rc RunnerControl, hosts *HostSet, 
 			serveRunnerAction(w, r, rc)
 		})
 	}
+	mux.HandleFunc("GET /api/board", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, boardSnap(bd)) })
 	mux.HandleFunc("/api/builds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, buildsSnap(bs)) })
 	mux.HandleFunc("GET /api/builds/runs", func(w http.ResponseWriter, r *http.Request) {
 		out := []builds.Run{}
@@ -202,7 +219,7 @@ func HandlerFull(src Source, bs BuildsSource, rc RunnerControl, hosts *HostSet, 
 		}
 		writeJSON(w, jobs)
 	})
-	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src, bs) })
+	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src, bs, bd) })
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		loops := src.Snapshot()
 		repos := map[string]struct{}{}
@@ -277,6 +294,16 @@ func buildsSnap(bs BuildsSource) builds.Snapshot {
 	return bs.Snapshot()
 }
 
+func boardSnap(bd BoardSource) board.Snapshot {
+	var s board.Snapshot
+	if bd != nil {
+		s = bd.Snapshot()
+	}
+	s.Boards = nonNil(s.Boards)
+	s.Items = nonNil(s.Items)
+	return s
+}
+
 func nonNil[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -298,7 +325,7 @@ func writeJSONStatus(w http.ResponseWriter, code int, v any) {
 	w.Write(b)
 }
 
-func serveSSE(w http.ResponseWriter, r *http.Request, src Source, bs BuildsSource) {
+func serveSSE(w http.ResponseWriter, r *http.Request, src Source, bs BuildsSource, bd BoardSource) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -311,6 +338,12 @@ func serveSSE(w http.ResponseWriter, r *http.Request, src Source, bs BuildsSourc
 		var bcancel func()
 		bch, bcancel = bs.Subscribe()
 		defer bcancel()
+	}
+	var dch <-chan board.Change // nil blocks forever: no boards, no events
+	if bd != nil {
+		var dcancel func()
+		dch, dcancel = bd.Subscribe()
+		defer dcancel()
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
@@ -332,6 +365,17 @@ func serveSSE(w http.ResponseWriter, r *http.Request, src Source, bs BuildsSourc
 				continue
 			}
 			fmt.Fprintf(w, "event: builds\ndata: %s\n\n", b)
+		case c, ok := <-dch:
+			if !ok {
+				dch = nil
+				continue
+			}
+			b, err := json.Marshal(map[string]any{"loop": "", "data": map[string]any{
+				"board": c.Board, "items": nonNil(c.Items), "removed": nonNil(c.Removed)}})
+			if err != nil {
+				continue
+			}
+			fmt.Fprintf(w, "event: board\ndata: %s\n\n", b)
 		case ev, ok := <-ch:
 			if !ok {
 				return
