@@ -61,4 +61,8 @@
     window.requestAnimationFrame(tick);
   };
   document.addEventListener("DOMContentLoaded", () => window.requestAnimationFrame(tick));
+  // The fake clock is paused while the page loads, so rAF never fires and a CSS animation that starts then
+  // would run on real time and, if the load is slow, finish (and vanish) before its first sweep. A
+  // DOM-change observer (real-time microtask) pauses every new animation at birth instead.
+  document.addEventListener("DOMContentLoaded", () => new MutationObserver(sweep).observe(document.documentElement, { subtree: true, childList: true, attributes: true }));
 })();
