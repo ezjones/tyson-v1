@@ -1,6 +1,8 @@
 package monitor
 
 import (
+	"path/filepath"
+	"strings"
 	"context"
 	"testing"
 	"time"
@@ -78,5 +80,40 @@ func TestSpendNothingKnownIsEmpty(t *testing.T) {
 	s := mon.Spend()
 	if s.Repos == nil || len(s.Repos) != 0 {
 		t.Fatalf("%+v", s)
+	}
+}
+
+func TestIgnoreLeavesRepoOutOfSpendButNotLoops(t *testing.T) {
+	m := newMachine(t)
+	m.roots.ConfigDir = filepath.Join(filepath.Dir(m.roots.GitRepos), "cfg")
+	m.write(filepath.Join(m.roots.ConfigDir, "tyson", "ignore.conf"), "atlas\n")
+	for _, repo := range []string{"atlas", "shimmer"} {
+		id := m.runID(time.Hour)
+		dir := m.run(repo, id,
+			startLine(repo, id, "all"),
+			"step-loop: step 1 on #1 (Task 1: a), coordinator opus, started 10:01",
+			"step-loop: step 1 ended 10:09, rc=0, cost $1.00: LOOP: CONTINUE")
+		m.age(dir, time.Minute)
+	}
+	mon := New(m.roots, m.cache(nil), "")
+	if err := mon.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range mon.Spend().Repos {
+		names = append(names, r.Repo)
+	}
+	if strings.Join(names, " ") != "shimmer" {
+		t.Errorf("spend repos = %v, want [shimmer]", names)
+	}
+	// Loops are not filtered: the hub is where a loop in an ignored repo is stopped.
+	var inAtlas bool
+	for _, l := range mon.Snapshot() {
+		if strings.Contains(l.Repo, "atlas") {
+			inAtlas = true
+		}
+	}
+	if !inAtlas {
+		t.Errorf("loop in ignored repo missing from Snapshot: %+v", mon.Snapshot())
 	}
 }

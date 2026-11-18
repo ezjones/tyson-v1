@@ -1,6 +1,8 @@
 package paths
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -135,5 +137,40 @@ func TestDefaultConfigDir(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	if got := Default().ConfigDir; got != "/home/x/.config" {
 		t.Errorf("ConfigDir = %q", got)
+	}
+}
+
+func TestLoadIgnore(t *testing.T) {
+	dir := t.TempDir()
+	roots := Roots{ConfigDir: filepath.Join(dir, "cfg")}
+	var logged []string
+	logf := func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) }
+
+	// Missing file: nothing ignored, nothing logged.
+	if LoadIgnore(roots, logf)("anything") || len(logged) != 0 {
+		t.Fatalf("missing file ignored something or logged: %v", logged)
+	}
+
+	p := filepath.Join(roots.ConfigDir, "tyson", "ignore.conf")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "# a comment\n\n  docs_atlas  \nshine # trailing\na/b\n..\n.\ntwo words\n"
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ig := LoadIgnore(roots, logf)
+	for _, n := range []string{"docs_atlas", "shimmer"} {
+		if !ig(n) {
+			t.Errorf("%q not ignored", n)
+		}
+	}
+	for _, n := range []string{"mediakit", "a", "b", "a/b", "..", ".", "two", "words", "comment", ""} {
+		if ig(n) {
+			t.Errorf("%q ignored", n)
+		}
+	}
+	if len(logged) != 4 {
+		t.Errorf("want 4 bad lines logged, got %d: %v", len(logged), logged)
 	}
 }

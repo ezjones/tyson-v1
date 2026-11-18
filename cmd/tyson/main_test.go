@@ -353,3 +353,22 @@ func TestHubHandlerServesUI(t *testing.T) {
 		t.Errorf("/api/loops = %d", w.Code)
 	}
 }
+
+func TestCommitReposSkipsIgnored(t *testing.T) {
+	roots := paths.Roots{ConfigDir: filepath.Join(t.TempDir(), "cfg")}
+	p := filepath.Join(roots.ConfigDir, "tyson", "ignore.conf")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("atlas\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := commitRepos(roots, []string{"/r/shimmer", "/r/atlas", "/r/mediakit"})
+	var names []string
+	for _, r := range got {
+		names = append(names, r.Name)
+	}
+	if strings.Join(names, " ") != "shimmer mediakit" {
+		t.Errorf("repos = %v", names)
+	}
+}

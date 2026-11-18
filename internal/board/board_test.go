@@ -529,3 +529,28 @@ func recv(t *testing.T, ch <-chan Change) Change {
 	}
 	return Change{}
 }
+
+func TestDiscoverIgnore(t *testing.T) {
+	dir := t.TempDir()
+	roots := paths.Roots{GitRepos: filepath.Join(dir, "repos"), ConfigDir: filepath.Join(dir, "cfg")}
+	writeFile(t, filepath.Join(roots.GitRepos, "alpha", "tools", "loop.conf"), "OWNER=acme\nPROJECT_NUM=16\n")
+	writeFile(t, filepath.Join(roots.GitRepos, "atlas", "tools", "loop.conf"), "OWNER=other\nPROJECT_NUM=1\n")
+	writeFile(t, filepath.Join(roots.ConfigDir, "tyson", "ignore.conf"), "# no\natlas\n")
+	writeFile(t, filepath.Join(roots.ConfigDir, "tyson", "boards.conf"), "other/1\n")
+	var keys []string
+	for _, x := range Discover(roots, func(string, ...any) {}) {
+		keys = append(keys, x.Key())
+	}
+	// atlas's loop.conf board is skipped, but its boards.conf line still adds it.
+	if got := strings.Join(keys, " "); got != "acme/16 other/1" {
+		t.Fatalf("boards = %s", got)
+	}
+	writeFile(t, filepath.Join(roots.ConfigDir, "tyson", "boards.conf"), "")
+	keys = nil
+	for _, x := range Discover(roots, func(string, ...any) {}) {
+		keys = append(keys, x.Key())
+	}
+	if got := strings.Join(keys, " "); got != "acme/16" {
+		t.Fatalf("boards without boards.conf line = %s", got)
+	}
+}
