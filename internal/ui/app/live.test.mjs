@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snapFromAPI, boardFromAPI, jobsFromAPI, stepEntry, createLive } from "./live.js";
+import { snapFromAPI, boardFromAPI, jobsFromAPI, stepEntry, createLive, reselect } from "./live.js";
 
 // Synthetic shapes only (docs/input-shapes.md and the hub's JSON keys); no network, no real timers.
 
@@ -224,4 +224,39 @@ test("strings pass through unchanged and data objects keep their identity", asyn
   assert.equal(BOARD.items[0].r, evil);
   assert.equal(BOARD.statuses["o/1"][0], evil);
   assert.equal(NEEDS.loops[0].title, evil);
+});
+
+test("settled is false while a fetch is in flight or a redraw is pending, true after", async () => {
+  const r = rig({ hold: true });
+  assert.equal(r.live.settled(), true);
+  r.store.event("loop", "a", [run]);
+  assert.equal(r.live.settled(), false); // detail fetch in flight, redraw timer pending
+  await tick();
+  r.waiting.shift().res({ ok: true, status: 200, json: async () => ({ agents: [] }) });
+  await tick();
+  assert.equal(r.live.settled(), false); // the redraw timer is still pending
+  r.advance(300);
+  await tick();
+  assert.equal(r.live.settled(), true);
+});
+
+test("settled is false while a detail retry timer waits", async () => {
+  const r = rig({ bodies: { "/api/loops/a": { agents: [] } } });
+  r.store.event("loop", "a", [run]);
+  await tick();
+  r.advance(300);
+  r.store.event("loop", "a", [{ ...run }]); // inside the 2 s gap: a timer waits
+  assert.equal(r.live.settled(), false);
+  r.advance(3000);
+  await tick();
+  r.advance(300);
+  assert.equal(r.live.settled(), true);
+});
+
+test("reselect finds an id that moved and falls back when it vanished", () => {
+  assert.equal(reselect(["a", "b", "c", "d"], "d", 0), 3);
+  assert.equal(reselect(["d", "a", "b", "c"], "d", 2), 0);
+  assert.equal(reselect(["a", "b"], "gone", 1), 1);
+  assert.equal(reselect([], "a", 0), 0);
+  assert.equal(reselect(null, "a", 5), 5);
 });

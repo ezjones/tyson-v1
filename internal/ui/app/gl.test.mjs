@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { track, disposeIn, liveCount } from "./gl.js";
+
+// Fake canvases and renderers; no WebGL, no DOM.
+const fakeRoot = (...inside) => ({ contains: (c) => inside.includes(c) });
+const fakeRenderer = () => {
+  const r = { disposed: 0, lost: 0 };
+  r.dispose = () => { r.disposed++; };
+  r.forceContextLoss = () => { r.lost++; };
+  return r;
+};
+
+test("disposeIn disposes only the canvases inside root and liveCount falls", () => {
+  const base = liveCount();
+  const a = {}, b = {}, c = {};
+  const ra = fakeRenderer(), rb = fakeRenderer(), rc = fakeRenderer();
+  track(a, ra); track(b, rb); track(c, rc);
+  assert.equal(liveCount(), base + 3);
+  disposeIn(fakeRoot(a, b));
+  assert.equal(liveCount(), base + 1);
+  assert.deepEqual([ra.disposed, ra.lost, rb.disposed, rb.lost, rc.disposed, rc.lost], [1, 1, 1, 1, 0, 0]);
+  disposeIn(fakeRoot(a, b)); // already untracked: no second dispose
+  assert.equal(ra.disposed, 1);
+  disposeIn(fakeRoot(c));
+  assert.equal(liveCount(), base);
+});
+
+test("tracking the same canvas again replaces the old renderer", () => {
+  const base = liveCount();
+  const a = {};
+  track(a, fakeRenderer()); track(a, fakeRenderer());
+  assert.equal(liveCount(), base + 1);
+  disposeIn(fakeRoot(a));
+  assert.equal(liveCount(), base);
+});
