@@ -1,5 +1,6 @@
 import * as THREE from "./vendor/three/three.module.min.js";
-import { newRenderer } from "./gl.js";
+import { newRenderer, track, disposeIn } from "./gl.js";
+import { reselect } from "./live.js";
 
 export function start(data, live) {
 const SNAP = data.SNAP, BOARD = data.BOARD, STEPS = data.STEPS, JOBS = data.JOBS, BRAIN = data.BRAIN, NEEDS = data.NEEDS;
@@ -7,6 +8,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const HAS3=typeof THREE!=='undefined';
+const SK=new WeakMap(),CAMS={}; /* SK: the input key a 3D canvas was built from; CAMS: the world's camera, kept across rebuilds */
 
 /* our mark: three arcs of a loop */
 const MARK=(s,sw=2.2)=>`<svg width="${s}" height="${s}" viewBox="0 0 40 40" fill="none" stroke="#d7e4e7" stroke-width="${sw}" stroke-linecap="round" aria-hidden="true"><g style="transform-origin:20px 20px;animation:spin 14s linear infinite"><path d="M20 4a16 16 0 0 1 13.9 8"/><path d="M35.6 24A16 16 0 0 1 24 35.4"/><path d="M16 35.4A16 16 0 0 1 4.4 24"/></g><circle cx="20" cy="20" r="3" fill="#a8efdf" stroke="none"/></svg>`;
@@ -45,11 +47,12 @@ const scopeOf=l=>{const p=l.scope.split(' ');return p.length>2?p[0]+' +'+(p.leng
 const shortWf=w=>(w||'').replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g,'$1');
 const shortModel=m=>(m||'').replace('claude-','').replace(/-\d.*$/,'');
 const words=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight'][n]||String(n);
-const RUN=S.loops.filter(l=>l.state==='running'),IDLE=S.loops.filter(l=>l.state==='waiting'),LAND=S.loops.filter(l=>l.state==='done'),STOP=S.loops.filter(l=>l.state==='stopped');
-const BALL=[...(S.builds.active||[]),...(S.builds.history||[])];
-let SEL=Math.max(0,S.loops.findIndex(l=>l.state==='running'));
-let BSEL=0,STEPSEL=null;
-const ORG={};BALL.forEach(b=>{ORG[b.repo]=b.org});Object.values(S.details).forEach(d=>{const m=d.issue&&d.issue.url&&d.issue.url.match(/github\.com\/([^/]+)\/([^/]+)\//);if(m)ORG[m[2]]=m[1]});
+/* the load-time constants of the prototype, recomputed by derive() at start and on each redraw */
+let RUN=[],IDLE=[],LAND=[],STOP=[],BALL=[],ORG={},LANES=[],BD=[],BRIEF_HTML='',BRIEF='',NAV=[];
+let SEL=0,BSEL=0,STEPSEL=null,ISEL=-1;
+/* selection is kept by id so a reorder or a refetch keeps what was picked: loop id, run id, board+"/"+item id */
+let SELID=null,BSELID=null,ISELID=null;
+const bdId=x=>x?(x.bd||'')+'/'+(x.id!==undefined?x.id:x.r+'#'+x.n):null;
 const issueUrl=ref=>{const m=(ref||'').match(/^([\w.-]+)#(\d+)$/);return m?`https://github.com/${ORG[m[1]]||'acme'}/${m[1]}/issues/${m[2]}`:''};
 const ghLink=(ref,cls='iss')=>{const u=issueUrl(ref);return u?`<a class="${cls}" href="${u}" target="_blank" rel="noopener" title="Open on GitHub">${esc(ref)} ↗</a>`:`<span class="${cls}">${esc(ref)}</span>`};
 const H=(label,n)=>`<div class="h"><span class="lab">${label}</span>${n?`<span class="n">${n}</span>`:''}<span class="e"></span></div>`;
@@ -60,7 +63,6 @@ const Q={
  check:[["Live proof (c): Get with progress, a Get conflict that asks","rcache#336 · a loop idles on it","today",0],["Views T11: the branch review and the full gate","mediakit#572","today",0],["T6: branch review, gate --full, sitting","mediakit#597","1d",0],["Native windows: task 10, user check","noteapp#236","11d",1]],
  land:[["betaweb · test-perf","1 step · gate green","17h",0],["mediakit · #368","12 steps · Opus review: minors only","7h",0],["shimmer · runner2-gate","1 step · gate green","12h",0],["shimmer · shopping-groups","3 steps · gate green","20h",0]],
 };
-const LANES=[...RUN,...IDLE].map(l=>({n:l.repo,s:scopeOf(l),hex:parseInt(colorOf(l).slice(1),16),idle:l.state!=='running'}));
 const STN=[["build","var(--sky)"],["gate","var(--mint)"],["review","var(--orange)"],["land","var(--lime)"]];
 const POS=[6,35.3,64.6,94];
 const PROPS=[
@@ -68,13 +70,11 @@ const PROPS=[
  {k:"Waits on you",c:"medium · 12 waits",t:"Put the linked plan section into the implementer's brief",r:"Seven of twelve betaweb waits asked a question the plan already settles: <b>#412</b> asked which locale file to use, and plan §3 names it.",eff:[["−7","waits a month"],["2 h","of your time"]],ch:"Engine: copy the linked plan section into every implementer brief.",ev:["betaweb #412","betaweb #418","+5 more"]},
  {k:"Review policy",c:"medium · 11 reviews",t:"Narrow noteapp's high-risk list to src/fs and src/sync",r:"Eleven branch reviews cost <b>$96</b>. Nine found minors only; both blocks were in <b>src/fs/</b>, where a bad write loses a file.",eff:[["−$70","a month"]],ch:"noteapp loop.conf: HIGH_RISK = src/fs src/sync.",ev:["noteapp 1104 #12","noteapp 1106 #31","+9 more"]},
 ];
-const BRIEF_HTML=`<b>${words(RUN.length)} loops</b> are running: ${RUN.map(l=>`${l.repo} ${scopeOf(l)}, with the <b>${roleOf(l)}</b> on ${l.item}`).join('; and ')}. ${IDLE.map(l=>`${l.repo} ${scopeOf(l)} is idle, waiting on you for <b>${l.item}</b>. `).join('')}<b>${words(LAND.length)} branches</b> are ready to land. ${(S.builds.active||[]).length?`${S.builds.active[0].runner} is busy with ${S.builds.active[0].repo}'s ${shortWf(S.builds.active[0].workflow)}. `:''}${(()=>{const f=(S.builds.history||[]).find(b=>b.state==='failed');return f?`The last red build was ${f.repo}'s ${shortWf(f.workflow).split(' ')[0]} gate, ${ago(f.updated)} ago.`:''})()}`;
-const BRIEF=BRIEF_HTML.replace(/<[^>]+>/g,'');
 
 /* ── renderers ── */
 const R={};
 R.brief=()=>`<div class="now"><div class="feed world" id="worldf"><canvas id="world" aria-label="3D view of every repo, loop and build; drag to rotate, scroll to zoom"></canvas><div class="fstat" id="fstat"></div><span class="tag">FLEET · LIVE</span><span class="tag2" id="fc">10:19:00</span></div>
-${H('Needs you',13)}${R.needs(3)}</div>`;
+<div id="needsw" style="display:contents">${H('Needs you',13)}${R.needs(3)}</div></div>`;
 R.work=()=>{
  const said=l=>{const f=((S.details[l.id]||{}).feed||[]).filter(x=>x[2]==='say');return f.length?f[f.length-1][3]:''};
  const iss=l=>{const d=(S.details[l.id]||{}).issue;return d?`<a class="iss" href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.ref)} ↗</a><span class="it">${esc(d.title)}</span>`:`${l.item?ghLink(l.item)+' ':''}<span class="it">${esc(l.title||'')}</span>`};
@@ -162,17 +162,16 @@ R.bdetail=()=>{const b=BALL[BSEL];if(!b)return '';const c=BC[b.state]||'#8a8d93'
 };
 
 /* ── backlog: the Everything board (#10), snapshot ── */
-const BD=(typeof BOARD!=='undefined'?BOARD.items:[]);
 const BST=["Triage","Ready","In progress","Waiting on you","In review","Backlog","Parked","Done"];
 const BSTC={"Triage":"#ee8a4c","Ready":"#e3f1a6","In progress":"#e59039","Waiting on you":"#f05940","In review":"#ff7eb6","Backlog":"#a9c8d0","Parked":"#8a8d93","Done":"#7fd6a2"};
 const stOf=x=>x.s==='Backlog'&&!x.l.length&&x.st==='OPEN'?'Triage':x.s;
 const bAge=ms=>{const d=Math.max(0,Math.round(((typeof BOARD!=='undefined'?BOARD.at:Date.now())-ms)/864e5));return d<1?'today':d<60?d+'d':Math.round(d/30)+'mo'};
-const BF={st:'Triage',repo:'all',q:''};let ISEL=-1;
+const BF={st:'Triage',repo:'all',q:''};
 const bList=()=>BD.map((x,i)=>[x,i]).filter(([x])=>stOf(x)===BF.st&&(BF.repo==='all'||x.r===BF.repo)&&(!BF.q||(x.t+' '+x.r+'#'+x.n).toLowerCase().includes(BF.q))).sort((a,b)=>BF.st==='Triage'?b[0].cr-a[0].cr:b[0].up-a[0].up);
 const bCount=st=>BD.filter(x=>stOf(x)===st&&(BF.repo==='all'||x.r===BF.repo)).length;
 R.issues=()=>{if(!BD.length)return '<p class="lnote">No board snapshot in this build.</p>';
  const repos=[...new Set(BD.filter(x=>x.st==='OPEN').map(x=>x.r))].sort((a,b)=>BD.filter(x=>x.r===b&&x.st==='OPEN').length-BD.filter(x=>x.r===a&&x.st==='OPEN').length);
- const L=bList();if(ISEL<0||!L.some(([,i])=>i===ISEL))ISEL=L.length?L[0][1]:-1;
+ const L=bList();if(ISEL<0||!L.some(([,i])=>i===ISEL))ISEL=L.length?L[0][1]:-1;ISELID=BD[ISEL]?bdId(BD[ISEL]):null;
  return `<div class="bst">${BST.map(st=>`<button class="${st===BF.st?'on':''}" data-bst="${st}" style="--c:${BSTC[st]}"><b>${bCount(st)}</b><span>${st}</span></button>`).join('')}</div>
  <div class="bfil"><input id="bq" placeholder="Search titles" value="${esc(BF.q)}" aria-label="Search issues"><span class="segc">${['all',...repos.slice(0,9)].map(r=>`<button class="${r===BF.repo?'on':''}" data-brepo="${r}">${r}</button>`).join('')}</span></div>
  ${BF.st==='Triage'?`<p class="lnote">New issues nobody has sorted: open, on the Backlog, no label yet. Pick one, then send it to Ready, keep it in the Backlog, park it or close it.</p>`:''}
@@ -226,7 +225,7 @@ function drawIco(cv,dt){const k=cv.dataset.ico,btn=cv.parentElement,on=btn.class
 let MICO=0,MICOT=0;
 function micons(){if(MICO)return;const step=now=>{const cs=[...document.querySelectorAll('canvas.mico')];if(!cs.length){MICO=0;MICOT=0;return}const dt=MICOT?Math.min(.05,(now-MICOT)/1000):0;MICOT=now;cs.forEach(cv=>drawIco(cv,dt));MICO=requestAnimationFrame(step)};MICO=requestAnimationFrame(step)}
 function setRepm(k){REPM=k;const f=document.getElementById('isof');if(!f)return;document.querySelectorAll('[data-repm]').forEach(b=>{b.classList.toggle('on',b.dataset.repm===k);b.setAttribute('aria-selected',b.dataset.repm===k)});
- const old=f.querySelector('canvas'),cv=document.createElement('canvas');cv.id='iso';cv.setAttribute('aria-label',old.getAttribute('aria-label'));old.replaceWith(cv);
+ const old=f.querySelector('canvas'),cv=document.createElement('canvas');disposeIn(old);cv.id='iso';cv.setAttribute('aria-label',old.getAttribute('aria-label'));old.replaceWith(cv);
  $('#isotl').innerHTML=isoTL();$('#isotr').innerHTML=isoTR();$('#isoby').textContent=DATASETS[k].by+' · drag to turn · numbered marks are Brain findings';isoScene(cv,DATASETS[k])}
 function learnModal(i){const l=LEARN[i];modal({title:'Learning',ex:LSTAGES[l.at],body:`<h2>${esc(l.t)}</h2><dl class="kv"><dt>measured</dt><dd>${esc(l.m)}</dd><dt>pattern</dt><dd>${esc(l.p)}</dd><dt>the change</dt><dd>${esc(l.c)}</dd><dt>expected</dt><dd>${esc(l.eff)}</dd>${l.res?`<dt>result</dt><dd style="color:${l.res==='kept'?'var(--lime)':'var(--orange)'}">${esc(l.res)}</dd>`:''}</dl>
  ${l.n?`<p>Finding ${l.n} on the Problems view marks where it shows up.</p>`:''}
@@ -263,7 +262,7 @@ const LSTAGES=["Measured","Pattern","Proposal","Your review","Built","Measured a
 function learnRow(l,i){return `<div role="button" tabindex="0" class="lrn ${l.at===3?'you':''}" data-learn="${i}"><div class="lt2"><b>${l.n?`<i>${l.n}</i>`:''}${esc(l.t)}</b><span>${esc(l.m)}</span></div><div class="ltrack">${LSTAGES.map((st,k)=>`<span class="ls ${k<l.at?'done':k===l.at?'now':''} ${k===5&&l.res==='rolled back'?'bad':''}">${k===l.at&&k===3?'waiting on you':k===5&&l.res?esc(l.res):k<l.at?'✓':''}</span>`).join('')}</div></div>`}
 function isoScene(canvas,ds){
  if(!HAS3||!canvas)return;const wrap=canvas.parentElement,tip=wrap.querySelector('#isotip');
- const r=newRenderer(THREE,canvas);
+ const r=track(canvas,newRenderer(THREE,canvas));
  const sc=new THREE.Scene(),cam=new THREE.OrthographicCamera(-1,1,1,-1,-100,100);
  const ROWS=ds.rows,N=29,DX=.5,DZ=ROWS.length>4?.8:1.0,X0=-(N-1)*DX/2,Z0=-(ROWS.length-1)*DZ/2,HS=4.2/ds.max;
  const LM=(c,o=1)=>new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o});
@@ -347,7 +346,7 @@ let speaking=false,amp=0;
 /* ── three.js: the fleet core ── */
 function coreScene(canvas){
  if(!HAS3)return;
- const r=newRenderer(THREE,canvas);
+ const r=track(canvas,newRenderer(THREE,canvas));
  const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,100);cam.position.set(0,1.1,4.6);cam.lookAt(0,0,0);
  const grp=new THREE.Group();
  grp.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(.62,1)),new THREE.LineBasicMaterial({color:0xa8efdf,transparent:true,opacity:.55})));
@@ -394,12 +393,31 @@ const APPS={
  report:{t:"Report",w:1000,h:780,c:"B+",s:"fast week, costly reviews"},
 };
 const ORDER=["brief","work","needs","loops","detail","builds","bdetail","issues","issue","brain"];
-const NAV=[
+/* everything the prototype computed once at load, from the current data; start() and every redraw call it */
+function derive(){
+ RUN=S.loops.filter(l=>l.state==='running');IDLE=S.loops.filter(l=>l.state==='waiting');LAND=S.loops.filter(l=>l.state==='done');STOP=S.loops.filter(l=>l.state==='stopped');
+ BALL=[...(S.builds.active||[]),...(S.builds.history||[])];
+ ORG={};BALL.forEach(b=>{ORG[b.repo]=b.org});Object.values(S.details).forEach(d=>{const m=d.issue&&d.issue.url&&d.issue.url.match(/github\.com\/([^/]+)\/([^/]+)\//);if(m)ORG[m[2]]=m[1]});
+ LANES=[...RUN,...IDLE].map(l=>({n:l.repo,s:scopeOf(l),hex:parseInt(colorOf(l).slice(1),16),idle:l.state!=='running'}));
+ BD=(typeof BOARD!=='undefined'?BOARD.items:[]);
+ BRIEF_HTML=`<b>${words(RUN.length)} loops</b> are running: ${RUN.map(l=>`${l.repo} ${scopeOf(l)}, with the <b>${roleOf(l)}</b> on ${l.item}`).join('; and ')}. ${IDLE.map(l=>`${l.repo} ${scopeOf(l)} is idle, waiting on you for <b>${l.item}</b>. `).join('')}<b>${words(LAND.length)} branches</b> are ready to land. ${(S.builds.active||[]).length?`${S.builds.active[0].runner} is busy with ${S.builds.active[0].repo}'s ${shortWf(S.builds.active[0].workflow)}. `:''}${(()=>{const f=(S.builds.history||[]).find(b=>b.state==='failed');return f?`The last red build was ${f.repo}'s ${shortWf(f.workflow).split(' ')[0]} gate, ${ago(f.updated)} ago.`:''})()}`;
+ BRIEF=BRIEF_HTML.replace(/<[^>]+>/g,'');
+ /* selection by id: the index follows the id; a vanished id falls back to the prototype's first pick */
+ const was=SELID;
+ SEL=reselect(S.loops.map(l=>l.id),SELID,Math.max(0,S.loops.findIndex(l=>l.state==='running')));
+ SELID=S.loops[SEL]?S.loops[SEL].id:null;if(SELID!==was)STEPSEL=null;
+ BSEL=reselect(BALL.map(b=>String(b.id)),BSELID,0);BSELID=BALL[BSEL]?String(BALL[BSEL].id):null;
+ ISEL=reselect(BD.map(bdId),ISELID,-1);ISELID=BD[ISEL]?bdId(BD[ISEL]):null;
+ APPS.loops.c=`${RUN.length} running`;APPS.loops.s=`${IDLE.length} idle · ${LAND.length} to land`;
+ APPS.builds.c=`${(S.builds.active||[]).length} running`;APPS.builds.s=`${BALL.filter(b=>b.state==='failed').length} red in history`;
+ NAV=[
  {ws:1,t:"Home",c:"13 need you",s:"loops · builds",gl:["pulse","var(--orange)"],hot:1},
  {ws:2,t:"Loops",c:`${RUN.length} running`,s:`${IDLE.length} idle · ${LAND.length} to land`,gl:["orbit",ROLEC.implementer]},
  {ws:3,t:"Builds",c:`${(S.builds.active||[]).length} running`,s:`${BALL.filter(b=>b.state==='failed').length} red in history`,gl:["stack",BC.running]},
  {ws:4,t:"Backlog",c:`${BD.filter(x=>stOf(x)==="Triage").length} new`,s:`${BD.filter(x=>x.s==='Ready').length} ready · ${BD.filter(x=>x.st==='OPEN').length} open`,gl:["nodes","var(--lime)"],hot:BD.some(x=>stOf(x)==='Triage')},
  {ws:5,t:"Brain",c:"3 to approve",s:"B+ · report · learnings",gl:["synapse","var(--mint)"]}];
+}
+derive();
 const titleOf=k=>k==='detail'&&S.loops[SEL]?S.loops[SEL].repo+' · '+scopeOf(S.loops[SEL]):k==='bdetail'&&BALL[BSEL]?BALL[BSEL].repo+' · '+shortWf(BALL[BSEL].workflow):k==='issue'&&BD[ISEL]?BD[ISEL].r+' #'+BD[ISEL].n:APPS[k].t;
 let Z=10,state={},focusK=null;
 const desk=$('#desk'),G=12,WSN={1:'Home',2:'Loops',3:'Builds',4:'Backlog',5:'Brain'};
@@ -430,7 +448,7 @@ function render(){
  ORDER.forEach(k=>{const e=document.getElementById('w-'+k);if(e&&!vis.includes(k))e.style.display='none'});
  if(state.mode==='tile')tile();
  else{gut.style.display='none';vis.forEach(k=>{const a=state.apps[k],e=win(k);Object.assign(e.style,{display:'flex',left:a.x+'px',top:a.y+'px',width:a.w+'px',height:a.h+'px'})})}
- dock();bar();save();
+ dock();bar();save();flushStale();
 }
 function rects(n,X,Y,W,Hh){
  const out=[],r=state.ratio;if(n<1)return out;if(n===1)return [{x:X,y:Y,w:W,h:Hh}];
@@ -545,10 +563,10 @@ document.addEventListener('click',e=>{
  else if(t.dataset.step){const v=t.dataset.step,n=v==='live'?null:+v;STEPSEL=STEPSEL===n?null:n;const e=document.getElementById('w-detail');if(e){const sc=e.querySelector('.wb').scrollTop;rerender('detail');orbScene(e.querySelector('#orb'),colorOf(S.loops[SEL]));const wb=e.querySelector('.wb'),ch=e.querySelector('.chip.stp'),row=ch&&ch.parentElement;if(row)row.scrollLeft=ch.offsetLeft-row.offsetLeft-12;const h=[...e.querySelectorAll('.h')].find(x=>/Inside|Replay|Live/.test(x.textContent));if(h)wb.scrollTo({top:wb.scrollTop+h.getBoundingClientRect().top-wb.getBoundingClientRect().top-120,behavior:RM?'auto':'smooth'})}}
  else if(t.dataset.learn!==undefined)learnModal(+t.dataset.learn);
  else if(t.dataset.showp){mclose();setRepm('problems')}
- else if(t.dataset.bst){BF.st=t.dataset.bst;ISEL=-1;rerender('issues');refreshIssue()}
- else if(t.dataset.brepo){BF.repo=t.dataset.brepo;ISEL=-1;rerender('issues');refreshIssue()}
+ else if(t.dataset.bst){BF.st=t.dataset.bst;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
+ else if(t.dataset.brepo){BF.repo=t.dataset.brepo;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.iss!==undefined)selectIssue(+t.dataset.iss,t);
- else if(t.dataset.bmove){const x=BD[ISEL];if(x){const to=t.dataset.bmove;x.s=to;if(to==='Done')x.st='CLOSED';if(to!=='Backlog'&&!x.l.length)x.l=['sorted'];toast('Moved',`${esc(x.r)} #${x.n} → ${to}. On the real board this writes the Status field.`,null,1);ISEL=-1;rerender('issues');refreshIssue();dock()}}
+ else if(t.dataset.bmove){const x=BD[ISEL];if(x){const to=t.dataset.bmove;x.s=to;if(to==='Done')x.st='CLOSED';if(to!=='Backlog'&&!x.l.length)x.l=['sorted'];toast('Moved',`${esc(x.r)} #${x.n} → ${to}. On the real board this writes the Status field.`,null,1);ISEL=-1;ISELID=null;rerender('issues');refreshIssue();dock()}}
  else if(t.dataset.mode){state.mode=t.dataset.mode;state.full=null;render()}
  else if(t.dataset.ws){const n=+t.dataset.ws;if(state.mode==='float'){state.wss[n].forEach(k=>state.apps[k].open=1);state.ws=n;render();focus(win(state.wss[n][0]))}else switchWs(n)}
  else if(t.dataset.lay){state.layout=t.dataset.lay;render()}
@@ -560,7 +578,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.lane){const l=LANES[+t.dataset.lane];if(l.task)open('task');else modal({title:l.n,ex:l.s,body:`<h2>${l.n} · ${l.s}</h2><dl class="kv"><dt>state</dt><dd>${l.lbl||'stopped'}</dd><dt>this run</dt><dd>${l.cost} · ${l.sub}</dd></dl><div class="acts"><button class="btn solid">Attach</button><button class="btn">Stop after this step</button><button class="btn ghost" data-mclose="1">Close</button></div>`})}
  else if(t.dataset.loop!==undefined)selectLoop(+t.dataset.loop,t);
  else if(t.dataset.build!==undefined)selectBuild(+t.dataset.build,t);
- else if(t.dataset.bcard!==undefined){const i=+t.dataset.bcard;BSEL=i;switchWs(3,()=>selectBuild(i))}
+ else if(t.dataset.bcard!==undefined){const i=+t.dataset.bcard;BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;switchWs(3,()=>selectBuild(i))}
  else if(t.dataset.act==='chat')openChat(t);
  else if(t.dataset.act==='closechat')closeChat();
  else if(t.dataset.ask)ask(t.dataset.ask);
@@ -609,7 +627,7 @@ setInterval(()=>{secs++;const h=Math.floor(secs/3600)%24,m=Math.floor(secs/60)%6
 (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>{
  
  if(state.mode==='tile'){state.ws=1;state.full=null}
- render();const first=visible()[0];if(first)focus(win(first));
+ render();booted=true;const first=visible()[0];if(first)focus(win(first));
  let seen=false;try{seen=sessionStorage.getItem('tyson-intro4')==='1';sessionStorage.setItem('tyson-intro4','1')}catch(e){}
  if(seen||RM){$('#intro').classList.add('out');powerOnAll();setTimeout(breakerToast,800)}else setTimeout(hideIntro,2600);
 });
@@ -680,17 +698,17 @@ function fleetModel(){
 }
 function worldScene(canvas){
  if(!HAS3||!canvas)return;
- const M=fleetModel(),hx=h=>parseInt(String(h).replace('var(--orange)','#ee8a4c').slice(1),16),css=c=>'#'+c.toString(16).padStart(6,'0');
+ const M=fleetModel();SK.set(canvas,fleetKey(M));const hx=h=>parseInt(String(h).replace('var(--orange)','#ee8a4c').slice(1),16),css=c=>'#'+c.toString(16).padStart(6,'0');
  const CC={steel:0xa9c8d0,mint:0xa8efdf,lime:0xe3f1a6,run:0xe59039,wait:0xd7a658,red:0xf05940,blue:0x76a8ff,dim:0x5d7880};
  /* the readout under the world */
  const fs=canvas.parentElement.querySelector('#fstat');
  if(fs){const show=M.list.filter(r=>r.act>0).slice(0,8),rest=M.list.length-show.length;
   const it=(n,l,c,t)=>`<span title="${esc(t||'')}"><b style="${c?'color:'+c:''}">${n}</b><i>${l}</i></span>`;
   fs.innerHTML=it(M.running,'loops running',M.running?BC.running:'',M.agents+' agents working')+it(`${M.busy}/${M.runners.length}`,'runners building',M.busy?BC.running:'')+it(M.left,'issues left','')+it(M.broke.length,'broke',M.broke.length?BC.failed:BC.ok,M.broke.join(' · '))+it(M.done7,'done this week','var(--mint)')+(rest>0?`<em>+${rest} quiet repos</em>`:'')}
- const r=newRenderer(THREE,canvas);
+ const r=track(canvas,newRenderer(THREE,canvas));
  const sc=new THREE.Scene();sc.fog=new THREE.Fog(0x0b1215,16,34);
  const cam=new THREE.PerspectiveCamera(36,1,.1,100);
- let az=.5,el=.74,dist=14.5,idleAt=0;
+ let az=CAMS.az??.5,el=CAMS.el??.74,dist=CAMS.dist??14.5,idleAt=0;
  const place=()=>{cam.position.set(Math.sin(az)*Math.cos(el)*dist,Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);cam.lookAt(0,.4,0)};
  const LM=(c,o=1)=>new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o});
  const circ=(rad,c,o,seg=96)=>{const p=[];for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2;p.push(new THREE.Vector3(Math.cos(a)*rad,0,Math.sin(a)*rad))}return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),LM(c,o))};
@@ -740,7 +758,7 @@ function worldScene(canvas){
  const t0=performance.now();
  (function loop(){if(!canvas.isConnected){r.dispose();return}const now=performance.now(),t=(now-t0)/1000;
   if(anyLive&&!drag&&now-idleAt>3500&&!CALM())az+=.0012;
-  place();live.forEach(f=>f(t));r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})();
+  CAMS.az=az;CAMS.el=el;CAMS.dist=dist;place();live.forEach(f=>f(t));r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})();
 }
 
 
@@ -765,10 +783,58 @@ function switchWs(n,after){
 
 
 /* ── Home interactions ── */
-function rerender(k){const e=document.getElementById('w-'+k);if(!e)return null;e.querySelector('.wb').innerHTML=R[k]();return e}
+/* ── live: redraw from fresh data ── */
+let booted=false;
+const lanesKey=()=>JSON.stringify([RUN.map(colorOf),IDLE.length]);
+const runnersKey=()=>JSON.stringify([(S.builds.runners||[]).map(r=>[r.name,!!r.busy]),(S.builds.active||[]).map(b=>[b.id,b.runner,b.started]),(S.builds.history||[]).length]);
+/* what the world draws: the counts, labels and shapes of fleetModel, not its raw rows; the ago() text moves each minute */
+const fleetKey=M=>JSON.stringify(M,(k,v)=>k==='steps'&&Array.isArray(v)?v.length+':'+v.slice(-6).map(x=>x.end).join():v)+M.list.map(r=>r.lastFail?ago(r.lastFail.updated):'').join();
+/* the 3D scenes of each pane: [selector, input key now, build] */
+const SC={
+ work:[['.hcore',lanesKey,gyroScene],['.hrig',runnersKey,towersScene]],
+ loops:[['#core',lanesKey,gyroScene]],
+ builds:[['#rig',runnersKey,towersScene]],
+ detail:[['#orb',()=>colorOf(S.loops[SEL]||{}),c=>orbScene(c,colorOf(S.loops[SEL]||{}))]]};
+const ALLK=['loops','builds','steps','jobs','board','needs'];
+const PANE_KINDS={brief:ALLK,work:['loops','builds'],needs:['needs'],loops:['loops','builds'],detail:['loops','steps'],builds:['builds'],bdetail:['builds','jobs'],issues:['board'],issue:['board']};
+const STALE=new Set(); /* panes that changed while hidden: refreshed when shown */
+let wantedL=null,wantedB=null,navKey='';
+function wantSel(){if(!live)return;const l=S.loops[SEL],b=BALL[BSEL];
+ if(l){if(l.id!==wantedL){wantedL=l.id;live.wantDetail(l.id)}live.wantStep(l.id)}
+ if(b&&String(b.id)!==wantedB){wantedB=String(b.id);live.wantJobs(b.id)}
+ (S.builds.active||[]).forEach(x=>live.wantJobs(x.id))}
+/* a .wb pane: new markup, same scroll, and a 3D scene only where its input key changed */
+function refresh(k,e){
+ const specs=SC[k]||[],sc=e.querySelector('.wb').scrollTop,wb0=e.querySelector('.wb');
+ const keep=specs.map(([sel,key])=>{const c=wb0.querySelector(sel);if(c&&SK.get(c)===key()){c.remove();return c}return null});
+ rerender(k);const wb=e.querySelector('.wb');
+ specs.forEach(([sel,,build],i)=>{const n=wb.querySelector(sel);if(!n)return;if(keep[i])n.replaceWith(keep[i]);else build(n)});
+ wb.scrollTop=sc}
+/* Home: the needs part redraws alone; the world only when what it draws changed (its camera is kept) */
+function refreshBrief(e){
+ const wb=e.querySelector('.wb'),sc=wb.scrollTop,nw=wb.querySelector('#needsw');
+ if(nw){disposeIn(nw);nw.innerHTML=`${H('Needs you',13)}${R.needs(3)}`}
+ const cv=wb.querySelector('#world');
+ if(cv&&SK.get(cv)!==fleetKey(fleetModel())){disposeIn(cv);const n=cv.cloneNode(false);cv.replaceWith(n);worldScene(n)}
+ wb.scrollTop=sc}
+function paneRefresh(k,e){if(k==='brief')refreshBrief(e);else refresh(k,e)}
+function flushStale(){STALE.forEach(k=>{const e=document.getElementById('w-'+k);if(e&&e.style.display!=='none'){STALE.delete(k);paneRefresh(k,e)}})}
+function redraw(kinds){
+ S.at=Date.now();derive();
+ if(!booted)return;
+ const ks=kinds?[...kinds]:ALLK;
+ wantSel();
+ ORDER.forEach(k=>{const e=document.getElementById('w-'+k);if(!e)return;
+  if(k in APPS&&(k==='loops'||k==='builds')){const p=e.querySelector('.tb .pill');if(p)p.textContent=APPS[k].c}
+  if(k==='detail'||k==='bdetail'||k==='issue')retitle(e,k);
+  if(!(PANE_KINDS[k]||[]).some(x=>ks.includes(x)))return;
+  if(e.style.display==='none')STALE.add(k);else paneRefresh(k,e)});
+ const nk=JSON.stringify(NAV);if(nk!==navKey){navKey=nk;dock()}}
+if(live)setInterval(()=>redraw(null),60000);
+function rerender(k){const e=document.getElementById('w-'+k);if(!e)return null;const wb=e.querySelector('.wb');disposeIn(wb);wb.innerHTML=R[k]();return e}
 function retitle(e,k){e.querySelector('.tb .nm').textContent=titleOf(k);e.setAttribute('aria-label',titleOf(k))}
 function selectLoop(i,src){
- if(i!==SEL)STEPSEL=null;SEL=i;document.querySelectorAll('.lrow').forEach(r=>r.classList.toggle('sel',+r.dataset.loop===i));
+ if(i!==SEL)STEPSEL=null;SEL=i;SELID=S.loops[i]?S.loops[i].id:null;wantSel();document.querySelectorAll('.lrow').forEach(r=>r.classList.toggle('sel',+r.dataset.loop===i));
  const e=document.getElementById('w-detail');
  if(e){rerender('detail');retitle(e,'detail');orbScene(e.querySelector('#orb'),colorOf(S.loops[SEL]))}
  if(!e||e.style.display==='none'){open('detail');return}
@@ -776,14 +842,14 @@ function selectLoop(i,src){
 }
 function refreshIssue(){const e=document.getElementById('w-issue');if(e){rerender('issue');retitle(e,'issue')}}
 function selectIssue(i,src){
- ISEL=i;document.querySelectorAll('.irow').forEach(r=>r.classList.toggle('sel',+r.dataset.iss===i));
+ ISEL=i;ISELID=bdId(BD[i]);document.querySelectorAll('.irow').forEach(r=>r.classList.toggle('sel',+r.dataset.iss===i));
  const e=document.getElementById('w-issue');refreshIssue();
  if(!e||e.style.display==='none'){open('issue');return}
  if(src)reveal(e,src,titleOf('issue'),1);
 }
-document.addEventListener('input',e=>{if(e.target.id==='bq'){BF.q=e.target.value.toLowerCase();ISEL=-1;const w=document.getElementById('w-issues');if(!w)return;const L=bList();w.querySelector('.ilist').outerHTML=new DOMParser().parseFromString(R.issues(),'text/html').querySelector('.ilist').outerHTML;refreshIssue()}});
+document.addEventListener('input',e=>{if(e.target.id==='bq'){BF.q=e.target.value.toLowerCase();ISEL=-1;ISELID=null;const w=document.getElementById('w-issues');if(!w)return;const L=bList();w.querySelector('.ilist').outerHTML=new DOMParser().parseFromString(R.issues(),'text/html').querySelector('.ilist').outerHTML;refreshIssue()}});
 function selectBuild(i,src,fromSel){
- BSEL=i;document.querySelectorAll('.brow').forEach(r=>r.classList.toggle('sel',+r.dataset.build===i));
+ BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;wantSel();document.querySelectorAll('.brow').forEach(r=>r.classList.toggle('sel',+r.dataset.build===i));
  const e=document.getElementById('w-bdetail');
  if(e){rerender('bdetail');retitle(e,'bdetail');slideStrip(e.querySelector('.fs[data-fk="build"]'),fromSel)}
  if(!e||e.style.display==='none'){open('bdetail');return}
@@ -795,9 +861,9 @@ function buildModal(i){const b=BALL[i];if(!b)return;
  <div class="acts"><a class="btn solid" href="${esc(b.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a><button class="btn ghost" data-mclose="1">Close</button></div>`})}
 
 /* ── 3D ornaments ── */
-function miniRenderer(canvas,camZ){const r=newRenderer(THREE,canvas);const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,50);cam.position.set(0,.6,camZ);cam.lookAt(0,0,0);
+function miniRenderer(canvas,camZ){const r=track(canvas,newRenderer(THREE,canvas));const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,50);cam.position.set(0,.6,camZ);cam.lookAt(0,0,0);
  const fit=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};new ResizeObserver(fit).observe(canvas);fit();return {r,sc,cam}}
-function orbScene(canvas,css){if(!HAS3||!canvas)return;const {r,sc,cam}=miniRenderer(canvas,3.2);const c=parseInt((css||'#a8efdf').slice(1),16);
+function orbScene(canvas,css){if(!HAS3||!canvas)return;SK.set(canvas,css);const {r,sc,cam}=miniRenderer(canvas,3.2);const c=parseInt((css||'#a8efdf').slice(1),16);
  const g1=new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(.55,1)),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:.75}));sc.add(g1);
  const ring=(rad,o)=>{const p=[];for(let i=0;i<=64;i++){const a=i/64*Math.PI*2;p.push(new THREE.Vector3(Math.cos(a)*rad,0,Math.sin(a)*rad))}return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o}))};
  const r1=ring(.9,.7),r2=ring(1.05,.35);r2.rotation.x=1.1;sc.add(r1,r2);const t0=performance.now();
@@ -983,7 +1049,7 @@ function settingsModal(keep){Object.values(FONTS).concat(Object.values(MONOS)).f
  if(keep&&$('#scrim').classList.contains('on')){$('#modal .mb').innerHTML=body;return}
  modal({title:'Settings',ex:'this browser',body})}
 /* ── the chosen heads (heads.html L4 and B2): driven by what is running ── */
-function gyroScene(canvas){if(!HAS3||!canvas)return;const {r,sc,cam}=miniRenderer(canvas,4.4);cam.position.set(0,1.1,4.4);cam.lookAt(0,0,0);
+function gyroScene(canvas){if(!HAS3||!canvas)return;SK.set(canvas,lanesKey());const {r,sc,cam}=miniRenderer(canvas,4.4);cam.position.set(0,1.1,4.4);cam.lookAt(0,0,0);
  const LM=(c,o)=>new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o});const circ=(rad,c,o)=>{const p=[];for(let i=0;i<=96;i++){const a=i/96*Math.PI*2;p.push(new THREE.Vector3(Math.cos(a)*rad,0,Math.sin(a)*rad))}return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),LM(c,o))};
  const root=new THREE.Group();sc.add(root);const frame=circ(1.55,0xa8efdf,.25);frame.rotation.x=Math.PI/2;root.add(frame);
  const core=new THREE.Group();for(let k=-2;k<=2;k++){const c1=circ(Math.cos(k/3*Math.PI/2)*.38,0xa8efdf,.4);c1.position.y=Math.sin(k/3*Math.PI/2)*.38;core.add(c1)}for(let k=0;k<6;k++){const c2=circ(.38,0xa8efdf,.3);c2.rotation.z=Math.PI/2;c2.rotation.y=k/6*Math.PI;core.add(c2)}root.add(core);
@@ -992,7 +1058,7 @@ function gyroScene(canvas){if(!HAS3||!canvas)return;const {r,sc,cam}=miniRendere
  IDLE.forEach((l,i)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.05,.16,.05),new THREE.MeshBasicMaterial({color:0xd7a658}));const a=-Math.PI/2+i*.3;m.position.set(Math.cos(a)*1.55,0,Math.sin(a)*1.55);root.add(m)});
  core.children.forEach(x=>x.material.opacity=run?.25+run*.06:.1);let last=performance.now();
  (function loop(now){if(!canvas.isConnected)return;const dt=Math.min(.05,(now-last)/1000);last=now;gims.forEach(o=>{o.w.rotation[o.ax]+=dt*o.sp;o.g.rotation.z+=dt*o.sp*1.6});core.rotation.y+=dt*(run?.4:0);r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})(last)}
-function towersScene(canvas){if(!HAS3||!canvas)return;const {r,sc,cam}=miniRenderer(canvas,5.2);cam.position.set(0,2.4,5.2);cam.lookAt(0,0,0);
+function towersScene(canvas){if(!HAS3||!canvas)return;SK.set(canvas,runnersKey());const {r,sc,cam}=miniRenderer(canvas,5.2);cam.position.set(0,2.4,5.2);cam.lookAt(0,0,0);
  const LM=(c,o)=>new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o}),edges=(geo,c,o)=>new THREE.LineSegments(new THREE.EdgesGeometry(geo),LM(c,o));
  const root=new THREE.Group();sc.add(root);const grid=new THREE.GridHelper(4,16,0x3a5a62,0x1e3036);grid.position.y=-.86;grid.material.depthWrite=false;grid.renderOrder=-1;root.add(grid);
  const runners=S.builds.runners||[],n=Math.max(1,runners.length),act=S.builds.active||[];
@@ -1006,4 +1072,5 @@ function towersScene(canvas){if(!HAS3||!canvas)return;const {r,sc,cam}=miniRende
  (function loop(now){if(!canvas.isConnected)return;const dt=Math.min(.05,(now-last)/1000);last=now;const busyN=tw.filter(o=>o.busy).length;
   tw.forEach(o=>{if(!o.busy)return;const el=(o.b?S.at-o.b.started:0)+(now-t0),p=Math.min(.97,el/o.typ),h=Math.floor(p*8);o.layers.forEach((l,k)=>l.visible=k<=h);o.scan.position.y=-.63+(p*8)*.16+Math.sin(now/300)*.03});
   root.rotation.y+=dt*(busyN?.15:0);r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})(t0)}
+return {redraw};
 }

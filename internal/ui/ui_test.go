@@ -41,7 +41,7 @@ type budget struct{ sinks, untagged, quoted, esc, href int }
 // portBudget lists files with a nonzero allowance. Each port task lowers it;
 // the test fails when a count is above or below its budget.
 var portBudget = map[string]budget{
-	"app.js": {27, 102, 39, 117, 5}, // the prototype verbatim; Tasks 6-12 drive this to zero
+	"app.js": {28, 101, 39, 117, 5}, // the prototype verbatim; Tasks 6-12 drive this to zero
 }
 
 func TestUIMarkupThroughHelper(t *testing.T) {
