@@ -5,6 +5,10 @@
 // --all: parity for every screen. --strict: --all, and fails if any screen is not ported.
 // Exit 0 passed, 1 failed. Needs only 127.0.0.1 and the cached playwright chromium; see the plan, Task 1.
 import { chromium } from "playwright-core";
+import { realMode, defaultPoolSize, moveOffscreen } from "./chrome.mjs";
+
+let ON_CDP = false;
+const placed = async (ctx) => { const page = await ctx.newPage(); if (ON_CDP) await moveOffscreen(ctx, page); return page; };
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -40,7 +44,7 @@ function buildFixture(dir, patches) {
 // ---- browser pieces ----
 async function precheck(browser) {
   const ctx = await browser.newContext();
-  const page = await ctx.newPage();
+  const page = await placed(ctx);
   const ok = await Promise.race([
     page.evaluate(() => !!document.createElement("canvas").getContext("webgl")),
     new Promise((r) => setTimeout(() => r(false), 30000)),
@@ -160,7 +164,7 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
   const rec = { errors: [], aborted: new Set() };
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, reducedMotion: "no-preference" });
   await route(ctx, side, origin, protoOrigin, rec);
-  const page = await ctx.newPage();
+  const page = await placed(ctx);
   watch(page, side, rec);
   await page.clock.install({ time: fixture.SNAP.at - 20000 });
   await page.addInitScript(`Object.assign(window, ${JSON.stringify(fixture)}); window.TYSON_FIXTURE = 1; window.__PARITY_BASE = ${fixture.SNAP.at}; window.__PARITY_FRAME = ${process.env.PF || 16};`);
@@ -223,7 +227,7 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
 // ---- comparing (inside Chromium, with diff.mjs) ----
 async function makeComparer(browser) {
   const ctx = await browser.newContext();
-  const page = await ctx.newPage();
+  const page = await placed(ctx);
   await page.goto("about:blank");
   const src = readFileSync(path.join(HERE, "diff.mjs"), "utf8").replace(/^export /gm, "");
   await page.addScriptTag({ content: src + "\n;window.__d = { diffRGBA, ink };" });
@@ -291,17 +295,20 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   const fixture = buildFixture(dir, patches);
 
-  // PARITY_CDP=http://localhost:9222 drives an already running Chrome (the Windows-side GPU Chrome, ~/.local/bin/winbrowser)
+  // On WSL parity starts its own Windows GPU Chrome (port 9223, tools/parity/chrome.mjs); PARITY_CDP=<url> drives that url, PARITY_CDP= forces headless;
   // over CDP instead of launching the cached software-rendering chromium. Both sides of every comparison still use the
   // same browser, so pixels stay comparable within a run.
-  const cdp = process.env.PARITY_CDP || "";
+  const mode = await realMode();
+  const cdp = mode.cdp;
+  ON_CDP = !!cdp;
+  console.log(`parity: ${cdp ? "Chrome over CDP " + cdp : "headless SwiftShader"} (${mode.reason})`);
   if (!cdp && !existsSync(chromium.executablePath())) fail("parity: playwright chromium missing at " + chromium.executablePath() + " (expected the cached chromium_headless_shell-1228)");
   const serve = await startServe(path.join(ROOT, "docs/design/tyson-os"));
   const launch = () => (cdp ? chromium.connectOverCDP(cdp) : chromium.launch({ args: ["--enable-unsafe-swiftshader"] }));
   const browser = await launch();
   // Every Chromium has one GPU process, and SwiftShader renders the prototype's WebGL scene on it, so sessions
   // sharing a browser slow each other down. Each capture session gets a browser of its own from a small pool.
-  const poolSize = Math.max(1, Number(process.env.PARITY_BROWSERS) || 4);
+  const poolSize = defaultPoolSize(cdp);
   const pool = [], waiters = [];
   const extra = await Promise.all(Array.from({ length: poolSize }, launch));
   pool.push(...extra);

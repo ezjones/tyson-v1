@@ -46,20 +46,12 @@ parity_needed() {
 }
 need_modules() { [[ -d tools/parity/node_modules/playwright-core ]] || { echo "run: npm ci --prefix tools/parity --ignore-scripts"; return 1; }; }
 parity_unit() { need_modules && (cd tools/parity && node --test); }
-# The Windows-side GPU Chrome (~/.local/bin/winbrowser, CDP on localhost:9222) when it starts, else the cached
-# headless chromium with software rendering. Measured 2026-11-18: a full default run took 138 s over CDP vs 267 s
-# headless, with no Chromium load on WSL. PARITY_CDP= (empty) forces headless.
-parity_cdp() {
-  [[ -n "${PARITY_CDP+x}" ]] && return 0
-  if command -v winbrowser >/dev/null 2>&1 && winbrowser >/dev/null 2>&1; then export PARITY_CDP=http://localhost:9222; fi
-  return 0
-}
-# Browsers at once: 12 over CDP (measured 2026-11-18: 4→168 s, 8→142 s, 12→130 s, 16→144 s; machine CPU about +10
-# points at any level), 4 headless (12 SwiftShader Chromium pushed WSL load past 100).
+# parity.mjs picks its browser itself (tools/parity/chrome.mjs): its own Windows GPU Chrome on :9223 when it starts,
+# else headless SwiftShader; 12 browsers over CDP, 4 headless. PARITY_CDP (url, or empty for headless) and
+# PARITY_BROWSERS pass straight through the environment.
 parity_run() {
-  need_modules && parity_cdp || return 1
-  local n=4; [[ -n "${PARITY_CDP:-}" ]] && n=12
-  PARITY_BROWSERS="${PARITY_BROWSERS:-$n}" node tools/parity/parity.mjs --out "$logs/parity" "$@"
+  need_modules || return 1
+  node tools/parity/parity.mjs --out "$logs/parity" "$@"
 }
 if (( full )) || parity_needed; then
   stage parity-unit parity_unit
