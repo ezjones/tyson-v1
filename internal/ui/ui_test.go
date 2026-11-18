@@ -296,3 +296,20 @@ func TestUIStaticDirectoriesAre404(t *testing.T) {
 		}
 	}
 }
+
+// TestUIFixtureNotServed: the prototype's data files never ship with the page;
+// fixture data reaches it only through an injected init script in the parity run.
+func TestUIFixtureNotServed(t *testing.T) {
+	h := Handler()
+	for _, p := range []string{"/fixture/data.js", "/static/data.js", "/static/board.js", "/static/steps.js", "/static/jobs.js"} {
+		if w := get(h, p); w.Code != 404 {
+			t.Errorf("%s = %d, want 404", p, w.Code)
+		}
+	}
+	appFiles(t, func(rel string, b []byte) {
+		switch filepath.Base(rel) {
+		case "data.js", "board.js", "steps.js", "jobs.js":
+			t.Errorf("app/%s must not exist", rel)
+		}
+	})
+}
