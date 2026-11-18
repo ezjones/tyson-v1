@@ -350,3 +350,21 @@ func TestUIFixtureNotServed(t *testing.T) {
 		}
 	})
 }
+
+// TestUINoPrototypeFakes: the prototype's literal fakes (#50 §8) are gone from the page's own files.
+// Each area task appends the strings it removed. (docs/design holds the prototype and is not under app/.)
+func TestUINoPrototypeFakes(t *testing.T) {
+	fakes := []string{
+		"13 NEED YOU", "13 need you", "ask me anything", "runner2 · 1 runner on", "10*3600", "breakerToast",
+	}
+	appFiles(t, func(rel string, b []byte) {
+		if strings.HasSuffix(rel, ".test.mjs") || strings.HasPrefix(rel, "vendor/") {
+			return
+		}
+		for _, f := range fakes {
+			if strings.Contains(string(b), f) {
+				t.Errorf("app/%s still contains the prototype fake %q", rel, f)
+			}
+		}
+	})
+}

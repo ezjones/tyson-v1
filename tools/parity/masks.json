@@ -1,1 +1,118 @@
-[]
+[
+  {
+    "id": "clock",
+    "sel": "#fc",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings"
+    ],
+    "why": "Fleet clock: the prototype counts from 10:19:00, the page shows local time",
+    "task": 6
+  },
+  {
+    "id": "intro-sub",
+    "sel": "#intro .sub",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings"
+    ],
+    "why": "Intro line: the prototype's literal counts vs the real counts (ONLINE before the first load)",
+    "task": 6,
+    "times": [
+      1000
+    ]
+  },
+  {
+    "id": "toasts",
+    "sel": "#toasts",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings"
+    ],
+    "why": "The prototype pops a breaker toast after the intro; no breaker exists, so none is shown",
+    "task": 6
+  },
+  {
+    "id": "sidebar-order",
+    "sel": "#dock .nv",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings"
+    ],
+    "why": "Declared deviation (the user, 2026-11-18): sidebar is Home, Work, Loops, Builds, Learning with Work = Backlog and Learning = Brain",
+    "task": 6,
+    "viewports": [
+      1440
+    ]
+  },
+  {
+    "id": "title-work",
+    "sel": "#w-issues .tb",
+    "screens": [
+      "work",
+      "work-item"
+    ],
+    "why": "Declared deviation: the Backlog window is titled Work",
+    "task": 6
+  },
+  {
+    "id": "title-learning",
+    "sel": "#w-brain .tb",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "why": "Declared deviation: the Brain window is titled Learning",
+    "task": 6
+  },
+  {
+    "id": "agentcard",
+    "sel": ".agentcard .ac2, .uplink",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings"
+    ],
+    "why": "Honest data: agent card says chat comes with #51; uplink shows the real stream state and runners",
+    "task": 6
+  }
+]

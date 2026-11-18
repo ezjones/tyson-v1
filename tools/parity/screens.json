@@ -10,7 +10,25 @@
     ],
     "ported": true,
     "hostile": false,
-    "asserts": []
+    "asserts": [
+      {
+        "sel": "#dock .nv .l",
+        "texts": [
+          "01Home",
+          "02Work",
+          "03Loops",
+          "04Builds",
+          "05Learning"
+        ]
+      },
+      {
+        "sel": "#dock .nv .c",
+        "contains": [
+          "nothing to approve",
+          "no triage yet"
+        ]
+      }
+    ]
   },
   {
     "id": "loops",
@@ -24,7 +42,7 @@
     "ported": true,
     "hostile": false,
     "asserts": [],
-    "dropUplink": false
+    "dropUplink": true
   },
   {
     "id": "loop-step",

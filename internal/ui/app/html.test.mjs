@@ -66,3 +66,21 @@ test("mount sets the element's markup from a Tpl", () => {
   assert.equal(el.innerHTML, "<b>&lt;x&gt;</b>");
   assert.throws(() => mount(el, "<b>raw string</b>"));
 });
+
+// Task 6: mountAppend is the only insertAdjacentHTML in the page.
+import * as HTML from "./html.js";
+
+test("mountAppend inserts an html`` template at the given position, escaped like mount", () => {
+  assert.equal(typeof HTML.mountAppend, "function", "html.js must export mountAppend(el, tpl, where)");
+  const calls = [];
+  const el = { insertAdjacentHTML: (where, s) => calls.push([where, s]) };
+  HTML.mountAppend(el, HTML.html`<b>${"<x>"}</b>`, "beforeend");
+  assert.deepEqual(calls, [["beforeend", "<b>&lt;x&gt;</b>"]]);
+});
+
+test("mountAppend refuses a plain string and an unknown position", () => {
+  assert.equal(typeof HTML.mountAppend, "function");
+  const el = { insertAdjacentHTML: () => assert.fail("must not insert") };
+  assert.throws(() => HTML.mountAppend(el, "<b>x</b>", "beforeend"));
+  assert.throws(() => HTML.mountAppend(el, HTML.html`<b>x</b>`, "sideways"));
+});
