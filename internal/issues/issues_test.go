@@ -340,3 +340,59 @@ func TestProgressKeepsLastOnError(t *testing.T) {
 		t.Fatal("want error with nothing cached")
 	}
 }
+
+func needKey(repo string) string {
+	return fmt.Sprintf("issue list -R own/%s --label waiting-on-you --state open --json number,title,url,updatedAt", repo)
+}
+
+func TestWaitingIssuesArgvAndRows(t *testing.T) {
+	f := newFake()
+	f.out[needKey("shimmer")] = `[{"number":7,"title":"Pick","url":"https://x/7","updatedAt":"2026-11-14T10:00:00Z"}]`
+	c := NewCache(f, newClock().now, "")
+	got, err := c.WaitingIssues(context.Background(), "own", "shimmer")
+	want := []NeedIssue{{Number: 7, Title: "Pick", URL: "https://x/7", UpdatedAt: "2026-11-14T10:00:00Z"}}
+	if err != nil || fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("%v %v", got, err)
+	}
+	if len(f.calls) != 1 || f.calls[0] != needKey("shimmer") {
+		t.Fatalf("argv %q", f.calls)
+	}
+	c.WaitingIssues(context.Background(), "own", "shimmer")
+	if f.n() != 1 {
+		t.Fatalf("cache: calls %d", f.n())
+	}
+}
+
+func TestWaitingIssuesClosedGoneAfterExpiry(t *testing.T) {
+	f := newFake()
+	clk := newClock()
+	f.out[needKey("shimmer")] = `[{"number":7,"title":"a","url":"u","updatedAt":"t"}]`
+	c := NewCache(f, clk.now, "")
+	c.WaitingIssues(context.Background(), "own", "shimmer")
+	f.out[needKey("shimmer")] = `[]`
+	if got, _ := c.WaitingIssues(context.Background(), "own", "shimmer"); len(got) != 1 {
+		t.Fatalf("fresh cache must hold: %v", got)
+	}
+	clk.add(ttl + time.Second)
+	got, err := c.WaitingIssues(context.Background(), "own", "shimmer")
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("closed issue must be gone: %#v %v", got, err)
+	}
+}
+
+func TestWaitingIssuesStaleOnFailure(t *testing.T) {
+	f := newFake()
+	clk := newClock()
+	f.out[needKey("shimmer")] = `[{"number":7,"title":"a","url":"u","updatedAt":"t"}]`
+	c := NewCache(f, clk.now, "")
+	c.WaitingIssues(context.Background(), "own", "shimmer")
+	clk.add(ttl + time.Second)
+	f.err = errors.New("boom")
+	got, err := c.WaitingIssues(context.Background(), "own", "shimmer")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("stale: %v %v", got, err)
+	}
+	if _, err := NewCache(f, clk.now, "").WaitingIssues(context.Background(), "own", "other"); err == nil {
+		t.Fatal("cold failure must error")
+	}
+}
