@@ -69,7 +69,8 @@
     "nav": "Loops",
     "actions": [
       {
-        "sel": "[data-act=\"log\"]"
+        "sel": "[data-act=\"log\"]",
+        "protoFocus": "#w-loops"
       }
     ],
     "times": [
@@ -79,7 +80,10 @@
     ],
     "ported": true,
     "hostile": true,
-    "asserts": []
+    "asserts": [],
+    "protoLacks": true,
+    "cap": 0.7,
+    "why": "the prototype has no Log view: the whole view is masked on both pages (about 60% of the frame at 390 px, 51% at 1440 px), the prototype side has no Log control to click, and the 390 px window crops are skipped (their sizes differ with the Log view)"
   },
   {
     "id": "builds",

@@ -177,3 +177,10 @@ export function assertFailures(asserts, got) {
   }
   return out;
 }
+
+// A screen whose action control exists only on the page (protoLacks: the prototype has no such view) tolerates its absence on the prototype side;
+// the page must still find it.
+export const actionMissNote = (side, screen, sel) => (side === "proto" && screen.protoLacks === true ? null : "not found: " + sel);
+
+// The 390 px element crops compare each window's size and pixels; a protoLacks screen's views differ in size, so only its viewport frames compare.
+export const cropsWindows = (screen) => screen.protoLacks !== true;

@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { LIMITS, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, assertFailures, maskApplies, navLabel, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
+import { LIMITS, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, assertFailures, actionMissNote, cropsWindows, maskApplies, navLabel, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
@@ -250,7 +250,8 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     for (const a of screen.actions) {
       let ok = await page.evaluate(clickSel, a);
       if (!ok && side === "page" && a.sel === '[data-act="settings"]') ok = await page.evaluate(clickSel, { sel: '[data-nav="settings"]' });
-      if (!ok) out.notes.push("not found: " + a.sel);
+      if (!ok && side === "proto" && screen.protoLacks && a.protoFocus) await page.evaluate((s) => { const e = document.querySelector(s); if (e) e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); }, a.protoFocus);
+      if (!ok) { const n = actionMissNote(side, screen, a.sel); if (n) out.notes.push(n); }
       await run(800);
     }
     void target;
@@ -519,7 +520,7 @@ async function main() {
           const r = await compareFrames(cmp, fa, fb, applied, vp.width, vp.height, s.cap, kind);
           write(dirName, { "proto.png": fa.png, "page.png": fb.png, "diff.png": r.diff });
           res.push({ ok: r.why.length === 0, frame: name, kind, ratio: r.ratio, block: r.worstBlock, masks: r.used, why: r.why });
-          if (i === A.frames.length - 1) {
+          if (i === A.frames.length - 1 && cropsWindows(s)) {
             for (let k = 0; k < fa.wins.length; k++) {
               const wa = fa.wins[k], wb = fb.wins.find((w) => w.id === wa.id);
               const wname = `${name}@${wa.id}`;
