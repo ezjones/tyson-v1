@@ -557,6 +557,7 @@ body.float .win.focus{background:#0c1418}
 .bigst .bg{grid-row:1/3}
 .bigst .num{font-size:32px}
 .bigst .lab{font-size:9px}
+.stats{position:relative}.stats .logb{position:absolute;right:0;bottom:8px;min-height:0;padding:3px 6px;border-color:transparent}
 .stats.sm{gap:22px;padding-top:4px}.stats.sm .num{font-size:26px}
 .orn{margin-left:auto;width:170px;height:80px;position:relative}
 .orn canvas,.runners canvas{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 3px rgba(var(--mint-rgb),.6))}

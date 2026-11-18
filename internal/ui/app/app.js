@@ -122,14 +122,14 @@ let LOGV=false;
 R.loops=()=>{
  if(LOGV)return R.log();
  const big=(gl,c,n,lab)=>html`<div class="bigst"><span class="bg">${g(gl,c,40)}</span><span class="num" style="color:${c}">${n}</span><span class="lab">${lab}</span></div>`;
- return html`<div class="stats">${big('orbit',ROLEC.implementer,RUN.length,'running')}${big('hourglass',STATEC.waiting,IDLE.length,'idle')}${big('land',STATEC.done,LAND.length,'ready to land')}${big('stop',STATEC.stopped,STOP.length,'stopped')}<button class="btn ghost" data-act="log">Log</button><div class="orn"><canvas id="core" aria-label="Rotating wireframe: one satellite per live loop"></canvas></div></div>
+ return html`<div class="stats">${big('orbit',ROLEC.implementer,RUN.length,'running')}${big('hourglass',STATEC.waiting,IDLE.length,'idle')}${big('land',STATEC.done,LAND.length,'ready to land')}${big('stop',STATEC.stopped,STOP.length,'stopped')}<button class="btn ghost logb" data-act="log">Log</button><div class="orn"><canvas id="core" aria-label="Rotating wireframe: one satellite per live loop"></canvas></div></div>
 ${S.loops.map((l,i)=>{const c=colorOf(l),title=l.title||((l.steps[l.steps.length-1]||{}).what)||'';
   return html`<div role="button" tabindex="0" class="lrow s-${l.state} ${i===SEL?'sel':''}" data-loop="${i}"><span class="lic">${g(glyphOf(l),c,30)}</span><span class="lw"><b>${l.repo}</b><span class="sc">${scopeOf(l)}</span><span class="role" style="color:${c}">${roleOf(l)}</span></span><span class="lt"><span class="l1">${l.item?html`${ghLink(l.item)} `:''}<span class="ti">${title}</span></span><span class="ph">step ${l.step} · ${(l.stage&&l.stage.doing)||''}</span></span><span class="lag">${ago(l.since)}</span></div>`})}`;
 };
 /* the Log: every coordinator line of every loop, newest first, in the loop detail's feed rows; a row opens its loop */
 R.log=()=>{
  const rows=logRows(data.LOG,S.loops);
- return html`<div class="stats sm"><span class="lab">Log</span><button class="btn ghost" data-act="loops">Loops</button></div>
+ return html`<div class="stats sm"><span class="lab">Log</span><button class="btn ghost logb" data-act="loops">Loops</button></div>
 ${rows.length?html`<div class="feed2">${rows.map(r=>feedRow(r.row,r.href))}</div>`:html`<p class="lnote">No coordinator lines yet.</p>`}`;
 };
 /* film strip: same-size tiles, eight to a page; shared by loop steps and a build's earlier runs */
