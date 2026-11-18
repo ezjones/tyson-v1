@@ -74,7 +74,7 @@ const PROPS=[
 /* ── renderers ── */
 const R={};
 R.brief=()=>`<div class="now"><div class="feed world" id="worldf"><canvas id="world" aria-label="3D view of every repo, loop and build; drag to rotate, scroll to zoom"></canvas><div class="fstat" id="fstat"></div><span class="tag">FLEET · LIVE</span><span class="tag2" id="fc">10:19:00</span></div>
-<div id="needsw" style="display:contents">${H('Needs you',13)}${R.needs(3)}</div></div>`;
+<div id="needsw" style="display:contents"><span hidden></span>${H('Needs you',13)}${R.needs(3)}</div></div>`;
 R.work=()=>{
  const said=l=>{const f=((S.details[l.id]||{}).feed||[]).filter(x=>x[2]==='say');return f.length?f[f.length-1][3]:''};
  const iss=l=>{const d=(S.details[l.id]||{}).issue;return d?`<a class="iss" href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.ref)} ↗</a><span class="it">${esc(d.title)}</span>`:`${l.item?ghLink(l.item)+' ':''}<span class="it">${esc(l.title||'')}</span>`};
@@ -810,10 +810,10 @@ function refresh(k,e){
  rerender(k);const wb=e.querySelector('.wb');
  specs.forEach(([sel,,build],i)=>{const n=wb.querySelector(sel);if(!n)return;if(keep[i])n.replaceWith(keep[i]);else build(n)});
  wb.scrollTop=sc}
-/* Home: the needs part redraws alone; the world only when what it draws changed (its camera is kept) */
+/* Home: the needs part redraws alone (the hidden span keeps .h:first-child from zeroing the header's margin); the world only when what it draws changed (its camera is kept) */
 function refreshBrief(e){
  const wb=e.querySelector('.wb'),sc=wb.scrollTop,nw=wb.querySelector('#needsw');
- if(nw){disposeIn(nw);nw.innerHTML=`${H('Needs you',13)}${R.needs(3)}`}
+ if(nw){disposeIn(nw);nw.innerHTML=`<span hidden></span>${H('Needs you',13)}${R.needs(3)}`}
  const cv=wb.querySelector('#world');
  if(cv&&SK.get(cv)!==fleetKey(fleetModel())){disposeIn(cv);const n=cv.cloneNode(false);cv.replaceWith(n);worldScene(n)}
  wb.scrollTop=sc}
