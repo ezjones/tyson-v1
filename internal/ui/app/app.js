@@ -1,6 +1,7 @@
 import * as THREE from "./vendor/three/three.module.min.js";
 import { newRenderer, track, disposeIn } from "./gl.js";
-import { reselect, needsGroups } from "./live.js";
+import { reselect, needsGroups, stepMark, emptyDetail, logRows } from "./live.js";
+import { parse } from "./router.js";
 import { html, mount, mountAppend, attrURL, Tpl } from "./html.js";
 import { runnerState } from "./actions.js";
 
@@ -68,7 +69,7 @@ let SEL=0,BSEL=0,STEPSEL=null,ISEL=-1;
 /* selection is kept by id so a reorder or a refetch keeps what was picked: loop id, run id, board+"/"+item id */
 let SELID=null,BSELID=null,ISELID=null;
 const bdId=x=>x?(x.bd||'')+'/'+(x.id!==undefined?x.id:x.r+'#'+x.n):null;
-const issueUrl=ref=>{const m=(ref||'').match(/^([\w.-]+)#(\d+)$/);return m?`https://github.com/${ORG[m[1]]||'acme'}/${m[1]}/issues/${m[2]}`:''};
+const issueUrl=ref=>{const m=(ref||'').match(/^([\w.-]+)#(\d+)$/);return m&&ORG[m[1]]?`https://github.com/${ORG[m[1]]}/${m[1]}/issues/${m[2]}`:''};
 const ghLink=(ref,cls='iss')=>{const u=issueUrl(ref);return u?html`<a class="${cls}" href="${attrURL(u)}" target="_blank" rel="noopener" title="Open on GitHub">${ref} ↗</a>`:html`<span class="${cls}">${ref}</span>`};
 const H=(label,n)=>`<div class="h"><span class="lab">${label}</span>${n?`<span class="n">${n}</span>`:''}<span class="e"></span></div>`;
 const Hh=(label,n)=>html`<div class="h"><span class="lab">${label}</span>${n?html`<span class="n">${n}</span>`:''}<span class="e"></span></div>`;
@@ -115,41 +116,45 @@ R.needs=(cap)=>{
   return html`${Hh(gr.title,gr.title==='Decide'?0:gr.count)}${gr.count?'':html`<p class="lnote">${gr.empty}</p>`}${rows.map((q,i)=>row(gr.title,gr.refs[i],q,i))}${cap&&gr.more?html`<button class="qmore" data-qmore="${gr.title}">+${gr.more} more</button><div class="qrest" data-qrest="${gr.title}" hidden>${gr.rest.map((q,k)=>row(gr.title,gr.refs[k+cap],q,k+cap))}</div>`:''}`};
  return html`${emptyBreaker()}${needsGroups(NEEDS,S.loops,S.at).map(grp)}`;
 };
+/* the loop detail's live-feed row; the Log view passes the loop's route as href and the time becomes its link */
+const feedRow=(f,href)=>html`<div>${href?html`<a class="tm" href="${attrURL(href)}" title="Open this loop">${f[0]}</a>`:html`<span class="tm">${f[0]}</span>`}<span class="who" style="color:${ROLEC[f[1]]||'#a3b9be'}">${f[1]}</span><span class="tool">${f[2]}</span><span class="tx">${f[3]}</span></div>`;
+let LOGV=false;
 R.loops=()=>{
- const big=(gl,c,n,lab)=>`<div class="bigst"><span class="bg">${g(gl,c,40)}</span><span class="num" style="color:${c}">${n}</span><span class="lab">${lab}</span></div>`;
- return `<div class="stats">${big('orbit',ROLEC.implementer,RUN.length,'running')}${big('hourglass',STATEC.waiting,IDLE.length,'idle')}${big('land',STATEC.done,LAND.length,'ready to land')}${big('stop',STATEC.stopped,STOP.length,'stopped')}<div class="orn"><canvas id="core" aria-label="Rotating wireframe: one satellite per live loop"></canvas></div></div>`
- +S.loops.map((l,i)=>{const c=colorOf(l),title=l.title||((l.steps[l.steps.length-1]||{}).what)||'';
-  return `<div role="button" tabindex="0" class="lrow s-${l.state} ${i===SEL?'sel':''}" data-loop="${i}"><span class="lic">${g(glyphOf(l),c,30)}</span><span class="lw"><b>${esc(l.repo)}</b><span class="sc">${esc(scopeOf(l))}</span><span class="role" style="color:${c}">${esc(roleOf(l))}</span></span><span class="lt"><span class="l1">${l.item?ghLink(l.item)+' ':''}<span class="ti">${esc(title)}</span></span><span class="ph">step ${l.step} · ${esc((l.stage&&l.stage.doing)||'')}</span></span><span class="lag">${ago(l.since)}</span></div>`}).join('');
+ if(LOGV)return R.log();
+ const big=(gl,c,n,lab)=>html`<div class="bigst"><span class="bg">${g(gl,c,40)}</span><span class="num" style="color:${c}">${n}</span><span class="lab">${lab}</span></div>`;
+ return html`<div class="stats">${big('orbit',ROLEC.implementer,RUN.length,'running')}${big('hourglass',STATEC.waiting,IDLE.length,'idle')}${big('land',STATEC.done,LAND.length,'ready to land')}${big('stop',STATEC.stopped,STOP.length,'stopped')}<button class="btn ghost" data-act="log">Log</button><div class="orn"><canvas id="core" aria-label="Rotating wireframe: one satellite per live loop"></canvas></div></div>
+${S.loops.map((l,i)=>{const c=colorOf(l),title=l.title||((l.steps[l.steps.length-1]||{}).what)||'';
+  return html`<div role="button" tabindex="0" class="lrow s-${l.state} ${i===SEL?'sel':''}" data-loop="${i}"><span class="lic">${g(glyphOf(l),c,30)}</span><span class="lw"><b>${l.repo}</b><span class="sc">${scopeOf(l)}</span><span class="role" style="color:${c}">${roleOf(l)}</span></span><span class="lt"><span class="l1">${l.item?html`${ghLink(l.item)} `:''}<span class="ti">${title}</span></span><span class="ph">step ${l.step} · ${(l.stage&&l.stage.doing)||''}</span></span><span class="lag">${ago(l.since)}</span></div>`})}`;
+};
+/* the Log: every coordinator line of every loop, newest first, in the loop detail's feed rows; a row opens its loop */
+R.log=()=>{
+ const rows=logRows(data.LOG,S.loops);
+ return html`<div class="stats sm"><span class="lab">Log</span><button class="btn ghost" data-act="loops">Loops</button></div>
+${rows.length?html`<div class="feed2">${rows.map(r=>feedRow(r.row,r.href))}</div>`:html`<p class="lnote">No coordinator lines yet.</p>`}`;
 };
 /* film strip: same-size tiles, eight to a page; shared by loop steps and a build's earlier runs */
 const stripOff=(sel,n)=>Math.max(0,Math.min(n-8,Math.floor(Math.max(0,sel)/8)*8));
 function film(tiles,sel,kind){const page=stripOff(sel,tiles.length);
- return `<div class="fs" data-fk="${kind}" data-sel="${sel}"><button class="arrow l" data-fdir="-1" data-fk="${kind}" aria-label="Earlier" ${sel<=0?'disabled':''}><i></i></button><div class="fwin"><div class="fstrip" data-page="${page}" style="transform:translateX(calc(${-page} * (100% + 6px) / 8))">${tiles.map((t,i)=>`<button class="ftile ${t.cls} ${i===sel?'on':''}" ${t.attr}><span class="n">${t.label}</span><span class="m">${t.meta}</span></button>`).join('')}</div></div><button class="arrow r" data-fdir="1" data-fk="${kind}" aria-label="Later" ${sel>=tiles.length-1?'disabled':''}><i></i></button></div>`}
+ return html`<div class="fs" data-fk="${kind}" data-sel="${sel}"><button class="arrow l" data-fdir="-1" data-fk="${kind}" aria-label="Earlier" ${sel<=0?'disabled':''}><i></i></button><div class="fwin"><div class="fstrip" data-page="${page}" style="transform:translateX(calc(${-page} * (100% + 6px) / 8))">${tiles.map((t,i)=>html`<button class="ftile ${t.cls} ${i===sel?'on':''}" ${kind==='loop'?html`data-sgo="${t.id}"`:html`data-build="${t.id}"`}><span class="n">${t.label}</span><span class="m">${t.meta}</span></button>`)}</div></div><button class="arrow r" data-fdir="1" data-fk="${kind}" aria-label="Later" ${sel>=tiles.length-1?'disabled':''}><i></i></button></div>`}
 const endCls=e=>e==='ok'?'e-ok':e==='live'||e==='running'?'e-live':e==='waits'||e==='sidelined'||e==='wait'?'e-wait':e==='stopped'||e==='skip'?'e-stop':'e-fail';
 function slideStrip(root,fromSel){const st=root&&root.querySelector('.fstrip');if(!st||fromSel==null||RM||CALM())return;const np=+st.dataset.page,op=stripOff(fromSel,st.children.length);if(np===op)return;
  st.style.transition='none';st.style.transform=`translateX(calc(${-op} * (100% + 6px) / 8))`;st.offsetWidth;st.style.transition='';st.style.transform=`translateX(calc(${-np} * (100% + 6px) / 8))`}
-/* steps as a deck: the chosen step large in the middle, its neighbours smaller to the sides, a timeline under it */
-const deckPos=off=>{const a=Math.abs(off);return `transform:translateX(calc(-50% + ${off*62}%)) scale(${(1-Math.min(a,3)*.13).toFixed(2)});opacity:${a===0?1:a===1?.5:a===2?.22:0};z-index:${10-Math.min(a,9)};pointer-events:${a>2?'none':'auto'}`};
-function stepDeck(l,pick,ST){const N=l.steps.length;if(!N)return '';const fn=pick||l.step,fi=Math.max(0,l.steps.findIndex(x=>x.n===fn)>=0?l.steps.findIndex(x=>x.n===fn):N-1);
- const card=(s,i)=>`<div class="sc2 e-${s.end} ${i===fi?'on':''}" data-sgo="${s.n}" data-si="${i}" style="${deckPos(i-fi)}"><div class="s1"><span class="sn2">${s.end==='ok'?'✓':s.end==='live'?'●':'!'} STEP ${s.n}</span>${s.item?ghLink(s.item,'cl'):''}<span class="sm">${s.mins}m · $${(s.cost||0).toFixed(2)}</span></div><div class="s2">${esc(s.what||'')}</div>${!ST[s.n]&&s.n!==l.step?'<div class="s3">no replay kept</div>':''}</div>`;
- return `<div class="sdk" data-fi="${fi}"><button class="sarr l" data-sdir="-1" aria-label="Earlier step" ${fi===0?'disabled':''}><i></i></button><div class="sdeck">${l.steps.map(card).join('')}</div><button class="sarr r" data-sdir="1" aria-label="Later step" ${fi===N-1?'disabled':''}><i></i></button></div>
- <div class="sline"><span class="sbase"></span><span class="sfill" style="width:${N>1?fi/(N-1)*100:100}%"></span>${l.steps.map((s,i)=>`<button class="sdot e-${s.end} ${i===fi?'on':''}" data-sgo="${s.n}" style="left:${N>1?i/(N-1)*100:50}%" aria-label="Step ${s.n}"></button>`).join('')}<span class="slab l">step ${l.steps[0].n}</span><span class="slab r">step ${l.steps[N-1].n}${l.steps[N-1].n===l.step?' · now':''}</span></div>`}
 function goStep(n,fromFi){const l=S.loops[SEL];if(!l)return;STEPSEL=(n==null||n===l.step)?null:n;const e=document.getElementById('w-detail');if(!e)return;
  const wb=e.querySelector('.wb'),sc=wb.scrollTop;rerender('detail');wb.scrollTop=sc;orbScene(e.querySelector('#orb'),colorOf(l));
- slideStrip(e.querySelector('.fs[data-fk="loop"]'),fromFi);const dk=e.querySelector('.sdk');if(dk&&fromFi!=null&&!RM&&!CALM()){const fi=+dk.dataset.fi;const cards=[...dk.querySelectorAll('.sc2')];
-  cards.forEach(c=>{c.style.transition='none';c.setAttribute('style',deckPos(+c.dataset.si-fromFi)+';transition:none')});dk.offsetWidth;
-  cards.forEach(c=>c.setAttribute('style',deckPos(+c.dataset.si-fi)))}
+ slideStrip(e.querySelector('.fs[data-fk="loop"]'),fromFi);
  const fill=e.querySelector('.sline .sfill');if(fill&&fromFi!=null&&!RM&&!CALM()){const w=fill.style.width;fill.style.transition='none';const N=S.loops[SEL].steps.length;fill.style.width=(N>1?fromFi/(N-1)*100:100)+'%';fill.offsetWidth;fill.style.transition='';fill.style.width=w}
  const h=[...e.querySelectorAll('.h')].find(x=>/Inside|Replay|Live/.test(x.textContent));if(h)h.animate([{opacity:.3},{opacity:1}],{duration:260})}
 function stepBy(d){const e=document.getElementById('w-detail'),dk=e&&e.querySelector('.fs[data-fk="loop"]'),l=S.loops[SEL];if(!dk||!l)return;const fi=+dk.dataset.sel,ni=Math.max(0,Math.min(l.steps.length-1,fi+d));if(ni!==fi)goStep(l.steps[ni].n,fi)}
-R.detail=()=>{const l=S.loops[SEL];if(!l)return '';const c=colorOf(l),live=S.details[l.id]||{},iss=live.issue,ST=(STEPS||{})[l.id]||{},pick=STEPSEL!=null&&ST[STEPSEL]&&STEPSEL!==l.step?STEPSEL:null,d=pick?ST[pick]:live,ps=pick?l.steps.find(x=>x.n===pick):null;
- return `<div class="dh"><span class="dic"><canvas id="orb" aria-hidden="true"></canvas>${g(glyphOf(l),c,40)}</span><div><div class="dnm"><b>${esc(l.repo)}</b> · ${esc(scopeOf(l))}</div><div class="dm">run ${l.run} · up ${l.up} · step ${l.step} · $${(l.cost||0).toFixed(2)} this run${l.restarts?` · restarted ${l.restarts}×`:''}</div></div><span class="pill" style="background:${STATEC[l.state]||'#8a8d93'};color:#111;margin-left:auto">${esc(l.state==='done'?'ready to land':l.state)}</span></div>
- ${l.note?`<p class="lnote">${esc(l.note)}</p>`:''}
- ${iss?`<div class="issue"><a href="${esc(iss.url)}" target="_blank" rel="noopener">${esc(iss.ref)} ↗</a>${esc(iss.title)} ${iss.plan?`<span class="pill">${esc(iss.plan)}</span>`:''}</div>`:''}
- ${H('Steps',l.steps.length+' this run')}${(()=>{const fn=pick||l.step,fi=Math.max(0,l.steps.findIndex(x=>x.n===fn)>=0?l.steps.findIndex(x=>x.n===fn):l.steps.length-1),s=l.steps[fi]||{};
-  return film(l.steps.map(x=>({label:x.n,meta:`${x.mins}m · $${(x.cost||0).toFixed(0)}`,cls:endCls(x.end),attr:`data-sgo="${x.n}"`})),fi,'loop')+(s.n?`<div class="fdet ${endCls(s.end)}"><div class="t1"><span class="mark">${s.end==='ok'?'✓':s.end==='live'?'●':'!'} STEP ${s.n}</span>${s.item?ghLink(s.item,'cl'):''}<span class="meta">${s.mins}m · $${(s.cost||0).toFixed(2)}${!ST[s.n]&&s.n!==l.step?' · no replay kept':''}</span>${pick?'<button class="btn ghost bl" data-step="live">Back to live</button>':''}</div><div class="t2">${esc(s.what||'')}</div></div>`:'')})()}
- ${d.agents&&d.agents.length?H('Inside this step')+d.agents.map(a=>`<div class="ag ${a.under?'under':''}">${g(a.state==='working'?(a.who==='reviewer'?'scan':a.who==='coordinator'?'nodes':'orbit'):'check',ROLEC[a.who]||'#8a8d93',20)}<b style="color:${ROLEC[a.who]||'#ccc'}">${esc(a.who)}</b><span class="mdl">${esc(shortModel(a.model))}</span><span class="dg">${esc(a.doing||'')}</span><span class="st">${a.mins}m · ${a.tools} tools · $${(a.cost||0).toFixed(2)}</span></div>`).join(''):''}
- ${d.feed&&d.feed.length?H(pick?'Replay':'Live',`step ${pick||l.step}${(pick?ps&&ps.item:l.item)?' · '+esc(pick?ps.item:l.item):''}`)+`<div class="feed2">${d.feed.map(f=>`<div><span class="tm">${esc(f[0])}</span><span class="who" style="color:${ROLEC[f[1]]||'#a3b9be'}">${esc(f[1])}</span><span class="tool">${esc(f[2])}</span><span class="tx">${esc(f[3])}</span></div>`).join('')}</div>`:''}`;
+R.detail=()=>{const l=S.loops[SEL];if(!l)return html`<p class="lnote">${emptyDetail(S.loops)}</p>`;const c=colorOf(l),live=S.details[l.id]||{},iss=live.issue,ST=(STEPS||{})[l.id]||{},pick=STEPSEL!=null&&ST[STEPSEL]&&STEPSEL!==l.step?STEPSEL:null,d=pick?ST[pick]:live,ps=pick?l.steps.find(x=>x.n===pick):null;
+ const mark=s=>s.end==='ok'?'✓':s.end==='live'?'●':'!';
+ const fn=pick||l.step,fi=Math.max(0,l.steps.findIndex(x=>x.n===fn)>=0?l.steps.findIndex(x=>x.n===fn):l.steps.length-1),s=l.steps[fi]||{};
+ const item=pick?ps&&ps.item:l.item;
+ return html`<div class="dh"><span class="dic"><canvas id="orb" aria-hidden="true"></canvas>${g(glyphOf(l),c,40)}</span><div><div class="dnm"><b>${l.repo}</b> · ${scopeOf(l)}</div><div class="dm">run ${l.run} · up ${l.up} · step ${l.step} · $${(l.cost||0).toFixed(2)} this run${l.restarts?` · restarted ${l.restarts}×`:''}</div></div><span class="pill" style="background:${STATEC[l.state]||'#8a8d93'};color:#111;margin-left:auto">${l.state==='done'?'ready to land':l.state}</span></div>
+ ${l.note?html`<p class="lnote">${l.note}</p>`:''}
+ ${iss?html`<div class="issue"><a href="${attrURL(iss.url)}" target="_blank" rel="noopener">${iss.ref} ↗</a>${iss.title} ${iss.plan?html`<span class="pill">${iss.plan}</span>`:''}</div>`:''}
+ ${Hh('Steps',l.steps.length+' this run')}${film(l.steps.map(x=>({label:x.n,meta:`${x.mins}m · $${(x.cost||0).toFixed(0)}`,cls:endCls(x.end),id:x.n})),fi,'loop')}${s.n?html`<div class="fdet ${endCls(s.end)}"><div class="t1"><span class="mark">${mark(s)} STEP ${s.n}</span>${s.item?ghLink(s.item,'cl'):''}<span class="meta">${s.mins}m · $${(s.cost||0).toFixed(2)}${stepMark(ST,s.n,l.step)==='missing'?' · no replay kept':''}</span>${pick?html`<button class="btn ghost bl" data-step="live">Back to live</button>`:''}</div><div class="t2">${s.what||''}</div></div>`:''}
+ ${d.agents&&d.agents.length?html`${Hh('Inside this step')}${d.agents.map(a=>html`<div class="ag ${a.under?'under':''}">${g(a.state==='working'?(a.who==='reviewer'?'scan':a.who==='coordinator'?'nodes':'orbit'):'check',ROLEC[a.who]||'#8a8d93',20)}<b style="color:${ROLEC[a.who]||'#ccc'}">${a.who}</b><span class="mdl">${shortModel(a.model)}</span><span class="dg">${a.doing||''}</span><span class="st">${a.mins}m · ${a.tools} tools · $${(a.cost||0).toFixed(2)}</span></div>`)}`:''}
+ ${d.feed&&d.feed.length?html`${Hh(pick?'Replay':'Live',`step ${pick||l.step}${item?' · '+item:''}`)}<div class="feed2">${d.feed.map(f=>feedRow(f))}</div>`:''}`;
 };
 R.builds=()=>{const cnt=s=>BALL.filter(b=>b.state===s).length;
  return `<div class="runners"><canvas id="rig" aria-label="Rotating wireframe: one cube per runner"></canvas><div class="rlist"><div class="rhd"><span></span><span class="lab">Runner</span><span class="lab">Now</span><span class="lab">Switch</span></div>${(S.builds.runners||[]).map(r=>`<span class="rn2 ${r.busy?'busy':''}">${g(r.busy?'stack':r.online?'drift':'stop',r.busy?BC.running:'#a3b9be',22)}<b>${esc(r.name)}</b><span>${!r.online?'offline':r.busy?'busy':'idle'}</span><span class="pill ${r.switch?'l':''}">${r.switch?'on':'off'}</span></span>`).join('')}</div></div>
@@ -172,7 +177,7 @@ R.bdetail=()=>{const b=BALL[BSEL];if(!b)return '';const c=BC[b.state]||'#8a8d93'
  const L=sameRepo(b),sel=L.findIndex(([,i])=>i===BSEL),hm=ms=>{const d=new Date(ms),p=x=>String(x).padStart(2,'0');return new Date(S.at).toDateString()===d.toDateString()?`${p(d.getHours())}:${p(d.getMinutes())}`:d.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
  return `<div class="dh"><span class="dic">${g(BG[b.state]||'drift',c,40)}</span><div><div class="dnm"><b>${esc(b.repo)}</b> · ${esc(b.branch)}</div><div class="dm">${esc(shortWf(b.workflow))} · ${live?'running '+dur(b.started,S.at):'took '+dur(b.started,b.updated)+' · '+ago(b.updated)+' ago'} · ${esc(b.runner||'')}</div></div><span class="pill" style="background:${c};color:#111;margin-left:auto">${b.state==='ok'?'passed':esc(b.state)}</span></div>
  ${H('Steps',live?'live':'')}${pipeline(b)}
- ${H('Runs on '+esc(b.repo),L.length)}${film(L.map(([x,i])=>({label:hm(x.started),meta:esc(shortWf(x.workflow)).slice(0,22),cls:endCls(x.state==='failed'?'fail':x.state),attr:`data-build="${i}"`})),sel,'build')}
+ ${H('Runs on '+esc(b.repo),L.length)}${film(L.map(([x,i])=>({label:hm(x.started),meta:shortWf(x.workflow).slice(0,22),cls:endCls(x.state==='failed'?'fail':x.state),id:i})),sel,'build')}
  ${H('Run')}<dl class="kv"><dt>repo</dt><dd>${esc(b.org)}/${esc(b.repo)}</dd><dt>branch</dt><dd>${esc(b.branch)}</dd><dt>trigger</dt><dd>${esc(b.event)}</dd><dt>runner</dt><dd>${esc(b.runner||'—')}</dd><dt>result</dt><dd style="color:${c}">${esc(b.conclusion||b.status)}</dd></dl>
  <div class="acts"><a class="btn solid" href="${esc(b.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a></div>`;
 };
@@ -357,29 +362,6 @@ let bp=74;
 let speaking=false,amp=0;
 
 /* ── three.js: the fleet core ── */
-function coreScene(canvas){
- if(!HAS3)return;
- const r=track(canvas,newRenderer(THREE,canvas));
- const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,100);cam.position.set(0,1.1,4.6);cam.lookAt(0,0,0);
- const grp=new THREE.Group();
- grp.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(.62,1)),new THREE.LineBasicMaterial({color:0xa8efdf,transparent:true,opacity:.55})));
- grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(.3,0)),new THREE.LineBasicMaterial({color:0xe3f1a6})));
- const sats=[];
- LANES.forEach((l,i)=>{const rad=1.05+i*.17,tilt=(i-2)*.32;
-  const pts=[];for(let j=0;j<=96;j++){const a=j/96*Math.PI*2;pts.push(new THREE.Vector3(Math.cos(a)*rad,0,Math.sin(a)*rad))}
-  const ring=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xa9c8d0,transparent:true,opacity:l.dim?.12:.28}));
-  const pivot=new THREE.Group();pivot.rotation.x=tilt;pivot.rotation.z=tilt*.5;pivot.add(ring);
-  const s=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(.09)),new THREE.LineBasicMaterial({color:l.hex}));pivot.add(s);
-  grp.add(pivot);sats.push({s,rad,sp:l.dim?0:(l.idle?.08:.35+i*.07),ph:i*1.3})});
- sc.add(grp);
- const fit=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
- new ResizeObserver(fit).observe(canvas);fit();
- const t0=performance.now();
- (function loop(){if(!canvas.isConnected)return;const t=(performance.now()-t0)/1000;
-  grp.rotation.y=t*.18;
-  sats.forEach(o=>{const a=o.ph+t*o.sp;o.s.position.set(Math.cos(a)*o.rad,0,Math.sin(a)*o.rad);o.s.rotation.y=t*2});
-  r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})();
-}
 /* ── dot-matrix ticker ── */
 function ticker(canvas,text){
  const off=document.createElement('canvas'),oc=off.getContext('2d');const F='600 10px "Titillium Web"';oc.font=F;
@@ -568,7 +550,6 @@ document.addEventListener('click',e=>{
  else if(t.dataset.repm)setRepm(t.dataset.repm);
  else if(t.dataset.act==='settings')settingsModal();
  else if(t.dataset.set){const [k,v]=t.dataset.set.split(':');PREF[k]=v;applyPrefs();settingsModal(true)}
- else if(t.dataset.sdir){stepBy(+t.dataset.sdir)}
  else if(t.dataset.qmore){const r=document.querySelector(`[data-qrest="${t.dataset.qmore}"]`);if(r){r.hidden=!r.hidden;t.textContent=r.hidden?t.textContent.replace('Show fewer','+'+r.children.length+' more'):'Show fewer'}}
  else if(t.dataset.sgo){const dk=document.querySelector('#w-detail .fs[data-fk="loop"]');goStep(+t.dataset.sgo,dk?+dk.dataset.sel:null)}
  else if(t.dataset.fdir){const d=+t.dataset.fdir;if(t.dataset.fk==='loop')stepBy(d);else buildBy(d)}
@@ -596,6 +577,8 @@ document.addEventListener('click',e=>{
  else if(t.dataset.act==='approve'){mclose();toast('Issue filed','tyson-loop#51 is on the board, labelled brain. Tyson builds it; the Brain measures it after.',1)}
  else if(t.dataset.act==='dismiss')toast('Dismissed','The Brain keeps watching the pattern and brings it back if it grows.',1);
  else if(t.dataset.act==='replay')showIntro();
+ else if(t.dataset.act==='log')location.hash='#/log';
+ else if(t.dataset.act==='loops')location.hash='#/loops';
 });
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')mclose()});
 document.addEventListener('keydown',e=>{
@@ -632,7 +615,13 @@ setInterval(()=>{secs++;const h=Math.floor(secs/3600)%24,m=Math.floor(secs/60)%6
 (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>{
  
  if(state.mode==='tile'){state.ws=1;state.full=null}
- render();booted=true;const first=visible()[0];if(first)focus(win(first));
+ /* hash routes this window knows: the Log view and a loop; the rest of the routes come with the router task */
+function setLog(on){if(LOGV===on)return;LOGV=on;const e=document.getElementById('w-loops');if(e)refresh('loops',e)}
+function route(){const r=parse(location.hash);
+ if(r.name==='log'){setLog(true);open('loops')}
+ else if(r.name==='loops'||r.name==='loop'||r.name==='step'){setLog(false);if(r.params.id){const i=S.loops.findIndex(l=>l.id===r.params.id);if(i>=0)selectLoop(i)}}}
+window.addEventListener('hashchange',route);
+render();booted=true;if(/^#\/(log|loops)/.test(location.hash))route();const first=visible()[0];if(first)focus(win(first));
  let seen=false;try{seen=sessionStorage.getItem('tyson-intro4')==='1';sessionStorage.setItem('tyson-intro4','1')}catch(e){}
  if(seen||RM){$('#intro').classList.add('out');powerOnAll()}else setTimeout(hideIntro,2600);
 });
@@ -800,8 +789,8 @@ const SC={
  loops:[['#core',lanesKey,gyroScene]],
  builds:[['#rig',runnersKey,towersScene]],
  detail:[['#orb',()=>colorOf(S.loops[SEL]||{}),c=>orbScene(c,colorOf(S.loops[SEL]||{}))]]};
-const ALLK=['loops','builds','steps','jobs','board','needs'];
-const PANE_KINDS={brief:ALLK,work:['loops','builds'],needs:['needs'],loops:['loops','builds'],detail:['loops','steps'],builds:['builds'],bdetail:['builds','jobs'],issues:['board'],issue:['board']};
+const ALLK=['loops','builds','steps','jobs','board','needs','log'];
+const PANE_KINDS={brief:ALLK,work:['loops','builds'],needs:['needs'],loops:['loops','builds','log'],detail:['loops','steps'],builds:['builds'],bdetail:['builds','jobs'],issues:['board'],issue:['board']};
 const STALE=new Set(); /* panes that changed while hidden: refreshed when shown */
 let wantedL=null,wantedB=null,navKey='';
 function wantSel(){if(!live)return;const l=S.loops[SEL],b=BALL[BSEL];
@@ -832,7 +821,7 @@ function redraw(kinds){
  ORDER.forEach(k=>{const e=document.getElementById('w-'+k);if(!e)return;
   if(k in APPS&&(k==='loops'||k==='builds')){const p=e.querySelector('.tb .pill');if(p)p.textContent=APPS[k].c}
   if(k==='detail'||k==='bdetail'||k==='issue')retitle(e,k);
-  if(!(PANE_KINDS[k]||[]).some(x=>ks.includes(x)))return;
+  if(!(PANE_KINDS[k]||[]).some(x=>ks.includes(x)&&(x!=='log'||LOGV)))return;
   if(e.style.display==='none')STALE.add(k);else paneRefresh(k,e)});
  const nk=JSON.stringify(NAV)+uplinkLink(live?live.status:'live')+uplinkRunners(S.builds.runners);if(nk!==navKey){navKey=nk;dock()}}
 if(live)setInterval(()=>redraw(null),60000);

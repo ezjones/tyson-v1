@@ -101,6 +101,52 @@ export function stepEntry(resp) {
   return resp;
 }
 
+/** The replay mark of step n of a loop at live step cur: "have", "missing" (the hub has none: entry null) or "pending" (not fetched yet). */
+export function stepMark(ST, n, cur) {
+  if (n === cur) return "have";
+  const e = ST && typeof ST === "object" ? ST[n] : undefined;
+  if (e === null) return "missing";
+  return e && typeof e === "object" ? "have" : "pending";
+}
+
+/** The honest text of the loop detail when no loop is shown. */
+export function emptyDetail(loops) {
+  return Array.isArray(loops) && loops.length ? "Pick a loop." : "No loops yet.";
+}
+
+const two = (n) => String(n).padStart(2, "0");
+const clock = (ms) => {
+  const d = new Date(ms);
+  return two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+};
+
+/**
+ * /api/log rows and `log` events -> the Log view's rows, newest first (equal times: the later line first), no cap.
+ * row = [HH:MM:SS, who, tool, text] is the loop detail's live-feed row; href is the loop's route. Strings pass unchanged.
+ */
+export function logRows(log, loops) {
+  if (!Array.isArray(log)) return [];
+  const out = [];
+  log.forEach((e, i) => {
+    if (!e || typeof e !== "object" || Array.isArray(e)) return;
+    const at = typeof e.at === "number" ? e.at : 0;
+    let row;
+    if (e.marker) {
+      const bits = ["step " + e.step];
+      if (e.item) bits.push(e.item);
+      if (typeof e.mins === "number") bits.push(e.mins + "m");
+      if (typeof e.cost === "number") bits.push("$" + e.cost.toFixed(2));
+      if (e.what) bits.push(e.what);
+      row = [clock(at), e.who || "coordinator", String(e.marker), bits.join(" · ")];
+    } else {
+      row = [clock(at), e.who == null ? "" : e.who, e.kind == null ? "" : e.kind, e.text == null ? "" : e.text];
+    }
+    out.push({ i, at, id: e.loop, href: "#/loops/" + encodeURIComponent(e.loop == null ? "" : e.loop).replace(/'/g, "%27"), repo: e.repo, scope: e.scope, step: e.step, row });
+  });
+  out.sort((a, b) => b.at - a.at || b.i - a.i);
+  return out.map(({ i, at, ...r }) => ({ ...r, at }));
+}
+
 /** Index of id in ids (the caller computes ids: loop id, run id, bd+"/"+id), or fallback when it is gone. */
 export function reselect(ids, id, fallback) {
   const i = Array.isArray(ids) ? ids.indexOf(id) : -1;
@@ -120,6 +166,7 @@ export function createLive(deps) {
     SNAP: snapFromAPI([], details, null, now()),
     BOARD: { at: 0, items: [], statuses: {} },
     STEPS: {},
+    LOG: [],
     JOBS: {},
     BRAIN: null,
     NEEDS: { loops: [], issues: [] },
@@ -248,7 +295,7 @@ export function createLive(deps) {
   }
 
   // ---- store -> data ----
-  let seen = { loops: store.state.loops, builds: store.state.builds, board: store.state.board, needs: store.state.needs, brain: store.state.brain };
+  let seen = { loops: store.state.loops, builds: store.state.builds, board: store.state.board, needs: store.state.needs, brain: store.state.brain, log: store.state.log };
   let seenStatus = store.status;
   const evIds = new Set();
   let loaded = false; // true once the first loops or builds fetch has landed
@@ -292,6 +339,11 @@ export function createLive(deps) {
         Object.assign(data.BRAIN, state.brain);
       } else data.BRAIN = state.brain || null;
       mark("brain");
+    }
+    if (state.log !== seen.log) {
+      seen.log = state.log;
+      data.LOG = arr(state.log);
+      mark("log");
     }
     if (store.status !== seenStatus) {
       seenStatus = store.status;
