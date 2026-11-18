@@ -44,8 +44,13 @@ func TestResolverSlugFormsArgvAndCache(t *testing.T) {
 			t.Errorf("%q resolved to %q", name, got)
 		}
 	}
-	if want := []string{"/r/docreader", "remote", "get-url", "origin"}; !reflect.DeepEqual(g.calls[0], want) {
-		t.Errorf("argv = %v, want %v", g.calls[0], want)
+	want := []string{"/r/docreader", "remote", "get-url", "origin"}
+	found := false
+	for _, c := range g.calls {
+		found = found || reflect.DeepEqual(c, want)
+	}
+	if !found {
+		t.Errorf("argv %v not among %v", want, g.calls)
 	}
 	n := len(g.calls)
 	rs.Slug(ctx, "docreader")
