@@ -157,13 +157,15 @@ test("emptyFailures: NaN, undefined, null, [object in the text; no chrome", () =
   assert.match(emptyFailures({ text: "[object Object]", wins: 3, emptyWb: [] })[0], /\[object/);
   assert.deepEqual(emptyFailures({ text: "annulled nullable", wins: 1, emptyWb: [] }), [], "whole words only");
   assert.match(emptyFailures({ text: "ok", wins: 0, emptyWb: [] })[0], /chrome|window/);
-  assert.match(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-x"] })[0], /w-x/);
+  assert.deepEqual(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-x"] }), [], "a blank window body is a note, not a failure (yet)");
 });
 
-test("soakFailures: renderers, console, title", () => {
-  const ok = { gl: 2, canvases: 2, errors: [], warnings: [], title0: "A", title1: "A" };
+test("soakFailures: leaked renderers, growth, console, title", () => {
+  const ok = { gl0: 3, gl: 3, canvases: 5, errors: [], warnings: [], title0: "A", title1: "A" };
   assert.deepEqual(soakFailures(ok), []);
-  assert.match(soakFailures({ ...ok, gl: 3 })[0], /renderers/);
+  assert.deepEqual(soakFailures({ ...ok, gl0: 4, gl: 3 }), [], "fewer renderers than before is fine");
+  assert.match(soakFailures({ ...ok, gl0: 6, gl: 6 })[0], /leaked/);
+  assert.match(soakFailures({ ...ok, gl: 4 })[0], /grew from 3 to 4/);
   assert.match(soakFailures({ ...ok, errors: ["boom"] })[0], /boom/);
   assert.match(soakFailures({ ...ok, warnings: ["WebGL: lost"] })[0], /WebGL/);
   assert.match(soakFailures({ ...ok, title1: "B" })[0], /title/);

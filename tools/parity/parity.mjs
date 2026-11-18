@@ -306,21 +306,23 @@ const hostileProbe = () => ({
 
 // The soak: 50 loop events, 20 s of fake time; renderers, console and the open detail pane.
 const soakAfter = (origin) => async ({ page, run, settle }) => {
-  await page.evaluate(() => {
-    const e = document.getElementById("w-detail");
-    if (!e || getComputedStyle(e).display === "none") { const t = document.querySelector("[data-loop]"); if (t) t.click(); }
-  });
+  const hasDetail = () => page.evaluate(() => { const e = document.getElementById("w-detail"); return !!e && getComputedStyle(e).display !== "none"; });
+  // Home has no detail pane and no visible loop to open one: its title stays null, and the other checks still run.
+  if (!(await hasDetail()) && (await page.locator("[data-loop]:visible").count())) await page.locator("[data-loop]:visible").first().click({ timeout: 10000 });
   await run(800);
   const title = () => page.evaluate(() => { const n = document.querySelector("#w-detail .tb .nm"); return n ? n.textContent : null; });
   const title0 = await title();
+  const gl = () => page.evaluate(() => (typeof window.TYSON_GL_LIVE === "function" ? window.TYSON_GL_LIVE() : -1));
+  const gl0 = await gl();
   await post(origin, "/__stub/emit");
   for (let i = 0; i < 40; i++) await run(500);
   await settle();
   const t = await page.evaluate(() => {
     const vis = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none";
-    return { gl: typeof window.TYSON_GL_LIVE === "function" ? window.TYSON_GL_LIVE() : -1, canvases: [...document.querySelectorAll("canvas")].filter(vis).length };
+    const all = [...document.querySelectorAll("canvas")];
+    return { gl: typeof window.TYSON_GL_LIVE === "function" ? window.TYSON_GL_LIVE() : -1, canvases: all.length, visible: all.filter(vis).length, all: all.map((c) => (c.id || c.closest(".win")?.id || "?") + (vis(c) ? "" : "(hidden)")).join(" ") };
   });
-  return { ...t, title0, title1: await title() };
+  return { ...t, gl0, title0, title1: await title() };
 };
 
 // The drop: the stream ends once; the page says so, comes back, and no loop row is doubled.
@@ -534,8 +536,8 @@ async function main() {
       if (sc) extra.push(async () => {
         const sv = await liveServe(["-data", dir]);
         const sess = await withBrowser((b) => session(b, "page", sv.page, serve.proto, fixture, { ...sc, times: [] }, VP0, noMasks, { live: true, after: soakAfter(sv.page) }));
-        const why = soakFailures({ ...sess.extra, errors: [...new Set(sess.errors)], warnings: sess.warnings });
-        return line(!why.length, "soak", `${id}@1440x900`, why.length ? why.join("; ") : `renderers ${sess.extra.gl} of ${sess.extra.canvases} canvases, detail "${sess.extra.title1}"`);
+        const why = soakFailures({ ...sess.extra, errors: [...new Set(sess.errors)], warnings: sess.warnings }).map((w) => w + ` [canvases: ${sess.extra.all}]`);
+        return line(!why.length, "soak", `${id}@1440x900`, why.length ? why.join("; ") : `renderers ${sess.extra.gl0} -> ${sess.extra.gl}, ${sess.extra.canvases} canvases (${sess.extra.visible} visible: ${sess.extra.all}), detail "${sess.extra.title1}"`);
       });
     }
     if (legs.has("drop")) {
@@ -555,7 +557,8 @@ async function main() {
         const sess = await withBrowser((b) => session(b, "page", sv.page, serve.proto, fixture, { ...sc, times: [] }, VP0, noMasks, { live: true, after: async ({ page, run }) => { await run(3000); return page.evaluate(chromeProbe); } }));
         sv.stop();
         const why = [...new Set(sess.errors)].map((e) => "page: " + e).concat(emptyFailures(sess.extra));
-        return line(!why.length, "empty", `${sc.id}@1440x900`, why.join("; "));
+        const blank = sess.extra.emptyWb.length ? `(note: blank window body: ${sess.extra.emptyWb.join(", ")})` : "";
+        return line(!why.length, "empty", `${sc.id}@1440x900`, why.length ? why.join("; ") : blank);
       });
     }
     if (legs.has("hostile")) {

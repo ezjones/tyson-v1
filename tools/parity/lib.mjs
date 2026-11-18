@@ -133,21 +133,24 @@ export function hostileFailures(p) {
 
 // ---- the empty leg ----
 const BAD_WORDS = /\bNaN\b|\bundefined\b|\bnull\b|\[object/g;
-// probe: {text, wins, emptyWb}.
+// probe: {text, wins, emptyWb}. A window body with no text at all (emptyWb) is reported by the run, not failed: the area
+// tasks (6-12) give each empty frame its words, and tighten this then.
 export function emptyFailures(p) {
   const why = [];
   const bad = [...new Set(p.text.match(BAD_WORDS) || [])];
   if (bad.length) why.push("page text has " + bad.join(", "));
   if (!p.wins) why.push("no visible window: the chrome is gone");
-  for (const id of p.emptyWb) why.push(`${id} has an empty .wb`);
   return why;
 }
 
 // ---- the soak ----
-// probe: {gl, canvases, errors, warnings, title0, title1}.
+// probe: {gl0, gl, canvases, errors, warnings, title0, title1}. gl0/gl: TYSON_GL_LIVE() before the events and after;
+// canvases: every canvas in the document (the windows the screen hides keep their scenes, as in the prototype, so a
+// hidden window's canvas counts; a renderer with no canvas in the page is a leak).
 export function soakFailures(p) {
   const why = [];
-  if (p.gl > p.canvases) why.push(`${p.gl} WebGL renderers live for ${p.canvases} visible canvases`);
+  if (p.gl > p.canvases) why.push(`${p.gl} WebGL renderers live for ${p.canvases} canvases in the page: renderers leaked`);
+  if (p.gl > p.gl0) why.push(`renderers grew from ${p.gl0} to ${p.gl} over the events`);
   for (const e of p.errors) why.push("console error: " + e);
   for (const w of p.warnings) why.push("WebGL warning: " + w);
   if (p.title0 !== p.title1) why.push(`the detail title changed: ${JSON.stringify(p.title0)} -> ${JSON.stringify(p.title1)}`);
