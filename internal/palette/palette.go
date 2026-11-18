@@ -1,5 +1,5 @@
 // Package palette is the one set of colours every view draws with. The web
-// page (internal/ui/app/css/base.css :root, state and role colours) and the herdr mod's ROLE object carry
+// page (internal/ui/app/app.js STATEC and ROLEC) and the herdr mod's ROLE object carry
 // the same values; tests keep them equal.
 package palette
 

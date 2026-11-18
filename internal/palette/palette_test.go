@@ -19,29 +19,32 @@ func repoFile(t *testing.T, rel ...string) string {
 }
 
 func TestPaletteMatchesCSS(t *testing.T) {
-	css := repoFile(t, "internal", "ui", "app", "css", "base.css")
-	root := regexp.MustCompile(`(?s):root\s*\{(.*?)\}`).FindStringSubmatch(css)
-	if root == nil {
-		t.Fatal("no :root in base.css")
-	}
-	vars := map[string]string{}
-	for _, m := range regexp.MustCompile(`--([a-z-]+):\s*(#[0-9a-fA-F]{6})`).FindAllStringSubmatch(root[1], -1) {
-		vars[m[1]] = m[2]
-	}
-	check := func(prefix string, name string, got string) {
-		t.Helper()
-		if want := vars[prefix+name]; got != want {
-			t.Errorf("--%s%s: css %q, palette %q", prefix, name, want, got)
+	// The page keeps its state and role colours as two constant maps in app.js (STATEC, ROLEC).
+	js := repoFile(t, "internal", "ui", "app", "app.js")
+	pairs := func(name string) map[string]string {
+		m := regexp.MustCompile(`const ` + name + `=\{(.*?)\};`).FindStringSubmatch(js)
+		if m == nil {
+			t.Fatalf("no const %s in app.js", name)
 		}
+		out := map[string]string{}
+		for _, p := range regexp.MustCompile(`'?([\w -]+)'?:'(#[0-9a-fA-F]{6})'`).FindAllStringSubmatch(m[1], -1) {
+			out[p[1]] = p[2]
+		}
+		return out
 	}
 	if len(State) != 6 || len(Role) != 5 || len(UI) != 6 {
 		t.Fatalf("sizes: state %d role %d ui %d", len(State), len(Role), len(UI))
 	}
+	statec, rolec := pairs("STATEC"), pairs("ROLEC")
 	for k, v := range State {
-		check("state-", k, v)
+		if statec[k] != v {
+			t.Errorf("state %s: page %q, palette %q", k, statec[k], v)
+		}
 	}
 	for k, v := range Role {
-		check("role-", k, v)
+		if rolec[k] != v {
+			t.Errorf("role %s: page %q, palette %q", k, rolec[k], v)
+		}
 	}
 }
 
