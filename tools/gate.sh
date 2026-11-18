@@ -54,7 +54,13 @@ parity_cdp() {
   if command -v winbrowser >/dev/null 2>&1 && winbrowser >/dev/null 2>&1; then export PARITY_CDP=http://localhost:9222; fi
   return 0
 }
-parity_run() { need_modules && parity_cdp && PARITY_BROWSERS="${PARITY_BROWSERS:-4}" node tools/parity/parity.mjs --out "$logs/parity" "$@"; }
+# Browsers at once: 12 over CDP (measured 2026-11-18: 4→168 s, 8→142 s, 12→130 s, 16→144 s; machine CPU about +10
+# points at any level), 4 headless (12 SwiftShader Chromium pushed WSL load past 100).
+parity_run() {
+  need_modules && parity_cdp || return 1
+  local n=4; [[ -n "${PARITY_CDP:-}" ]] && n=12
+  PARITY_BROWSERS="${PARITY_BROWSERS:-$n}" node tools/parity/parity.mjs --out "$logs/parity" "$@"
+}
 if (( full )) || parity_needed; then
   stage parity-unit parity_unit
   if (( full )); then stage parity parity_run --strict; else stage parity parity_run; fi
