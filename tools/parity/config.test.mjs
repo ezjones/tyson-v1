@@ -51,7 +51,7 @@ test("Task 8: loops, loop-step and log are hostile, ported, and the log screen o
     assert.equal(by[id].ported, true, id + " ported");
     assert.equal(by[id].nav, "Loops", id + " nav");
   }
-  assert.deepEqual(by.log.actions, [{ sel: '[data-act="log"]' }], "a Log control in the Loops window");
+  assert.deepEqual(by.log.actions, [{ sel: '[data-act="log"]', protoFocus: "#w-loops" }], "a Log control in the Loops window");
   assert.deepEqual(by.log.times, [1000, 3000, 7000]);
 });
 
