@@ -1,0 +1,29 @@
+/* window manager: tile, float, gutter */
+.win{position:absolute;isolation:isolate;z-index:1;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);min-width:260px;min-height:120px;resize:both;overflow:hidden;animation:wopen .4s cubic-bezier(.2,.8,.2,1)}
+.win.focus{border-color:var(--line2)}
+@keyframes wopen{from{opacity:0;clip-path:inset(0 0 100% 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+body.float .win{background:#0b1216;box-shadow:0 18px 50px rgba(0,0,0,.65),0 0 0 1px rgba(0,0,0,.4)}
+body.float .win.focus{background:#0c1418}
+body.float .tonly{display:none}
+.cd{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--steel);opacity:.8;pointer-events:none;z-index:3}
+.cd.a{top:2px;left:2px}.cd.b{top:2px;right:2px}.cd.c{bottom:2px;left:2px}.cd.d{bottom:2px;right:2px}
+.tb{display:flex;align-items:center;gap:12px;height:40px;padding:0 8px 0 16px;cursor:grab;user-select:none;flex-shrink:0;position:relative}
+.tb:after{content:"";position:absolute;left:16px;right:14px;bottom:0;height:1px;background:linear-gradient(90deg,var(--line2),var(--line) 30%,var(--hair))}
+.tb:active{cursor:grabbing}
+.tb .nm{font:300 15px var(--t);letter-spacing:.22em;text-transform:uppercase}
+.tb .ctl{margin-left:auto;display:flex;gap:2px}
+.tb .ctl button{width:26px;height:24px;color:var(--dim);font:300 14px var(--t)}
+.tb .ctl button:hover{color:var(--text)}
+.wb{flex:1;overflow:auto;padding:14px 16px 16px;scrollbar-width:thin;scrollbar-color:rgba(var(--line-rgb),.25) transparent}
+#desk.tile .win{resize:none;animation:none;transition:left .42s cubic-bezier(.2,.8,.2,1),top .42s cubic-bezier(.2,.8,.2,1),width .42s cubic-bezier(.2,.8,.2,1),height .42s cubic-bezier(.2,.8,.2,1)}
+#desk.live .win{transition:none}
+#desk .win.dragging{transition:none;opacity:.9;z-index:99999!important;box-shadow:0 30px 90px #000}
+#desk .win.target{border-color:var(--orange)}
+.gutter{position:absolute;width:12px;cursor:col-resize;z-index:50;display:none}
+.gutter:after{content:"";position:absolute;left:5px;top:40%;bottom:40%;width:1px;background:var(--line2)}
+.gutter:hover:after,#desk.live .gutter:after{background:var(--mint);top:0;bottom:0}
+@media (max-width:860px){
+  .gutter{display:none!important}
+  .win{position:relative!important;left:auto!important;top:auto!important;width:auto!important;height:auto!important;margin:10px;resize:none}
+  .tb .ctl{display:none}
+}

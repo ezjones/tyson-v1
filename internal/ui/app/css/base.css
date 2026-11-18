@@ -1,0 +1,16 @@
+/* tokens, reset and shared atoms. Data colours are fixed; palettes (Task 5) change only the chrome. */
+:root{
+  --bg:#090d10; --panel:rgba(13,20,25,.86); --line:rgba(var(--line-rgb),.30); --line2:rgba(178,210,216,.62); --hair:rgba(var(--line-rgb),.12); --mint-rgb:168,239,223; --line-rgb:160,196,204;
+  --text:#d7e4e7; --muted:#a3b9be; --dim:#718d95;
+  --steel:#a9c8d0; --lime:#e3f1a6; --mint:#a8efdf; --teal:#25b6a9; --sky:#88d3f2; --orange:#ee8a4c; --red:#e6493e; --crit:#d0142f;
+  --t:"Titillium Web",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:300 15px/1.45 var(--t);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:var(--mint)}
+:focus-visible{outline:1px solid var(--mint);outline-offset:3px}
+.lab{font:600 9.5px var(--t);letter-spacing:.24em;text-transform:uppercase;color:var(--dim)}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 10px var(--t);letter-spacing:.18em;text-transform:uppercase;background:#22323a;color:#cfe1e5;padding:3px 9px;border-radius:3px;white-space:nowrap}
+.mono{font-family:var(--mono)}
+.empty{font:300 13px var(--mono);color:var(--dim)}

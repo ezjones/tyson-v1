@@ -1,0 +1,9 @@
+/* power-on, the detail reveal (frame + corner brackets + cascade; no diagonal lines), Calm */
+.mframe{position:fixed;z-index:9560;pointer-events:none;border:1px solid var(--mint);box-shadow:0 0 22px rgba(var(--mint-rgb),.28),inset 0 0 22px rgba(var(--mint-rgb),.08)}
+.mframe i{position:absolute;width:16px;height:16px;border:1.5px solid var(--lime);filter:drop-shadow(0 0 4px rgba(var(--mint-rgb),.8))}
+.mframe i:nth-child(1){left:-6px;top:-6px;border-right:0;border-bottom:0}.mframe i:nth-child(2){right:-6px;top:-6px;border-left:0;border-bottom:0}
+.mframe i:nth-child(3){left:-6px;bottom:-6px;border-right:0;border-top:0}.mframe i:nth-child(4){right:-6px;bottom:-6px;border-left:0;border-top:0}
+.poweron-line{position:fixed;z-index:9555;pointer-events:none;height:2px;background:#e6fbf6;box-shadow:0 0 18px 3px rgba(var(--mint-rgb),.6);transform:scaleX(0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+html.calm *{animation:none!important}
+html.calm #desk.tile .win{transition:opacity .16s}
