@@ -15,9 +15,9 @@ export function findItem(data, board, number) {
 
 const day = (ms) => (num(ms) > 0 ? new Date(ms).toISOString().slice(0, 10) : "");
 
-/** The Status names of the board an item is on ("" key or id both name it). */
+/** The Status names of the board an item is on (named by its id, "owner/N"). */
 function statusesOf(data, board) {
-  const b = arr(obj(data).boards).find((x) => x && typeof x === "object" && (x.key === board || x.id === board));
+  const b = arr(obj(data).boards).find((x) => x && typeof x === "object" && x.id === board);
   return b ? arr(b.statuses).filter((s) => typeof s === "string" && s) : [];
 }
 

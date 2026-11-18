@@ -42,7 +42,7 @@ func (f fakeNames) Slug(_ context.Context, dir string) (string, bool) { s, ok :=
 func newMover() *fakeMover {
 	fm := &fakeMover{}
 	fm.snap = board.Snapshot{
-		Boards: []board.BoardInfo{{Key: "o/3", Statuses: []string{"Backlog", "Ready", "Done"}}},
+		Boards: []board.BoardInfo{{ID: "o/3", Statuses: []string{"Backlog", "Ready", "Done"}}},
 		Items: []board.Item{
 			{Board: "o/3", ID: "I7", Repo: "acme/docreader", Number: 7, Status: "Ready"},
 			{Board: "o/3", ID: "I8", Repo: "acme/docreader", Number: 8, Status: "Ready"},

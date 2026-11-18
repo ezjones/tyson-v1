@@ -288,7 +288,7 @@ func TestOneBoardErroringLeavesOthers(t *testing.T) {
 	}
 	errs := map[string]string{}
 	for _, bi := range s.Boards {
-		errs[bi.Key] = bi.Err
+		errs[bi.ID] = bi.Err
 	}
 	if errs["o/1"] != "" || !strings.Contains(errs["o/2"], "boom") || strings.Contains(errs["o/2"], "second") {
 		t.Fatalf("errs = %v", errs)

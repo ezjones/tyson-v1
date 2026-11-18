@@ -42,7 +42,7 @@ func TestBoardEndpoint(t *testing.T) {
 	}
 	// with a source
 	fb := &fakeBoard{ch: make(chan board.Change, 1), snap: board.Snapshot{
-		Boards: []board.BoardInfo{{Key: "acme/3", Title: "T"}},
+		Boards: []board.BoardInfo{{ID: "acme/3", Title: "T"}},
 		Items:  []board.Item{{Board: "acme/3", ID: "PVTI_1", Number: 9, Title: "x"}},
 	}}
 	srv = boardServer(t, fb)
@@ -52,7 +52,7 @@ func TestBoardEndpoint(t *testing.T) {
 	}
 	var got board.Snapshot
 	if err := json.Unmarshal(raw, &got); err != nil ||
-		len(got.Items) != 1 || got.Items[0].Number != 9 || got.Boards[0].Key != "acme/3" {
+		len(got.Items) != 1 || got.Items[0].Number != 9 || got.Boards[0].ID != "acme/3" {
 		t.Fatalf("%+v %v", got, err)
 	}
 }

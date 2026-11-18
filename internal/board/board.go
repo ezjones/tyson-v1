@@ -76,7 +76,7 @@ type StatusOption struct {
 
 // BoardInfo describes one board in a Snapshot.
 type BoardInfo struct {
-	Key           string         `json:"key"`
+	ID            string         `json:"id"`
 	Owner         string         `json:"owner"`
 	Number        int            `json:"number"`
 	Title         string         `json:"title"`
@@ -252,7 +252,7 @@ func (p *Poller) SetBoards(boards []Board) {
 		}
 		next = append(next, &boardState{
 			Board:  b,
-			info:   BoardInfo{Key: b.Key(), Owner: b.Owner, Number: b.Number, Options: []StatusOption{}, Statuses: []string{}},
+			info:   BoardInfo{ID: b.Key(), Owner: b.Owner, Number: b.Number, Options: []StatusOption{}, Statuses: []string{}},
 			nextAt: p.now().Add(time.Duration(i) * refreshEvery / time.Duration(len(boards))),
 		})
 	}
@@ -564,7 +564,7 @@ func (p *Poller) notify(ch Change) {
 }
 
 func (p *Poller) fetchBoard(ctx context.Context, b Board) (BoardInfo, []Item, error) {
-	info := BoardInfo{Key: b.Key(), Owner: b.Owner, Number: b.Number, Options: []StatusOption{}, Statuses: []string{}}
+	info := BoardInfo{ID: b.Key(), Owner: b.Owner, Number: b.Number, Options: []StatusOption{}, Statuses: []string{}}
 	items := []Item{}
 	after := ""
 	for page := 0; ; page++ {

@@ -46,7 +46,7 @@ func serveMove(w http.ResponseWriter, r *http.Request, src Source, bd BoardSourc
 	snap := bd.Snapshot()
 	var info *board.BoardInfo
 	for i := range snap.Boards {
-		if snap.Boards[i].Key == req.Board {
+		if snap.Boards[i].ID == req.Board {
 			info = &snap.Boards[i]
 		}
 	}
