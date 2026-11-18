@@ -760,3 +760,13 @@ body.calm .sc2,body.calm .sline .sfill{transition:none}
 .nv .c .ct,.nv .s,.uplink>span,.agentcard .ac2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nv .c .ct{min-width:0}
 .agentcard .ac2{right:8px}
+/* the breaker card with no breaker to read: same box, no pulse, flicker or sweep, dim */
+.alrt.empty{color:var(--muted);background:rgba(169,200,208,.04);box-shadow:inset 0 0 0 1px rgba(169,200,208,.16)}
+.alrt.empty:before{background:var(--dim);box-shadow:none;animation:none}
+.alrt.empty:after{display:none}
+.alrt.empty .atri{color:var(--dim)}
+.alrt.empty .atri svg{width:44px;height:44px;display:block}
+.alrt.empty .a1{color:var(--dim);animation:none}
+.alrt.empty .a2{color:var(--muted);text-shadow:none}
+.alrt.empty .acode{color:var(--dim)}
+.alrt.empty .abody{color:var(--dim)}

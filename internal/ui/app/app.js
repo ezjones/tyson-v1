@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three/three.module.min.js";
 import { newRenderer, track, disposeIn } from "./gl.js";
-import { reselect } from "./live.js";
-import { html, mount, mountAppend, Tpl } from "./html.js";
+import { reselect, needsGroups } from "./live.js";
+import { html, mount, mountAppend, attrURL, Tpl } from "./html.js";
 import { runnerState } from "./actions.js";
 
 export const STORAGE_KEY = "tysonos10";
@@ -69,15 +69,11 @@ let SEL=0,BSEL=0,STEPSEL=null,ISEL=-1;
 let SELID=null,BSELID=null,ISELID=null;
 const bdId=x=>x?(x.bd||'')+'/'+(x.id!==undefined?x.id:x.r+'#'+x.n):null;
 const issueUrl=ref=>{const m=(ref||'').match(/^([\w.-]+)#(\d+)$/);return m?`https://github.com/${ORG[m[1]]||'acme'}/${m[1]}/issues/${m[2]}`:''};
-const ghLink=(ref,cls='iss')=>{const u=issueUrl(ref);return u?`<a class="${cls}" href="${u}" target="_blank" rel="noopener" title="Open on GitHub">${esc(ref)} ↗</a>`:`<span class="${cls}">${esc(ref)}</span>`};
+const ghLink=(ref,cls='iss')=>{const u=issueUrl(ref);return u?html`<a class="${cls}" href="${attrURL(u)}" target="_blank" rel="noopener" title="Open on GitHub">${ref} ↗</a>`:html`<span class="${cls}">${ref}</span>`};
 const H=(label,n)=>`<div class="h"><span class="lab">${label}</span>${n?`<span class="n">${n}</span>`:''}<span class="e"></span></div>`;
+const Hh=(label,n)=>html`<div class="h"><span class="lab">${label}</span>${n?html`<span class="n">${n}</span>`:''}<span class="e"></span></div>`;
 
-/* ── data: real at 10:05 unless marked sample ── */
-const Q={
- decide:[["Ruling: a ‘not a card’ override for drives with a camera folder at the top","mediakit#359","12d",1],["Rule on two left-open steward proposals","pulsecheck#36","16d",1],["Owner check: the TUI layout","rcache#223","5d",1],["Keep or drop worktrees and leftovers","mediakit#451","today",0]],
- check:[["Live proof (c): Get with progress, a Get conflict that asks","rcache#336 · a loop idles on it","today",0],["Views T11: the branch review and the full gate","mediakit#572","today",0],["T6: branch review, gate --full, sitting","mediakit#597","1d",0],["Native windows: task 10, user check","noteapp#236","11d",1]],
- land:[["betaweb · test-perf","1 step · gate green","17h",0],["mediakit · #368","12 steps · Opus review: minors only","7h",0],["shimmer · runner2-gate","1 step · gate green","12h",0],["shimmer · shopping-groups","3 steps · gate green","20h",0]],
-};
+/* ── data ── */
 const STN=[["build","var(--sky)"],["gate","var(--mint)"],["review","var(--orange)"],["land","var(--lime)"]];
 const POS=[6,35.3,64.6,94];
 const PROPS=[
@@ -88,31 +84,36 @@ const PROPS=[
 
 /* ── renderers ── */
 const R={};
-R.brief=()=>`<div class="now"><div class="feed world" id="worldf"><canvas id="world" aria-label="3D view of every repo, loop and build; drag to rotate, scroll to zoom"></canvas><div class="fstat" id="fstat"></div><span class="tag">FLEET · LIVE</span><span class="tag2" id="fc">${clockText(new Date())}</span></div>
-<div id="needsw" style="display:contents"><span hidden></span>${H('Needs you',13)}${R.needs(3)}</div></div>`;
+const EMPTY_TRI=html`<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8 L33 30 L7 30 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M20 15v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="20" cy="26.5" r="1.3" fill="currentColor"/></svg>`;
+/* the breaker card with no breaker to read: same box, no motion, dim */
+const emptyBreaker=()=>html`<div class="alrt empty"><div class="ah"><span class="atri">${EMPTY_TRI}</span><div class="at"><span class="a1">Breaker</span><span class="a2">Nothing held</span></div><span class="acode">NO DATA</span></div><p class="abody">Comes with Pipeline (#52).</p></div>`;
+const needsPane=()=>html`<span hidden></span>${Hh('Needs you',NEED)}${R.needs(3)}`;
+R.brief=()=>html`<div class="now"><div class="feed world" id="worldf"><canvas id="world" aria-label="3D view of every repo, loop and build; drag to rotate, scroll to zoom"></canvas><div class="fstat" id="fstat"></div><span class="tag">FLEET · LIVE</span><span class="tag2" id="fc">${clockText(new Date())}</span></div>
+<div id="needsw" style="display:contents">${needsPane()}</div></div>`;
 R.work=()=>{
  const said=l=>{const f=((S.details[l.id]||{}).feed||[]).filter(x=>x[2]==='say');return f.length?f[f.length-1][3]:''};
- const iss=l=>{const d=(S.details[l.id]||{}).issue;return d?`<a class="iss" href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.ref)} ↗</a><span class="it">${esc(d.title)}</span>`:`${l.item?ghLink(l.item)+' ':''}<span class="it">${esc(l.title||'')}</span>`};
- const card=l=>`<div class="nl" role="button" tabindex="0" data-loop="${S.loops.indexOf(l)}" style="--c:${colorOf(l)}"><div class="nl1"><span class="lic">${g(glyphOf(l),colorOf(l),24)}</span><b>${esc(l.repo)}</b><span class="sc">${esc(scopeOf(l))}</span><span class="role">${esc(roleOf(l))}</span><span class="tm">step ${l.step} · ${ago(l.since||S.at)}</span></div><div class="nl2">${iss(l)}</div>${said(l)?`<div class="nl3">${esc(said(l))}</div>`:''}</div>`;
+ const iss=l=>{const d=(S.details[l.id]||{}).issue;return d?html`<a class="iss" href="${attrURL(d.url)}" target="_blank" rel="noopener">${d.ref} ↗</a><span class="it">${d.title}</span>`:html`${l.item?html`${ghLink(l.item)} `:''}<span class="it">${l.title||''}</span>`};
+ const card=l=>html`<div class="nl" role="button" tabindex="0" data-loop="${S.loops.indexOf(l)}" style="--c:${colorOf(l)}"><div class="nl1"><span class="lic">${g(glyphOf(l),colorOf(l),24)}</span><b>${l.repo}</b><span class="sc">${scopeOf(l)}</span><span class="role">${roleOf(l)}</span><span class="tm">step ${l.step} · ${ago(l.since||S.at)}</span></div><div class="nl2">${iss(l)}</div>${said(l)?html`<div class="nl3">${said(l)}</div>`:''}</div>`;
  const at=ms=>{const d=new Date(ms),n=new Date(S.at),p=x=>String(x).padStart(2,'0'),hm=`${p(d.getHours())}:${p(d.getMinutes())}`;return d.toDateString()===n.toDateString()?hm:d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' '+hm};
  const blist=[...(S.builds.active||[]),...(S.builds.history||[]).slice(0,5)];
- const brow=b=>`<div class="nb" role="button" tabindex="0" data-bcard="${BALL.indexOf(b)}"><span class="dotc" style="background:${BC[b.state]||'#8a8d93'};box-shadow:0 0 8px ${BC[b.state]||'#8a8d93'}"></span><span class="nbr"><b>${esc(b.repo)}</b><span class="sc">${esc(b.branch)}</span></span><span class="nbw">${esc(shortWf(b.workflow))}</span><span class="nbt">${at(b.started)}</span><span class="nbd">${b.state==='running'?dur(b.started,S.at):dur(b.started,b.updated)}</span><span class="nbs" style="color:${BC[b.state]||'#ccc'}">${b.state==='ok'?'passed':esc(b.state)}</span></div>`;
- 
+ const brow=b=>html`<div class="nb" role="button" tabindex="0" data-bcard="${BALL.indexOf(b)}"><span class="dotc" style="background:${BC[b.state]||'#8a8d93'};box-shadow:0 0 8px ${BC[b.state]||'#8a8d93'}"></span><span class="nbr"><b>${b.repo}</b><span class="sc">${b.branch}</span></span><span class="nbw">${shortWf(b.workflow)}</span><span class="nbt">${at(b.started)}</span><span class="nbd">${b.state==='running'?dur(b.started,S.at):dur(b.started,b.updated)}</span><span class="nbs" style="color:${BC[b.state]||'#ccc'}">${b.state==='ok'?'passed':b.state}</span></div>`;
  const hist=[...LAND,...STOP].slice(0,6);
- const hrow=l=>`<div class="nh" role="button" tabindex="0" data-loop="${S.loops.indexOf(l)}"><span class="lic">${g(glyphOf(l),colorOf(l),18)}</span><span class="nbr"><b>${esc(l.repo)}</b><span class="sc">${esc(scopeOf(l))}</span></span><span class="nht">${esc(l.title||'')}</span><span class="nbs" style="color:${STATEC[l.state]||'#8a8d93'}">${l.state==='done'?'to land':esc(l.state)}</span><span class="nbd">${l.up||''}</span></div>`;
- const head=(cls,title,sub,nums)=>`<div class="sech"><canvas class="${cls}" aria-hidden="true"></canvas><div class="sect"><span class="big">${title}</span><span class="lab">${sub}</span></div><div class="secn">${nums.map(([n,l,c])=>`<span><b style="color:${c}">${n}</b><i>${l}</i></span>`).join('')}</div></div>`;
- return `<div class="now">
+ const hrow=l=>html`<div class="nh" role="button" tabindex="0" data-loop="${S.loops.indexOf(l)}"><span class="lic">${g(glyphOf(l),colorOf(l),18)}</span><span class="nbr"><b>${l.repo}</b><span class="sc">${scopeOf(l)}</span></span><span class="nht">${l.title||''}</span><span class="nbs" style="color:${STATEC[l.state]||'#8a8d93'}">${l.state==='done'?'to land':l.state}</span><span class="nbd">${l.up||''}</span></div>`;
+ const head=(cls,title,sub,nums)=>html`<div class="sech"><canvas class="${cls}" aria-hidden="true"></canvas><div class="sect"><span class="big">${title}</span><span class="lab">${sub}</span></div><div class="secn">${nums.map(([n,l,c])=>html`<span><b style="color:${c}">${n}</b><i>${l}</i></span>`)}</div></div>`;
+ return html`<div class="now">
 ${head('hcore','Loops','running · waiting · history',[[RUN.length,'running',ROLEC.implementer],[IDLE.length,'waiting',STATEC.waiting],[LAND.length,'to land',STATEC.done]])}
-${RUN.map(card).join('')||'<p class="lnote">No loop is running.</p>'}
-${IDLE.length?H('Waiting on you',IDLE.length)+IDLE.map(card).join(''):''}
-${H('Ran before',hist.length)}${hist.map(hrow).join('')}
+${RUN.length?RUN.map(card):html`<p class="lnote">No loop is running.</p>`}
+${IDLE.length?html`${Hh('Waiting on you',IDLE.length)}${IDLE.map(card)}`:''}
+${Hh('Ran before',hist.length)}${hist.map(hrow)}
 ${head('hrig','Builds','running · last 5',[[(S.builds.active||[]).length,'running',BC.running],[BALL.filter(b=>b.state==='failed').length,'red',BC.failed],[BALL.filter(b=>b.state==='ok').length,'passed',BC.ok]])}
-<div class="nbh"><span></span><span class="lab">Repo</span><span class="lab">Workflow</span><span class="lab">Started</span><span class="lab">Took</span><span class="lab">Result</span></div>${blist.map(brow).join('')}
+<div class="nbh"><span></span><span class="lab">Repo</span><span class="lab">Workflow</span><span class="lab">Started</span><span class="lab">Took</span><span class="lab">Result</span></div>${blist.map(brow)}
 </div>`};
 R.needs=(cap)=>{
- const grp=(title,items)=>H(title,items.length)+items.slice(0,cap||99).map((q,i)=>`<button class="q" data-q="${title}|${i}"><span class="t">${esc(q[0])}</span><span class="a ${q[3]?'old':''}">${q[2]}</span><span class="s">${esc(q[1])}</span></button>`).join('')+(cap&&items.length>cap?`<button class="qmore" data-qmore="${title}">+${items.length-cap} more</button><div class="qrest" data-qrest="${title}" hidden>${items.slice(cap).map((q,k)=>{const i=k+cap;return `<button class="q" data-q="${title}|${i}"><span class="t">${esc(q[0])}</span><span class="a ${q[3]?'old':''}">${q[2]}</span><span class="s">${esc(q[1])}</span></button>`}).join('')}</div>`:'');
- return alertHTML(false)
- +grp("Decide",Q.decide)+grp("Check it works",Q.check)+grp("Ready to land",Q.land);
+ const row=(title,r,q,i)=>html`<button class="q" data-q="${title}|${i}"><span class="t">${q[0]}</span><span class="a ${r.old?'old':''}">${q[2]}</span><span class="s">${q[1]}</span></button>`;
+ const grp=gr=>{
+  const rows=cap?gr.items:gr.items.concat(gr.rest);
+  return html`${Hh(gr.title,gr.title==='Decide'?0:gr.count)}${gr.count?'':html`<p class="lnote">${gr.empty}</p>`}${rows.map((q,i)=>row(gr.title,gr.refs[i],q,i))}${cap&&gr.more?html`<button class="qmore" data-qmore="${gr.title}">+${gr.more} more</button><div class="qrest" data-qrest="${gr.title}" hidden>${gr.rest.map((q,k)=>row(gr.title,gr.refs[k+cap],q,k+cap))}</div>`:''}`};
+ return html`${emptyBreaker()}${needsGroups(NEEDS,S.loops,S.at).map(grp)}`;
 };
 R.loops=()=>{
  const big=(gl,c,n,lab)=>`<div class="bigst"><span class="bg">${g(gl,c,40)}</span><span class="num" style="color:${c}">${n}</span><span class="lab">${lab}</span></div>`;
@@ -246,9 +247,6 @@ function learnModal(i){const l=LEARN[i];modal({title:'Learning',ex:LSTAGES[l.at]
  ${l.n?`<p>Finding ${l.n} on the Problems view marks where it shows up.</p>`:''}
  <div class="acts">${l.at===3?'<button class="btn solid" data-act="approve">Approve · file the issue</button><button class="btn">Edit the change</button><button class="btn ghost" data-act="dismiss">Reject</button>':l.at<3?'<button class="btn ghost" data-mclose="1">The Brain is still gathering</button>':l.res==='rolled back'?'<button class="btn ghost" data-mclose="1">Rolled back · kept in memory</button>':'<button class="btn ghost" data-mclose="1">Close</button>'}${l.n?`<button class="btn ghost" data-showp="1">Show on Problems</button>`:''}</div>`})}
 
-const LOG0=[["09:48","OPUS","var(--mint)","step started, coordinator"],["09:49","READ","var(--muted)","issue, plan §E11, last 2 reports"],["09:51","GATE","var(--lime)","quick tier passed in 2m 04s"],["09:53","GATE","var(--mint)","full gate sent to runner2 · run 44107108684"],["09:53","WAIT","var(--orange)","on the run, no polling"]];
-const LOGQ=[["GATE","var(--mint)","runner2: e2e chat suite 61%"],["GATE","var(--mint)","runner2: visual suite started"],["GATE","var(--red)","#845 twemoji looks: the known red, noted"],["GATE","var(--mint)","runner2: 2,388 of 2,440 tests"],["OPUS","var(--mint)","reading the gate's report"]];
-const logLine=l=>`<div><span class="tm">${l[0]}</span><span class="tg" style="color:${l[2]}">${l[1]}</span><span>${l[3]}</span></div>`;
 const REP_ROLES=[["Coordinator","#a8efdf"],["Implementer","#88d3f2"],["Reviewer","#ee8a4c"],["Gate","#e3f1a6"]];
 const REP_DAYS=[21,52,48,23,43,34,37,31,86,82,107,100,149,66,43,139,201,256,14,0,0,104,152,85,83,126,157,141,48];
 const REP_FIND=[[1,17,2,"Reviews on minors-only branches: $96 in 11 reviews"],[2,8,1,"Full gate in fix rounds: 38 steps"],[3,19,0,"Usage limit hit; loops idle all weekend"]];
@@ -263,7 +261,7 @@ const DATASETS={
  spend:{name:'Spend',by:'by role',rows:REP_ROLES,val:repVal,max:130,ticks:[50,100],fmt:v=>'$'+v,total:'$2,429',sub:'peak $256 · Nov 6',finds:REP_FIND,real:0},
  commits:{name:'Commits',by:'by project · real',rows:Object.keys(COMMITS).map((r,k)=>[r,["#a8efdf","#88d3f2","#c678dd","#e3f1a6","#ee8a4c","#4fc1e9"][k]]),val:(i,k)=>Object.values(COMMITS)[k][i],max:260,ticks:[100,200],fmt:v=>String(v),
   total:Object.values(COMMITS).flat().reduce((a,b)=>a+b,0).toLocaleString('en-US'),sub:'6 repos · all branches',finds:[],real:1},
- problems:{name:'Problems',by:'by kind · sample until measuring lands',rows:PRB,val:prbVal,max:22,ticks:[5,10,15],fmt:v=>String(v),total:'',sub:'',finds:[[1,16,1,"Fix rounds ran the full gate: 38 of 142"],[2,19,2,"Weekend waits: the usage limit, not you"],[3,17,0,"Same twemoji test red on 2 of 4 gates"]],real:0}};
+ problems:{name:'Problems',by:'by kind · sample until measuring lands',rows:PRB,val:prbVal,max:22,ticks:[5,10,15],fmt:v=>String(v),total:'',sub:'',finds:[],real:0}};
 {const P=DATASETS.problems;let tot=0;for(let i=0;i<29;i++)PRB.forEach((_,k)=>tot+=prbVal(i,k));P.total=String(tot);P.sub='gate reds, fix rounds, waits, crashes, blocks'}
 let REPM='spend';
 /* the learning track: problem → pattern → proposal → your review → built → measured after */
@@ -453,7 +451,7 @@ function win(k){
  let e=document.getElementById('w-'+k);if(e)return e;
  e=document.createElement('section');e.className='win';e.id='w-'+k;e.setAttribute('aria-label',titleOf(k));e.style.display='none';
  e.style.setProperty('--sd',(-Math.random()*11).toFixed(1)+'s');mount(e,html`<span class="sweep"></span><span class="cd a"></span><span class="cd b"></span><span class="cd c"></span><span class="cd d"></span><div class="tb"><span class="nm">${titleOf(k)}</span><span class="pill">${APPS[k].c}</span>${DIAL}<span class="ctl"><button data-min="${k}" aria-label="Minimize">–</button><button class="mx" data-max="${k}" aria-label="Fill the screen">□</button><button data-close="${k}" aria-label="Close">×</button></span></div><div class="wb"></div>`);
- e.querySelector('.wb').innerHTML=R[k]();
+ put(e.querySelector('.wb'),R[k]());
  desk.appendChild(e);
  new ResizeObserver(()=>{if(state.mode==='float'&&e.style.display!=='none'&&e.offsetWidth){const a=state.apps[k];a.w=e.offsetWidth;a.h=e.offsetHeight;save()}}).observe(e);
  drag(e,k);e.addEventListener('pointerdown',()=>focus(e));
@@ -552,19 +550,13 @@ function modal(m){const md=$('#modal');mount(md,html`<span class="cd a"></span><
  $('#scrim').classList.add('on');md._src=lastEl;
  reveal(md,lastEl,m.title);md.querySelector('[data-mclose]').focus()}
 function mclose(){const md=$('#modal');if(!$('#scrim').classList.contains('on'))return;const a=md.getBoundingClientRect(),src=md._src;$('#scrim').classList.remove('on');if(src&&src.isConnected)morph(a,src.getBoundingClientRect(),{dur:360})}
-function needModal(group,i){const map={"Decide":Q.decide,"Check it works":Q.check,"Ready to land":Q.land};const q=map[group][i];const land=group==="Ready to land";
- modal({title:group,ex:q[1],body:`<h2>${esc(q[0])}</h2><dl class="kv"><dt>where</dt><dd>${esc(q[1])}</dd><dt>waiting</dt><dd>${q[2]}</dd><dt>blocks</dt><dd>${land?'nothing; the branch is done':'the loop moves past it; its task waits'}</dd></dl><p>${land?'Read the diff, then land it. Tyson never merges on its own.':'Answer on the issue, then resume it. The loop picks it up within 10 seconds.'}</p><div class="acts">${land?'<button class="btn solid">Review the diff</button><button class="btn">Land</button>':'<a class="btn solid" href="https://github.com/" style="text-decoration:none">Open the issue</a><button class="btn">Resume</button>'}<button class="btn ghost" data-mclose="1">Later</button></div>`})}
+function needModal(group,i){
+ const gr=needsGroups(NEEDS,S.loops,S.at).find(x=>x.title===group);if(!gr)return;
+ const q=gr.items.concat(gr.rest)[i],ref=gr.refs[i];if(!q||!ref)return;
+ if(ref.kind==='loop'){const j=S.loops.findIndex(l=>l.id===ref.id);if(j>=0)selectLoop(j,lastEl);return}
+ modal({title:group,ex:q[1],body:html`<h2>${q[0]}</h2><dl class="kv"><dt>where</dt><dd>${q[1]}</dd><dt>waiting</dt><dd>${q[2]}</dd></dl><div class="acts"><a class="btn solid" href="${attrURL(ref.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a><button class="btn ghost" data-mclose="1">Close</button></div>`})}
 function propModal(i){const p=PROPS[i];modal({title:"Brain · "+p.k,ex:p.c,body:`<h2>${p.t}</h2><p style="color:var(--text)">${p.r}</p>${H('The steps behind it')}<div style="display:flex;flex-wrap:wrap;gap:6px">${p.ev.map(e=>`<span class="pill">${e}</span>`).join('')}</div>${H('The change')}<p style="color:var(--text)">${p.ch}</p><div class="acts"><button class="btn solid" data-act="approve">Approve · file the issue</button><button class="btn ghost" data-mclose="1">Not now</button></div>`})}
 function toast(t,p,ok){const d=document.createElement('div');d.className='toast'+(ok?' ok':'');mount(d,html`<button class="x" aria-label="Dismiss">×</button><span class="pill ${ok?'':'r'}">${t}</span><p>${p}</p>`);$('#toasts').appendChild(d);d.querySelector('.x').onclick=()=>d.remove();if(ok)setTimeout(()=>d.remove(),4000)}
-/* film-style alert: the breaker */
-function alertHTML(compact){const p=n=>String(n).padStart(2,'0'),d=new Date(S.at);const ts=`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
- return `<div class="alrt ${compact?'cmp':''}" role="alert"><span class="apl"></span><span class="hz"></span><span class="aswp"></span>
- <div class="ah"><span class="atri"><svg viewBox="0 0 40 40" aria-hidden="true"><g class="ar"><circle cx="20" cy="20" r="18" fill="none" stroke="#ff5a5a" stroke-opacity=".55" stroke-dasharray="2 4"/></g><path d="M20 8 L33 30 L7 30 Z" fill="rgba(255,60,60,.12)" stroke="#ff5a5a" stroke-width="1.6" stroke-linejoin="round"/><path d="M20 15v8" stroke="#ffd2cc" stroke-width="2" stroke-linecap="round"/><circle cx="20" cy="26.5" r="1.3" fill="#ffd2cc"/></svg></span>
- <div class="at"><span class="a1">Alert · breaker tripped</span><span class="a2">Shimmer · landings held</span></div><span class="acode">ERR 845<br>${ts}</span></div>
- <p class="abody">2 of the last 4 full gates failed on the same test, twemoji-looks on sparse fonts. Landings stay held until you resume or #845 lands.</p>
- ${compact?'':`<div class="adata"><span><b>2/4</b><i>full gates red</i></span><span><b>#845</b><i>the same test</i></span><span><b>4</b><i>landings held</i></span></div>`}
- <div class="aacts"><button class="abtn pri" data-act="resume">Resume</button><button class="abtn" data-act="runs">See the runs</button>${compact?'<button class="abtn x" aria-label="Dismiss">Dismiss</button>':''}</div></div>`}
-
 /* ── events ── */
 document.addEventListener('click',e=>{
  if(e.target.closest('a[href]'))return;const t=e.target.closest('button,[data-lane],[data-loop],[data-build],[data-bcard],[data-iss],[data-learn],[data-sgo],#intro');if(!t)return;lastEl=t.closest('.q,.lrow,.brow,.irow,.lrn,.nl,.nb,.nv,.prop,.crit,.fd,.agentcard,.btn,button')||t;
@@ -601,10 +593,8 @@ document.addEventListener('click',e=>{
  else if(t.dataset.bcard!==undefined){const i=+t.dataset.bcard;BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;switchWs(3,()=>selectBuild(i))}
  else if(t.dataset.act==='chat')modal({title:'Tyson',body:html`<p>Chat comes with Measuring (#51).</p>`});
  else if(t.dataset.mclose)mclose();
- else if(t.dataset.act==='resume'){document.querySelectorAll('.toast').forEach(x=>x.remove());mclose();toast('Breaker reset','Shimmer landings resume. The next full gate runs on runner2.',1)}
  else if(t.dataset.act==='approve'){mclose();toast('Issue filed','tyson-loop#51 is on the board, labelled brain. Tyson builds it; the Brain measures it after.',1)}
  else if(t.dataset.act==='dismiss')toast('Dismissed','The Brain keeps watching the pattern and brings it back if it grows.',1);
- else if(t.dataset.act==='runs')modal({title:"Breaker",ex:"shimmer landings",body:`<h2>2 of the last 4 full gates failed on the same test</h2><p>Both reds name twemoji-looks-sparse-fonts, which #845 tracks. Landings stay held until you resume or #845 lands.</p><div class="acts"><button class="btn o" data-act="resume">Resume anyway</button><button class="btn ghost" data-mclose="1">Keep held</button></div>`});
  else if(t.dataset.act==='replay')showIntro();
 });
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')mclose()});
@@ -636,7 +626,6 @@ setInterval(()=>{secs++;const h=Math.floor(secs/3600)%24,m=Math.floor(secs/60)%6
  
  const mg=$('#mgt');if(mg)mg.textContent=fmt(LANES[0].t0);
  if(secs%3===0&&bp<99){bp++;const b=$('#bp');if(b){b.style.width=bp+'%';$('#bpt').textContent=bp+'%'}}
- if(secs%6===0&&li<LOGQ.length){const lg=$('#log');const q=LOGQ[li++];const row=[`${p(h)}:${p(m)}`,...q];LOG0.push(row);if(lg){lg.insertAdjacentHTML('beforeend',logLine(row));lg.scrollTop=lg.scrollHeight}}
 },1000);
 
 /* ── boot: wait for the fonts so the ticker draws in Titillium ── */
@@ -719,8 +708,8 @@ function worldScene(canvas){
  /* the readout under the world */
  const fs=canvas.parentElement.querySelector('#fstat');
  if(fs){const show=M.list.filter(r=>r.act>0).slice(0,8),rest=M.list.length-show.length;
-  const it=(n,l,c,t)=>`<span title="${esc(t||'')}"><b style="${c?'color:'+c:''}">${n}</b><i>${l}</i></span>`;
-  fs.innerHTML=it(M.running,'loops running',M.running?BC.running:'',M.agents+' agents working')+it(`${M.busy}/${M.runners.length}`,'runners building',M.busy?BC.running:'')+it(M.left,'issues left','')+it(M.broke.length,'broke',M.broke.length?BC.failed:BC.ok,M.broke.join(' · '))+it(M.done7,'done this week','var(--mint)')+(rest>0?`<em>+${rest} quiet repos</em>`:'')}
+  const it=(n,l,c,t)=>html`<span title="${t||''}"><b style="${c?'color:'+c:''}">${n}</b><i>${l}</i></span>`;
+  mount(fs,html`${it(M.running,'loops running',M.running?BC.running:'',M.agents+' agents working')}${it(`${M.busy}/${M.runners.length}`,'runners building',M.busy?BC.running:'')}${it(M.left,'issues left','')}${it(M.broke.length,'broke',M.broke.length?BC.failed:BC.ok,M.broke.join(' · '))}${it(M.done7,'done this week','var(--mint)')}${rest>0?html`<em>+${rest} quiet repos</em>`:''}`)}
  const r=track(canvas,newRenderer(THREE,canvas));
  const sc=new THREE.Scene();sc.fog=new THREE.Fog(0x0b1215,16,34);
  const cam=new THREE.PerspectiveCamera(36,1,.1,100);
@@ -829,7 +818,7 @@ function refresh(k,e){
 /* Home: the needs part redraws alone (the hidden span keeps .h:first-child from zeroing the header's margin); the world only when what it draws changed (its camera is kept) */
 function refreshBrief(e){
  const wb=e.querySelector('.wb'),sc=wb.scrollTop,nw=wb.querySelector('#needsw');
- if(nw){disposeIn(nw);nw.innerHTML=`<span hidden></span>${H('Needs you',13)}${R.needs(3)}`}
+ if(nw){disposeIn(nw);mount(nw,needsPane())}
  const cv=wb.querySelector('#world');
  if(cv&&SK.get(cv)!==fleetKey(fleetModel())){disposeIn(cv);const n=cv.cloneNode(false);cv.replaceWith(n);worldScene(n)}
  wb.scrollTop=sc}
@@ -847,7 +836,9 @@ function redraw(kinds){
   if(e.style.display==='none')STALE.add(k);else paneRefresh(k,e)});
  const nk=JSON.stringify(NAV)+uplinkLink(live?live.status:'live')+uplinkRunners(S.builds.runners);if(nk!==navKey){navKey=nk;dock()}}
 if(live)setInterval(()=>redraw(null),60000);
-function rerender(k){const e=document.getElementById('w-'+k);if(!e)return null;const wb=e.querySelector('.wb');disposeIn(wb);wb.innerHTML=R[k]();return e}
+/* a pane body: a template is mounted, a string (panes not yet ported) is set */
+function put(el,v){if(v instanceof Tpl)mount(el,v);else el.innerHTML=v}
+function rerender(k){const e=document.getElementById('w-'+k);if(!e)return null;const wb=e.querySelector('.wb');disposeIn(wb);put(wb,R[k]());return e}
 function retitle(e,k){e.querySelector('.tb .nm').textContent=titleOf(k);e.setAttribute('aria-label',titleOf(k))}
 function selectLoop(i,src){
  if(i!==SEL)STEPSEL=null;SEL=i;SELID=S.loops[i]?S.loops[i].id:null;wantSel();document.querySelectorAll('.lrow').forEach(r=>r.classList.toggle('sel',+r.dataset.loop===i));

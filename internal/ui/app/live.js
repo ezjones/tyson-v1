@@ -13,6 +13,50 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 const short = (r) => String(r == null ? "" : r).split("/").pop();
 const path = (id) => String(id).split("/").map(encodeURIComponent).join("/");
 
+const CAP = 3;
+const agoText = (ms, at) => {
+  const m = Math.max(0, Math.round((at - ms) / 60000));
+  return m < 60 ? m + "m" : Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
+};
+const OLD_MS = 5 * 864e5;
+
+/**
+ * /api/needs + the loop list -> Home's three groups: Decide, Waiting on you, Ready to land.
+ * A row is [title, sub, agoText]; items are the first CAP rows, rest the others, more = rest.length, count = all.
+ * refs[i] says what row i (items then rest) opens: {kind:"loop", id}, {kind:"issue", url, repo, number}; old = older than 5 days.
+ */
+export function needsGroups(needs, loops, at) {
+  const n = obj(needs);
+  const group = (title, rows, refs, empty) => ({
+    title, items: rows.slice(0, CAP), rest: rows.slice(CAP), more: Math.max(0, rows.length - CAP), count: rows.length, refs, empty,
+  });
+  const wait = [], waitRefs = [];
+  for (const l of arr(n.loops)) {
+    if (!l || typeof l !== "object") continue;
+    const since = typeof l.since === "number" ? l.since : at;
+    wait.push([l.title || l.item || l.repo || "", [l.item || l.repo || "", l.scope].filter(Boolean).join(" · "), agoText(since, at)]);
+    waitRefs.push({ kind: "loop", id: l.id, old: since < at - OLD_MS });
+  }
+  for (const i of arr(n.issues)) {
+    if (!i || typeof i !== "object") continue;
+    const up = Date.parse(i.updatedAt);
+    wait.push([i.title || "", short(i.repo) + " · #" + i.number, agoText(Number.isNaN(up) ? at : up, at)]);
+    waitRefs.push({ kind: "issue", url: i.url, repo: i.repo, number: i.number, old: !Number.isNaN(up) && up < at - OLD_MS });
+  }
+  const land = [], landRefs = [];
+  for (const l of arr(loops)) {
+    if (!l || l.state !== "done") continue;
+    const since = typeof l.since === "number" ? l.since : at;
+    land.push([[l.repo, l.scope].filter(Boolean).join(" · "), l.step + (l.step === 1 ? " step" : " steps"), agoText(since, at)]);
+    landRefs.push({ kind: "loop", id: l.id, old: false });
+  }
+  return [
+    group("Decide", [], [], "Comes with Pipeline (#52)."),
+    group("Waiting on you", wait, waitRefs, "Nothing waits on you."),
+    group("Ready to land", land, landRefs, "Nothing to land."),
+  ];
+}
+
 /** /api/loops + /api/loops/{id} replies + /api/builds -> the prototype's SNAP. */
 export function snapFromAPI(loops, details, builds, at) {
   const b = obj(builds);
