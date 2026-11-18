@@ -30,7 +30,8 @@
     "nav": "Loops",
     "actions": [
       {
-        "sel": "#w-detail [data-sdir=\"-1\"]"
+        "sel": "#w-detail .sdot",
+        "nth": 0
       }
     ],
     "times": [

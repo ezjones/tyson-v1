@@ -1,0 +1,373 @@
+#!/usr/bin/env node
+// Parity check: the real hub page against the TYSON//OS prototype, screen by screen.
+//   node tools/parity/parity.mjs [--all] [--strict] [--out DIR] [--only id,id]
+// Default: self-parity (prototype vs prototype, every screen) plus parity for screens marked "ported".
+// --all: parity for every screen. --strict: --all, and fails if any screen is not ported.
+// Exit 0 passed, 1 failed. Needs only 127.0.0.1 and the cached playwright chromium; see the plan, Task 1.
+import { chromium } from "playwright-core";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import { LIMITS, applyPatch, brainFromCommits, coverage, fontsCSS, frameName, frameVerdict, maskApplies, navLabel, parseArgs, parseCommits, rewriteBoard } from "./lib.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
+const DATA_FILES = ["data.js", "board.js", "steps.js", "jobs.js"];
+const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
+const THREE = path.join(HERE, "node_modules/three/build/three.min.js");
+const loadJSON = (f) => JSON.parse(readFileSync(path.join(HERE, f), "utf8"));
+const fail = (msg) => { console.error(msg); process.exit(1); };
+
+// ---- fixture data ----
+function dataDir() {
+  if (process.env.PARITY_DATA) return path.resolve(process.env.PARITY_DATA);
+  const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT, encoding: "utf8" }).trim();
+  return path.resolve(common, "..", "docs/design/tyson-os");
+}
+
+function buildFixture(dir, patches) {
+  const win = {};
+  for (const f of DATA_FILES) vm.runInNewContext(rewriteBoard(readFileSync(path.join(dir, f), "utf8")), { window: win }, { filename: f });
+  win.BRAIN = brainFromCommits(parseCommits(readFileSync(path.join(ROOT, "docs/design/tyson-os/app.js"), "utf8")), "2026-10-20");
+  for (const p of patches) applyPatch(win, p);
+  if (!win.SNAP || typeof win.SNAP.at !== "number") throw new Error("data.js did not define window.SNAP.at");
+  return win;
+}
+
+// ---- browser pieces ----
+async function precheck(browser) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const ok = await Promise.race([
+    page.evaluate(() => !!document.createElement("canvas").getContext("webgl")),
+    new Promise((r) => setTimeout(() => r(false), 30000)),
+  ]);
+  await ctx.close();
+  if (!ok) fail("parity: no WebGL in the cached chromium (expected chromium_headless_shell-1228 with --enable-unsafe-swiftshader)");
+}
+
+function startServe(protoDir) {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "parity-serve-"));
+  const bin = path.join(tmp, "serve");
+  execFileSync("go", ["build", "-o", bin, "./tools/parity/serve"], { cwd: ROOT, env: { ...process.env, CGO_ENABLED: "0" }, stdio: "inherit" });
+  const child = spawn(bin, ["-proto", protoDir, "-fonts", path.join(ROOT, "internal/ui/app/fonts")], { cwd: ROOT, stdio: ["pipe", "pipe", "inherit"] });
+  return new Promise((resolve, reject) => {
+    let buf = "";
+    child.stdout.on("data", (d) => {
+      buf += d;
+      const i = buf.indexOf("\n");
+      if (i >= 0) {
+        try { resolve({ ...JSON.parse(buf.slice(0, i)), stop: () => { child.stdin.end(); rmSync(tmp, { recursive: true, force: true }); } }); } catch (e) { reject(e); }
+      }
+    });
+    child.on("exit", (c) => reject(new Error("parity serve exited " + c)));
+  });
+}
+
+// Routes: the prototype's two CDN hosts are answered from disk; every other off-origin request is aborted.
+async function route(ctx, side, origin, protoOrigin, rec) {
+  const fonts = readFileSync(path.join(ROOT, "internal/ui/app/fonts/fonts.css"), "utf8");
+  const three = readFileSync(THREE);
+  await ctx.route("**/*", async (r) => {
+    const u = new URL(r.request().url());
+    if (u.origin === origin) {
+      if (u.pathname === "/favicon.ico") return r.fulfill({ status: 204 });
+      return r.continue();
+    }
+    if (side === "proto") {
+      if (u.hostname === "cdnjs.cloudflare.com" && u.pathname.endsWith("/three.js/r128/three.min.js")) {
+        return r.fulfill({ status: 200, contentType: "text/javascript", body: three, headers: { "Access-Control-Allow-Origin": "*" } });
+      }
+      if (u.hostname === "fonts.googleapis.com" || (u.hostname === "cdn.jsdelivr.net" && u.pathname.includes("iosevka"))) {
+        return r.fulfill({ status: 200, contentType: "text/css", body: fontsCSS(fonts, protoOrigin + "/__fonts/"), headers: { "Access-Control-Allow-Origin": "*" } });
+      }
+    }
+    rec.aborted.add(u.href);
+    if (side === "page") rec.errors.push("request off its own origin: " + u.href);
+    return r.abort();
+  });
+}
+
+function watch(page, side, rec) {
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    if (rec.aborted.has(m.location().url)) return;
+    rec.errors.push("console error: " + m.text().slice(0, 200));
+  });
+  page.on("pageerror", (e) => rec.errors.push("pageerror: " + String(e.message || e).slice(0, 200)));
+  page.on("requestfailed", (r) => { if (!rec.aborted.has(r.url())) rec.errors.push("request failed: " + r.url() + " " + (r.failure()?.errorText || "")); });
+  page.on("response", (r) => { if (r.status() >= 400) rec.errors.push("response " + r.status() + ": " + r.url()); });
+  page.on("request", (r) => { if (side === "page" && new URL(r.url()).pathname.startsWith("/api/")) rec.errors.push("/api request in fixture mode: " + r.url()); });
+}
+
+// ---- in-page helpers (serialized into the page) ----
+const probe = ({ masks }) => {
+  const vis = (e) => {
+    if (!e.getClientRects().length) return false;
+    const cs = getComputedStyle(e);
+    return cs.visibility !== "hidden" && cs.display !== "none";
+  };
+  const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+  const maskRects = {}, maskEls = [];
+  for (const m of masks) {
+    maskRects[m.id] = [];
+    for (const e of document.querySelectorAll(m.sel)) { maskEls.push(e); if (vis(e)) maskRects[m.id].push(box(e)); }
+  }
+  const anims = new Set();
+  for (const a of document.getAnimations()) {
+    const t = a.effect && a.effect.target;
+    if (a.animationName && t && !maskEls.some((m) => m.contains(t))) anims.add(a.animationName);
+  }
+  const canvases = [];
+  const seen = new Map();
+  for (const c of document.querySelectorAll("canvas")) {
+    if (!vis(c)) continue;
+    const w = c.closest(".win");
+    const scope = w ? w.id : "";
+    const n = seen.get(scope) || 0;
+    seen.set(scope, n + 1);
+    canvases.push({ key: c.id || `${scope}#${n}`, rect: box(c) });
+  }
+  const wins = [...document.querySelectorAll("#desk .win")].filter(vis);
+  const emptyWb = wins.filter((w) => { const b = w.querySelector(".wb"); return b && vis(b) && b.innerText.trim() === ""; }).map((w) => w.id);
+  return { maskRects, anims: [...anims], canvases, wins: wins.map((w) => w.id), emptyWb };
+};
+
+const click = ({ side, nav, actions }) => {
+  const miss = [];
+  if (nav) {
+    const nvs = [...document.querySelectorAll("#dock .nv")];
+    const lead = (e) => e.textContent.replace(/^[\d\s]+/, "");
+    const present = ["Work", "Learning"].filter((l) => nvs.some((e) => lead(e).startsWith(l)));
+    const want = side === "page" && nav === "Backlog" && present.includes("Work") ? "Work" : side === "page" && nav === "Brain" && present.includes("Learning") ? "Learning" : nav;
+    const el = nvs.find((e) => lead(e).startsWith(want));
+    if (el) el.click(); else miss.push("dock " + want);
+  }
+  return miss;
+};
+const clickSel = ({ sel, nth }) => {
+  const el = document.querySelectorAll(sel)[nth || 0];
+  if (el) el.click();
+  return !!el;
+};
+
+// ---- one capture session: one fresh context, one side, one screen, one viewport ----
+async function session(browser, side, origin, protoOrigin, fixture, screen, vp, masksFor) {
+  const rec = { errors: [], aborted: new Set() };
+  const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, reducedMotion: "no-preference" });
+  await route(ctx, side, origin, protoOrigin, rec);
+  const page = await ctx.newPage();
+  watch(page, side, rec);
+  await page.clock.install({ time: fixture.SNAP.at - 20000 });
+  await page.addInitScript(`Object.assign(window, ${JSON.stringify(fixture)}); window.TYSON_FIXTURE = 1; window.__PARITY_BASE = ${fixture.SNAP.at}; window.__PARITY_FRAME = ${process.env.PF || 16};`);
+  await page.addInitScript({ path: path.join(HERE, "drive.js") });
+  await page.clock.pauseAt(fixture.SNAP.at);
+  await page.goto(origin + "/", { waitUntil: "load" });
+  await page.waitForSelector("#desk .win", { state: "visible", timeout: 180000 });
+  // Fonts and other real-time loads must finish before the fake clock first moves, or they land in different frames.
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => document.fonts.ready.then(() => 1));
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  const out = { side, frames: [], errors: rec.errors, notes: [] };
+  const run = async (ms) => { if (ms > 0) await page.clock.runFor(ms); };
+  const times = screen.times;
+  if (screen.nav || screen.actions.length) {
+    await run(3000);
+    const target = side === "page" && screen.sidePatch ? screen.sidePatch : screen;
+    if (screen.nav) for (const m of await page.evaluate(click, { side, nav: screen.nav, actions: [] })) out.notes.push("not found: " + m);
+    await run(800);
+    for (const a of screen.actions) {
+      let ok = await page.evaluate(clickSel, a);
+      if (!ok && side === "page" && a.sel === '[data-act="settings"]') ok = await page.evaluate(clickSel, { sel: '[data-nav="settings"]' });
+      if (!ok) out.notes.push("not found: " + a.sel);
+      await run(800);
+    }
+    void target;
+  }
+  let prev = 0;
+  for (let i = 0; i < times.length; i++) {
+    await run(times[i] - prev);
+    prev = times[i];
+    await page.evaluate(() => document.fonts.ready.then(() => 1));
+    await page.evaluate(() => window.__paritySweep());
+    const applicable = masksFor(times[i]);
+    const info = await page.evaluate(probe, { masks: applicable.map((m) => ({ id: m.id, sel: m.sel })) });
+    const frame = { t: times[i], png: await page.screenshot({ type: "png" }), info, wins: [] };
+    if (vp.width < 860 && i === times.length - 1) {
+      // Window shots on a viewport tall enough to hold the page: no scrolling, no fixed overlays at odd offsets.
+      const tall = await page.evaluate(() => Math.max(innerHeight, document.getElementById("desk").scrollHeight + document.getElementById("desk").getBoundingClientRect().top));
+      await page.setViewportSize({ width: vp.width, height: Math.min(tall, 8000) });
+      await run(500);
+      await page.evaluate(() => document.fonts.ready.then(() => 1));
+      await page.evaluate(() => window.__paritySweep());
+      for (const id of info.wins) {
+        const rect = await page.evaluate((i) => { const r = document.getElementById(i).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, id);
+        const png = rect.w > 0 && rect.h > 0 ? await page.screenshot({ type: "png", clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h } }).catch(() => null) : null;
+        frame.wins.push({ id, png, rect: { x: 0, y: 0, w: rect.w, h: rect.h } });
+      }
+    }
+    out.frames.push(frame);
+  }
+  await ctx.close();
+  return out;
+}
+
+// ---- comparing (inside Chromium, with diff.mjs) ----
+async function makeComparer(browser) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto("about:blank");
+  const src = readFileSync(path.join(HERE, "diff.mjs"), "utf8").replace(/^export /gm, "");
+  await page.addScriptTag({ content: src + "\n;window.__d = { diffRGBA, ink };" });
+  const compare = (args) => page.evaluate(async ({ a, b, rects, canv }) => {
+    const dec = async (s) => {
+      const bin = atob(s), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const bmp = await createImageBitmap(new Blob([u], { type: "image/png" }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+      const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext("2d", { willReadFrequently: true });
+      x.drawImage(bmp, 0, 0);
+      return { w: bmp.width, h: bmp.height, d: x.getImageData(0, 0, bmp.width, bmp.height).data };
+    };
+    const A = await dec(a), B = await dec(b);
+    if (A.w !== B.w || A.h !== B.h) return { sizeMismatch: `${A.w}x${A.h} vs ${B.w}x${B.h}` };
+    const r = window.__d.diffRGBA(A.d, B.d, A.w, A.h, rects);
+    const oc = new OffscreenCanvas(A.w, A.h);
+    oc.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.img), A.w, A.h), 0, 0);
+    const blob = await oc.convertToBlob({ type: "image/png" });
+    const u8 = new Uint8Array(await blob.arrayBuffer());
+    let s = "";
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    const inks = canv.map((c) => ({ key: c.key, a: c.a ? window.__d.ink(A.d, A.w, A.h, c.a) : 0, b: c.b ? window.__d.ink(B.d, B.w, B.h, c.b) : 0 }));
+    return { ratio: r.ratio, worstBlock: r.worstBlock, diff: btoa(s), inks };
+  }, args);
+  return { compare, close: () => ctx.close() };
+}
+
+const b64 = (buf) => buf.toString("base64");
+const INK = 0.002;
+
+async function compareFrames(cmp, fa, fb, masks, sw, sh, capOverride, kind) {
+  const rects = [];
+  const used = [];
+  for (const m of masks) {
+    const ra = [...(fa.info.maskRects[m.id] || []), ...(fb.info.maskRects[m.id] || [])];
+    if (ra.length) { rects.push(...ra); used.push(m.id); }
+  }
+  const canv = fa.info.canvases.map((c) => ({ key: c.key, a: c.rect, b: (fb.info.canvases.find((x) => x.key === c.key) || {}).rect }));
+  const r = await cmp.compare({ a: b64(fa.png), b: b64(fb.png), rects, canv });
+  if (r.sizeMismatch) return { ratio: 1, worstBlock: 1, why: ["image size differs: " + r.sizeMismatch], used, diff: null };
+  const blank = r.inks.filter((i) => i.a > INK && !(i.b > INK)).map((i) => i.key);
+  const missingAnims = fa.info.anims.filter((n) => !fb.info.anims.includes(n));
+  const why = frameVerdict({ ratio: r.ratio, worstBlock: r.worstBlock, missingAnims: kind === "self" ? [] : missingAnims, blankCanvases: kind === "self" ? [] : blank, maskCover: coverage(sw, sh, rects), cap: capOverride });
+  return { ratio: r.ratio, worstBlock: r.worstBlock, why, used, diff: Buffer.from(r.diff, "base64") };
+}
+
+function pageProblems(s) {
+  const why = [...new Set(s.errors)].map((e) => s.side + ": " + e);
+  for (const n of s.notes) why.push(s.side + ": " + n);
+  for (const f of s.frames) {
+    if (!f.info.wins.length) why.push(`${s.side}: no visible #desk .win at ${f.t} ms`);
+    for (const id of f.info.emptyWb) why.push(`${s.side}: ${id} has an empty .wb at ${f.t} ms`);
+  }
+  return why;
+}
+
+// ---- main ----
+async function main() {
+  let args;
+  try { args = parseArgs(process.argv.slice(2)); } catch (e) { fail("parity: " + e.message + "\nusage: parity.mjs [--all] [--strict] [--out DIR] [--only id,id]"); }
+  const dir = dataDir();
+  if (!DATA_FILES.every((f) => existsSync(path.join(dir, f)))) fail(`parity: prototype data files missing in ${dir} (need ${DATA_FILES.join(" ")}); this stage never passes without them`);
+  const screens = loadJSON("screens.json"), masks = loadJSON("masks.json"), patches = loadJSON("patches.json");
+  const outDir = path.resolve(args.out || path.join(ROOT, ".superpowers/parity", new Date().toISOString().replace(/[:.]/g, "-")));
+  mkdirSync(outDir, { recursive: true });
+  const fixture = buildFixture(dir, patches);
+
+  if (!existsSync(chromium.executablePath())) fail("parity: playwright chromium missing at " + chromium.executablePath() + " (expected the cached chromium_headless_shell-1228)");
+  const serve = await startServe(path.join(ROOT, "docs/design/tyson-os"));
+  const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  const lines = [], report = [];
+  let failed = false;
+  try {
+    await precheck(browser);
+    const strictFail = args.strict ? screens.filter((s) => !s.ported).map((s) => s.id) : [];
+    if (strictFail.length) { failed = true; lines.push("FAIL  strict: screens not ported: " + strictFail.join(", ")); }
+    const run = screens.filter((s) => !args.only.length || args.only.includes(s.id));
+    const jobs = [];
+    for (const s of run) for (const vp of VIEWPORTS) jobs.push({ s, vp });
+    const cmp = await makeComparer(browser);
+    const write = (name, files) => {
+      const d = path.join(outDir, name);
+      mkdirSync(d, { recursive: true });
+      for (const [f, buf] of Object.entries(files)) if (buf) writeFileSync(path.join(d, f), buf);
+    };
+    const doJob = async ({ s, vp }) => {
+      const parity = args.all || s.ported;
+      const maskFor = (t) => masks.filter((m) => maskApplies(m, s.id, vp.width, t));
+      const A = await session(browser, "proto", serve.proto, serve.proto, fixture, s, vp, maskFor);
+      const B = await session(browser, "proto", serve.proto, serve.proto, fixture, s, vp, maskFor);
+      const P = parity ? await session(browser, "page", serve.page, serve.proto, fixture, s, vp, maskFor) : null;
+      const res = [];
+      for (const sess of P ? [A, B, P] : [A, B]) {
+        const why = pageProblems(sess);
+        if (why.length) res.push({ line: `FAIL  ${sess === P ? "page" : "proto"}  ${s.id}@${vp.width}x${vp.height}  ${why.join("; ")}`, ok: false });
+      }
+      for (let i = 0; i < A.frames.length; i++) {
+        const t = s.times[i], name = frameName(s.id, vp.width, vp.height, t);
+        const jobsC = [["self", A.frames[i], B.frames[i], "self/" + name]];
+        if (P) jobsC.push(["parity", A.frames[i], P.frames[i], name]);
+        for (const [kind, fa, fb, dirName] of jobsC) {
+          const applied = maskFor(t);
+          const r = await compareFrames(cmp, fa, fb, kind === "self" ? applied : applied, vp.width, vp.height, s.cap, kind);
+          write(dirName, { "proto.png": fa.png, "page.png": fb.png, "diff.png": r.diff });
+          res.push({ ok: r.why.length === 0, frame: name, kind, ratio: r.ratio, block: r.worstBlock, masks: r.used, why: r.why });
+          if (i === A.frames.length - 1) {
+            for (let k = 0; k < fa.wins.length; k++) {
+              const wa = fa.wins[k], wb = fb.wins.find((w) => w.id === wa.id);
+              const wname = `${name}@${wa.id}`;
+              if (!wa.png) continue;
+              if (!wb || !wb.png) { res.push({ ok: false, frame: wname, kind, ratio: 1, block: 1, masks: [], why: ["window missing on the other side"] }); continue; }
+              const fakeA = { png: wa.png, info: { maskRects: {}, canvases: [], anims: [] } }, fakeB = { png: wb.png, info: { maskRects: {}, canvases: [], anims: [] } };
+              const r2 = await compareFrames(cmp, fakeA, fakeB, [], Math.round(wa.rect.w), Math.round(wa.rect.h), s.cap, kind);
+              write((kind === "self" ? "self/" : "") + wname, { "proto.png": wa.png, "page.png": wb.png, "diff.png": r2.diff });
+              res.push({ ok: r2.why.length === 0, frame: wname, kind, ratio: r2.ratio, block: r2.worstBlock, masks: [], why: r2.why });
+            }
+          }
+        }
+      }
+      return res;
+    };
+    const queue = [...jobs];
+    const all = [];
+    const width = Number(process.env.PARITY_JOBS) || 4;
+    await Promise.all(Array.from({ length: width }, async () => {
+      for (let j = queue.shift(); j; j = queue.shift()) {
+        const t0 = Date.now();
+        try { all.push(...(await doJob(j))); } catch (e) { all.push({ line: `FAIL  error  ${j.s.id}@${j.vp.width}x${j.vp.height}  ${String(e.stack || e).split("\n").slice(0, 3).join(" | ")}`, ok: false }); }
+        process.stderr.write(`parity: ${j.s.id}@${j.vp.width} done in ${Math.round((Date.now() - t0) / 1000)} s\n`);
+      }
+    }));
+    all.sort((a, b) => String(a.frame || a.line).localeCompare(String(b.frame || b.line)));
+    for (const r of all) {
+      if (!r.ok) failed = true;
+      report.push(r);
+      lines.push(r.line || `${r.ok ? "PASS" : "FAIL"}  ${r.kind.padEnd(6)}  ${r.frame}  ratio=${r.ratio.toFixed(4)} block=${r.block.toFixed(3)} masks=${r.masks.join(",") || "-"}${r.why.length ? "  " + r.why.join("; ") : ""}`);
+    }
+    await cmp.close();
+  } finally {
+    await browser.close();
+    serve.stop();
+  }
+  const n = report.filter((r) => !r.ok).length;
+  lines.push(`parity: ${failed ? "FAILED" : "passed"} (${report.length} frames, ${n} failed; mode ${args.strict ? "strict" : args.all ? "all" : "default"}; limits ratio ${LIMITS.ratio}, block ${LIMITS.worstBlock})`);
+  writeFileSync(path.join(outDir, "report.txt"), lines.join("\n") + "\n");
+  writeFileSync(path.join(outDir, "report.json"), JSON.stringify({ failed, mode: args.strict ? "strict" : args.all ? "all" : "default", frames: report }, null, 1));
+  console.log(lines.slice(-1)[0] + "  report: " + path.join(outDir, "report.txt"));
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => { console.error("parity:", e.stack || e); process.exit(1); });
