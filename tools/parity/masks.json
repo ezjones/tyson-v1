@@ -53,7 +53,8 @@
       "learning-commits",
       "settings"
     ],
-    "why": "The prototype pops a breaker toast after the intro; no breaker exists, so none is shown",
+    "why": "The prototype pops a breaker toast after the intro; no breaker exists, so none is shown. The mask includes the toast's drop shadow (pad 32 px of its 0 20px 60px black shadow), which darkens what lies under it",
+    "pad": 32,
     "task": 6
   },
   {

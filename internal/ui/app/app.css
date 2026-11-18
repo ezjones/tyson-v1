@@ -752,3 +752,10 @@ body.calm .sc2,body.calm .sline .sfill{transition:none}
 .nvfoot .vctl{display:flex;align-items:center;justify-content:space-between}
 .nvfoot .setb{font:600 9.5px var(--t);letter-spacing:.22em;text-transform:uppercase;color:var(--dim);padding:6px 0}
 .nvfoot .setb:hover{color:var(--text)}
+
+/* long real texts (runner names, "nothing to approve") stay on one line and never push the sidebar around */
+.nv{grid-template-columns:max-content minmax(0,1fr)}
+.nv .c{min-width:0;justify-content:flex-end}
+.nv .c .ct,.nv .s,.uplink>span,.agentcard .ac2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv .c .ct{min-width:0}
+.agentcard .ac2{right:8px}

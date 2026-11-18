@@ -504,7 +504,7 @@ function bar(){
 }
 function dock(){const keep=document.getElementById('sidehead');
  const on=n=>state.mode==='tile'?state.ws===n:state.wss[n].some(k=>state.apps[k].open);
- const item=a=>html`<button class="nv ${on(a.ws)?'open':''}" data-ws="${a.ws}"><span class="l"><span class="ix">0${a.ws}</span>${a.t}</span><span class="c">${a.gl?g(a.gl[0],a.gl[1],14):''}${a.c}</span><span class="s ${a.hot?'hot':''}">${a.s}</span></button>`;
+ const item=a=>html`<button class="nv ${on(a.ws)?'open':''}" data-ws="${a.ws}"><span class="l"><span class="ix">0${a.ws}</span>${a.t}</span><span class="c">${a.gl?g(a.gl[0],a.gl[1],14):''}<span class="ct">${a.c}</span></span><span class="s ${a.hot?'hot':''}">${a.s}</span></button>`;
  mount($('#dock'),html`<div class="nvh"><span class="lab">Tyson</span></div>${NAV.map(item)}<div class="nvfoot"><div class="vctl"><span class="segc" id="mode"><button data-mode="tile">Tile</button><button data-mode="float">Float</button></span><button class="setb" data-act="settings">Settings</button></div></div><button class="agentcard" data-act="chat" aria-label="Talk to tyson"><canvas id="sidehead" aria-hidden="true"></canvas><span class="ac1">TYSON</span><span class="ac2">● online · chat comes with #51</span></button><div class="uplink"><span>uplink <b>${uplinkLink(live?live.status:"live")}</b></span><span class="bars">${Array.from({length:18},(_,i)=>html`<i style="height:${4+((i*7)%7)}px;animation-delay:${(i*.11).toFixed(2)}s"></i>`)}</span><span>${uplinkRunners(S.builds.runners)}</span></div>`);
  const nh=document.getElementById('sidehead');if(keep&&nh){nh.replaceWith(keep)}else if(nh)headScene(nh,{small:true});
 }

@@ -272,10 +272,13 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
       await run(500);
       await page.evaluate(() => document.fonts.ready.then(() => 1));
       await page.evaluate(() => window.__paritySweep());
+      // The frame's masks apply to the window shots too (their rects, moved into each window's own frame).
+      const winInfo = await page.evaluate(probe, { masks: applicable.map((m) => ({ id: m.id, sel: m.sel })) });
       for (const id of info.wins) {
         const rect = await page.evaluate((i) => { const r = document.getElementById(i).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, id);
         const png = rect.w > 0 && rect.h > 0 ? await page.screenshot({ type: "png", clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h } }).catch(() => null) : null;
-        frame.wins.push({ id, png, rect: { x: 0, y: 0, w: rect.w, h: rect.h } });
+        const maskRects = Object.fromEntries(Object.entries(winInfo.maskRects).map(([k, rs]) => [k, rs.map((r) => ({ x: r.x - rect.x, y: r.y - rect.y, w: r.w, h: r.h }))]));
+        frame.wins.push({ id, png, rect: { x: 0, y: 0, w: rect.w, h: rect.h }, maskRects });
       }
     }
     lap("frame " + times[i] + (process.env.PARITY_TRACE === "2" ? " anims " + info.anims.join(",") : ""));
@@ -335,15 +338,15 @@ const soakAfter = (origin) => async ({ page, run, settle }) => {
 // The drop: the stream ends once; the page says so, comes back, and no loop row is doubled.
 const dropAfter = (origin, uplink) => async ({ page, run, settle }) => {
   const why = [];
-  const up = () => page.evaluate(() => (document.querySelector(".uplink") || { innerText: "" }).innerText);
+  const up = () => page.evaluate(() => (document.querySelector(".uplink") || { textContent: "" }).textContent);
   const rows = () => page.evaluate(() => [...document.querySelectorAll(".lrow .lw")].map((e) => e.textContent));
   const before = await rows();
   if (!before.length) why.push("no .lrow rows before the drop");
   await post(origin, "/__stub/drop");
   let seen = false;
-  for (let i = 0; i < 60 && !seen; i++) { await page.clock.runFor(100); await sleep(100); seen = /reconnecting/.test(await up()); }
+  for (let i = 0; i < 60 && !seen; i++) { await page.clock.runFor(100); await sleep(100); seen = /reconnecting/i.test(await up()); }
   let back = false;
-  for (let i = 0; i < 80 && !back; i++) { await page.clock.runFor(250); await sleep(100); back = /stable/.test(await up()); }
+  for (let i = 0; i < 80 && !back; i++) { await page.clock.runFor(250); await sleep(100); back = /stable/i.test(await up()); }
   if (uplink) {
     if (!seen) why.push("uplink never showed ● reconnecting after the drop");
     if (!back) why.push("uplink did not return to ● stable");
@@ -400,7 +403,8 @@ async function compareFrames(cmp, fa, fb, masks, sw, sh, capOverride, kind) {
   const rects = [];
   const used = [];
   for (const m of masks) {
-    const ra = [...(fa.info.maskRects[m.id] || []), ...(fb.info.maskRects[m.id] || [])];
+    const pad = m.pad || 0; // a mask's own halo (a toast's drop shadow), in px
+    const ra = [...(fa.info.maskRects[m.id] || []), ...(fb.info.maskRects[m.id] || [])].map((r) => ({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad }));
     if (ra.length) { rects.push(...ra); used.push(m.id); }
   }
   const canv = fa.info.canvases.map((c) => ({ key: c.key, a: c.rect, b: (fb.info.canvases.find((x) => x.key === c.key) || {}).rect }));
@@ -510,10 +514,10 @@ async function main() {
               const wname = `${name}@${wa.id}`;
               if (!wa.png) continue;
               if (!wb || !wb.png) { res.push({ ok: false, frame: wname, kind, ratio: 1, block: 1, masks: [], why: ["window missing on the other side"] }); continue; }
-              const fakeA = { png: wa.png, info: { maskRects: {}, canvases: [], anims: [] } }, fakeB = { png: wb.png, info: { maskRects: {}, canvases: [], anims: [] } };
-              const r2 = await compareFrames(cmp, fakeA, fakeB, [], Math.round(wa.rect.w), Math.round(wa.rect.h), s.cap, kind);
+              const fakeA = { png: wa.png, info: { maskRects: wa.maskRects || {}, canvases: [], anims: [] } }, fakeB = { png: wb.png, info: { maskRects: wb.maskRects || {}, canvases: [], anims: [] } };
+              const r2 = await compareFrames(cmp, fakeA, fakeB, applied, Math.round(wa.rect.w), Math.round(wa.rect.h), s.cap, kind);
               write((kind === "parity" ? "" : kind + "/") + wname, { "proto.png": wa.png, "page.png": wb.png, "diff.png": r2.diff });
-              res.push({ ok: r2.why.length === 0, frame: wname, kind, ratio: r2.ratio, block: r2.worstBlock, masks: [], why: r2.why });
+              res.push({ ok: r2.why.length === 0, frame: wname, kind, ratio: r2.ratio, block: r2.worstBlock, masks: r2.used, why: r2.why });
             }
           }
         }
