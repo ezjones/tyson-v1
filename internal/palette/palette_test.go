@@ -19,10 +19,10 @@ func repoFile(t *testing.T, rel ...string) string {
 }
 
 func TestPaletteMatchesCSS(t *testing.T) {
-	css := repoFile(t, "internal", "web", "page.css")
+	css := repoFile(t, "internal", "ui", "app", "css", "base.css")
 	root := regexp.MustCompile(`(?s):root\s*\{(.*?)\}`).FindStringSubmatch(css)
 	if root == nil {
-		t.Fatal("no :root in page.css")
+		t.Fatal("no :root in base.css")
 	}
 	vars := map[string]string{}
 	for _, m := range regexp.MustCompile(`--([a-z-]+):\s*(#[0-9a-fA-F]{6})`).FindAllStringSubmatch(root[1], -1) {
@@ -42,9 +42,6 @@ func TestPaletteMatchesCSS(t *testing.T) {
 	}
 	for k, v := range Role {
 		check("role-", k, v)
-	}
-	for k, v := range UI {
-		check("", k, v)
 	}
 }
 

@@ -34,7 +34,6 @@ import (
 	"github.com/ezjones/tyson-loop/internal/procscan"
 	"github.com/ezjones/tyson-loop/internal/top"
 	"github.com/ezjones/tyson-loop/internal/ui"
-	"github.com/ezjones/tyson-loop/internal/web"
 	"github.com/ezjones/tyson-loop/internal/wrap"
 )
 
@@ -179,14 +178,7 @@ func (b brain) Commits(ctx context.Context) []commits.RepoDays {
 
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.
 func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd api.BoardSource, hosts *api.HostSet, rn api.RepoNamer, is api.IssueSource, br api.BrainSource) http.Handler {
-	old, os := web.Handler(src, bs), ui.Handler("/os/")
-	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p := r.URL.Path; p == "/os" || p == "/favicon.ico" || strings.HasPrefix(p, "/os/") {
-			os.ServeHTTP(w, r)
-			return
-		}
-		old.ServeHTTP(w, r)
-	})
+	page := ui.Handler()
 	return api.HandlerWithBrain(src, bs, rc, bd, rn, is, br, hosts, page)
 }
 

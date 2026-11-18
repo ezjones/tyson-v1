@@ -3,6 +3,8 @@
   --bg:#090d10; --panel:rgba(13,20,25,.86); --line:rgba(var(--line-rgb),.30); --line2:rgba(178,210,216,.62); --hair:rgba(var(--line-rgb),.12); --mint-rgb:168,239,223; --line-rgb:160,196,204;
   --text:#d7e4e7; --muted:#a3b9be; --dim:#718d95;
   --steel:#a9c8d0; --lime:#e3f1a6; --mint:#a8efdf; --teal:#25b6a9; --sky:#88d3f2; --orange:#ee8a4c; --red:#e6493e; --crit:#d0142f;
+  --state-needs-you:#f05940; --state-crashed:#f05940; --state-running:#e59039; --state-waiting:#d7a658; --state-stopped:#8a8d93; --state-done:#76a8ff;
+  --role-coordinator:#5b9cff; --role-implementer:#c678dd; --role-reviewer:#ff7eb6; --role-gate:#3fb8af; --role-compare:#4fc1e9;
   --t:"Titillium Web",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
 }
 *{box-sizing:border-box;margin:0;padding:0}

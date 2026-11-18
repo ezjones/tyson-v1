@@ -2,7 +2,7 @@
 // Every interpolated value is escaped (text and double-quoted attribute
 // context), so always quote attributes: <a title="${x}">.
 
-/** Names of the icons under icons/ (the copied internal/web/icons set). */
+/** Names of the icons under icons/ (the hub's icon set). */
 export const ICONS = [
   "alert", "compare", "coordinator", "done", "external", "gate", "hourglass",
   "implementer", "land", "pause", "play", "restart", "reviewer", "ring", "stop", "you",
@@ -39,7 +39,7 @@ export function html(strings, ...vals) {
 /** raw(name): an icon from the embedded set, as an <img>; any other name throws. */
 export function raw(name) {
   if (!ICONS.includes(name)) throw new Error("unknown icon: " + name);
-  return new Tpl(`<img class="ic" src="/os/static/icons/${name}.svg" alt="">`);
+  return new Tpl(`<img class="ic" src="/static/icons/${name}.svg" alt="">`);
 }
 
 /** attrURL(u): u for http(s), same-page # and same-origin / URLs, else "#". */

@@ -40,7 +40,7 @@ test("attrURL keeps http, https, # and / only", () => {
   assert.equal(attrURL("https://github.com/a/b/issues/1"), "https://github.com/a/b/issues/1");
   assert.equal(attrURL("http://x.test/"), "http://x.test/");
   assert.equal(attrURL("#/loops"), "#/loops");
-  assert.equal(attrURL("/os/static/a.js"), "/os/static/a.js");
+  assert.equal(attrURL("/static/a.js"), "/static/a.js");
   for (const bad of [
     "javascript:alert(1)", " JavaScript:alert(1)", "java\tscript:alert(1)",
     "data:text/html,<script>", "vbscript:x", "//evil.test/x", "/\\evil.test", "", "mailto:a@b", "file:///etc/passwd",

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 )
@@ -24,11 +25,10 @@ func init() {
 const csp = "default-src 'self'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; " +
 	"script-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 
-// Handler serves app/index.html at prefix (with or without its trailing
-// slash) and app/** at prefix+"static/". prefix is like "/os/".
-func Handler(prefix string) http.Handler {
-	base := strings.TrimSuffix(prefix, "/")
-	static := base + "/static/"
+// Handler serves app/index.html at "/", app/** at "/static/" and the
+// favicon. It also redirects the old page's links: /?loop=<id> and /?view=log
+// go to the matching hash route, /os and /os/ to "/".
+func Handler() http.Handler {
 	sub, err := fs.Sub(appFS, "app")
 	if err != nil {
 		panic(err)
@@ -37,14 +37,26 @@ func Handler(prefix string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		switch {
+		case r.URL.Path == "/os" || r.URL.Path == "/os/":
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
 		case r.URL.Path == "/favicon.ico":
 			r = r.Clone(r.Context())
 			r.URL.Path = "/favicon.svg"
-		case r.URL.Path == base || r.URL.Path == base+"/":
+		case r.URL.Path == "/":
+			q := r.URL.Query()
+			if id := q.Get("loop"); id != "" {
+				http.Redirect(w, r, "/#/loops/"+url.PathEscape(id), http.StatusFound)
+				return
+			}
+			if q.Get("view") == "log" {
+				http.Redirect(w, r, "/#/log", http.StatusFound)
+				return
+			}
 			r = r.Clone(r.Context())
 			r.URL.Path = "/index.html"
-		case strings.HasPrefix(r.URL.Path, static):
-			p := path.Clean("/" + strings.TrimPrefix(r.URL.Path, static))
+		case strings.HasPrefix(r.URL.Path, "/static/"):
+			p := path.Clean("/" + strings.TrimPrefix(r.URL.Path, "/static/"))
 			if strings.HasSuffix(p, ".test.mjs") {
 				http.NotFound(w, r)
 				return

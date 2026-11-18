@@ -37,7 +37,7 @@
 .ftile:hover{border-color:var(--line2)}
 .ftile.on{border-color:var(--mint);background:rgba(var(--mint-rgb),.08)}
 .ftile.on:before{content:"";position:absolute;inset:-5px;pointer-events:none;background:linear-gradient(var(--lime),var(--lime)) left top/9px 1.5px no-repeat,linear-gradient(var(--lime),var(--lime)) left top/1.5px 9px no-repeat,linear-gradient(var(--lime),var(--lime)) right bottom/9px 1.5px no-repeat,linear-gradient(var(--lime),var(--lime)) right bottom/1.5px 9px no-repeat}
-.e-ok{--s:#7fd6a2}.e-live{--s:var(--orange)}.e-fail{--s:#f05940}.e-wait{--s:#d7a658}.e-stop,.e-skip{--s:#8a8d93}
+.e-ok{--s:#7fd6a2}.e-live{--s:var(--orange)}.e-fail{--s:var(--state-needs-you)}.e-wait{--s:var(--state-waiting)}.e-stop,.e-skip{--s:var(--state-stopped)}
 .fpg{margin:0;text-align:center;font:300 10px var(--mono);letter-spacing:.1em;color:var(--dim)}
 /* agents */
 .ags{display:flex;flex-direction:column}
@@ -45,7 +45,7 @@
 .ag .who{font:600 10px var(--t);letter-spacing:.16em;text-transform:uppercase}
 .ag .mo,.ag .mt{font:300 11px var(--mono);color:var(--dim)}
 .ag .dg{font:300 13px var(--t);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ag.s-working .who{color:var(--orange)}.ag.s-failed .who{color:#f05940}
+.ag.s-working .who{color:var(--orange)}.ag.s-failed .who{color:var(--state-needs-you)}
 /* feed */
 .feed2{font:300 12px/1.6 var(--mono)}
 .feed2 div{display:grid;grid-template-columns:64px 96px 52px minmax(0,1fr);gap:10px;padding:4px 0;border-bottom:1px solid rgba(var(--line-rgb),.06)}

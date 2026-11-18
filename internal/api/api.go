@@ -103,8 +103,8 @@ func (h *HostSet) tailnetAddr() string {
 	return h.tailnet
 }
 
-// Handler serves the API. The optional page handler (web.Handler) takes "/"
-// and "/static/"; web imports api, so it is passed in, not imported. Every
+// Handler serves the API. The optional page handler (ui.Handler) takes "/"
+// and "/static/"; ui does not import api, so it is passed in. Every
 // request still passes the Host and method checks.
 func Handler(src Source, hosts *HostSet, page ...http.Handler) http.Handler {
 	return HandlerWithBuilds(src, nil, hosts, page...)

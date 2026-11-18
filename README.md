@@ -15,7 +15,7 @@ hc must already be running (`hc server start` starts it). Then:
 
 - `tyson start <repo dir> <scope>` starts a loop; `tyson stop <id> --after-step` stops it after its current step;
   `tyson attach <id>` attaches to its terminal.
-- `tyson hub` serves the read-only API and web page on port 7433.
+- `tyson hub` serves the read-only API and the TYSON//OS web page (`/`, assets under `/static/`) on port 7433. Old links `/?loop=<id>`, `/?view=log` and `/os` redirect to the new routes.
 
 ### Hub as a systemd user unit
 
