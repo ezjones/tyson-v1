@@ -1,7 +1,7 @@
 // The data store: /api/loops and /api/builds plus the /api/events stream.
 // Everything it needs from the outside is injected, so tests need no network and no timers:
 //   createStore({fetch, EventSource, now, setTimeout, clearTimeout, url})
-// State: {loops [], builds {active, history, runners, err, at} | null, log [] (last 2000)}.
+// State: {loops [], builds {active, history, runners, err, at} | null, board {at, boards, items} | null, log [] (last 2000)}.
 // An SSE event is {type, data}; data is the raw frame text or its parsed {loop, data} wrapper.
 
 const LOG_MAX = 2000;
@@ -15,7 +15,7 @@ export function createStore(deps = {}) {
   const clearT = deps.clearTimeout || globalThis.clearTimeout.bind(globalThis);
   const url = deps.url || "/api/events";
 
-  const state = { loops: [], builds: null, log: [] };
+  const state = { loops: [], builds: null, board: null, log: [] };
   const subs = new Set();
   const evs = new Set();
   let status = "live";
@@ -41,9 +41,10 @@ export function createStore(deps = {}) {
 
   // Re-fetch everything. A route that fails keeps its previous data.
   function load() {
-    pending = Promise.all([getJSON("/api/loops").catch(() => null), getJSON("/api/builds").catch(() => null), getJSON("/api/log?limit=500").catch(() => null)]).then(([loops, builds, log]) => {
+    pending = Promise.all([getJSON("/api/loops").catch(() => null), getJSON("/api/builds").catch(() => null), getJSON("/api/log?limit=500").catch(() => null), getJSON("/api/board").catch(() => null)]).then(([loops, builds, log, board]) => {
       if (Array.isArray(loops)) state.loops = dedupe(loops);
       if (builds && typeof builds === "object") state.builds = builds;
+      if (board && typeof board === "object" && !Array.isArray(board)) state.board = board;
       if (Array.isArray(log)) state.log = log.slice(-LOG_MAX);
       notify();
     });
@@ -95,6 +96,20 @@ export function createStore(deps = {}) {
         if (!d || typeof d !== "object") return;
         state.builds = d;
         break;
+      case "board": {
+        // data = the changed items; merge by (board, id) into the snapshot.
+        if (!Array.isArray(d) || !state.board) return;
+        const key = (it) => (it.board || "") + "\u0000" + (it.id || "");
+        const items = Array.isArray(state.board.items) ? state.board.items.slice() : [];
+        const at = new Map(items.map((it, i) => [key(it), i]));
+        for (const it of d) {
+          if (!it || typeof it !== "object" || it.id === undefined) continue;
+          if (at.has(key(it))) items[at.get(key(it))] = it;
+          else { at.set(key(it), items.length); items.push(it); }
+        }
+        state.board = { ...state.board, items };
+        break;
+      }
       default:
         return;
     }
@@ -111,7 +126,7 @@ export function createStore(deps = {}) {
     if (!running || !ES) return;
     const src = new ES(url);
     es = src;
-    for (const type of ["loop", "step", "log", "builds"]) {
+    for (const type of ["loop", "step", "log", "builds", "board"]) {
       src.addEventListener(type, (e) => apply({ type, data: e.data }));
     }
     src.addEventListener("open", () => {

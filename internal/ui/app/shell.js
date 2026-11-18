@@ -8,6 +8,8 @@ import { logPage } from "./pages/log.js";
 import { detailPage, detailStop } from "./pages/detail.js";
 import { buildsPage, buildsStop } from "./pages/builds.js";
 import { buildPage, buildStop } from "./pages/build.js";
+import { backlogPage, backlogStop } from "./pages/backlog.js";
+import { itemPage } from "./pages/item.js";
 import { loadPrefs, savePrefs, applyPrefs, settingsView, setPref } from "./settings.js";
 
 export const LAYOUT_KEY = "tyson-layout";
@@ -217,8 +219,21 @@ export function createShell(deps) {
     buildsPage(body, ctx);
   }
 
+  function paintBacklog() {
+    const e = doc.getElementById("w-backlog");
+    if (!e || !route || ROUTE_PAGE[route.name] !== "backlog") return;
+    const body = e.querySelector(".wb");
+    const ctx = { state: store.state, now: Date.now(), route };
+    if (route.name === "item") {
+      backlogStop(body);
+      return itemPage(body, ctx);
+    }
+    backlogPage(body, ctx);
+  }
+
   function paint() {
     paintBuilds();
+    paintBacklog();
     const e = doc.getElementById("w-loops");
     if (!e || !route || ROUTE_PAGE[route.name] !== "loops") return;
     const body = e.querySelector(".wb");

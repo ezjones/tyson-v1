@@ -133,7 +133,7 @@ test("SSE events reach apply; drop -> reconnecting -> reopen -> one load, no dup
   f.sources[1].emit("open");
   await store.settled();
   assert.equal(store.status, "live");
-  assert.equal(f.calls.length - before, 3, "exactly one load: loops, builds and log");
+  assert.equal(f.calls.length - before, 4, "exactly one load: loops, builds, log and board");
   assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
   // events after the reconnect still do not duplicate
   f.sources[1].emit("loop", { loop: "b", data: loopB });
