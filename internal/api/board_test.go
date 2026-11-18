@@ -46,8 +46,12 @@ func TestBoardEndpoint(t *testing.T) {
 		Items:  []board.Item{{Board: "acme/3", ID: "PVTI_1", Number: 9, Title: "x"}},
 	}}
 	srv = boardServer(t, fb)
+	raw, _ := io.ReadAll(get(t, srv.URL+"/api/board", "").Body)
+	if !strings.Contains(string(raw), `"boards":[{"id":"acme/3"`) || strings.Contains(string(raw), `"key"`) {
+		t.Fatalf("boards[] must carry id and no key: %s", raw)
+	}
 	var got board.Snapshot
-	if err := json.NewDecoder(get(t, srv.URL+"/api/board", "").Body).Decode(&got); err != nil ||
+	if err := json.Unmarshal(raw, &got); err != nil ||
 		len(got.Items) != 1 || got.Items[0].Number != 9 || got.Boards[0].Key != "acme/3" {
 		t.Fatalf("%+v %v", got, err)
 	}
