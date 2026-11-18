@@ -287,3 +287,12 @@ func TestOldWebPackageGone(t *testing.T) {
 		t.Errorf("internal/web still exists (err %v)", err)
 	}
 }
+
+func TestUIStaticDirectoriesAre404(t *testing.T) {
+	h := Handler()
+	for _, p := range []string{"/static/", "/static", "/static/icons/", "/static/icons", "/static/pages/", "/static/fonts/"} {
+		if w := get(h, p); w.Code != 404 {
+			t.Errorf("%s = %d, want 404", p, w.Code)
+		}
+	}
+}

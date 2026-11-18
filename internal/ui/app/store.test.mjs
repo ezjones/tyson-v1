@@ -188,3 +188,13 @@ test("load fetches /api/brain into state.brain; a failed fetch keeps the last", 
   await store.load();
   assert.deepEqual(store.state.brain, brain);
 });
+
+test("board event in the server's frame upserts items and drops removed ids for that board", async () => {
+  const it = (board, id, status) => ({ board, id, status, repo: "o/r", number: 1, title: id });
+  const { store } = make({ ...routes(), "/api/board": { at: 1, boards: [], items: [it("o/1", "A", "Todo"), it("o/1", "B", "Todo"), it("o/2", "B", "Todo")] } });
+  await store.load();
+  // exactly what serveSSE sends: {loop:"", data:{board, items, removed}}
+  store.apply({ type: "board", data: JSON.stringify({ loop: "", data: { board: "o/1", items: [it("o/1", "A", "Done"), it("o/1", "C", "Todo")], removed: ["B"] } }) });
+  const got = store.state.board.items.map((x) => x.board + ":" + x.id + ":" + x.status).sort();
+  assert.deepEqual(got, ["o/1:A:Done", "o/1:C:Todo", "o/2:B:Todo"]);
+});

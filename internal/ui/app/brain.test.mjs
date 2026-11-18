@@ -90,3 +90,16 @@ test("repo names are escaped", () => {
   assert.doesNotMatch(out, /<img src=x/);
   assert.match(out, /&lt;img/);
 });
+
+test("Brain reads its windows from spend.days and commits.days", () => {
+  const b = { spend: { days: 14, repos: [] }, commits: { days: 10, repos: [] } };
+  assert.match(text(brainView({ brain: b }, NOW, {})), /last 14 days/);
+  assert.match(text(brainView({ brain: b }, NOW, { tab: "commits" })), /last 10 days/);
+  assert.match(text(brainView({ brain: {} }, NOW, {})), /last 7 days/, "fallback when absent");
+});
+
+test("Spend caption names its scope; Commits does not", () => {
+  const sp = text(brainView({ brain: brain() }, NOW, {}));
+  assert.match(sp, /repos with loops in the current run window/);
+  assert.doesNotMatch(text(brainView({ brain: brain() }, NOW, { tab: "commits" })), /current run window/);
+});
