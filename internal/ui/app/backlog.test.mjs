@@ -135,7 +135,7 @@ test("store loads /api/board and merges board events by item id", async () => {
   assert.equal(s.state.board, null);
   await s.load();
   assert.equal(s.state.board.items.length, 2);
-  s.apply({ type: "board", data: JSON.stringify({ data: [item(2, { title: "changed" }), item(3)] }) });
+  s.apply({ type: "board", data: JSON.stringify({ loop: "", data: { board: "o/1", items: [item(2, { title: "changed" }), item(3)], removed: [] } }) });
   const its = s.state.board.items;
   assert.equal(its.length, 3);
   assert.equal(its.find((i) => i.id === "I_2").title, "changed");

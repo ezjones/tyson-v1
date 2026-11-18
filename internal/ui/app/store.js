@@ -104,12 +104,14 @@ export function createStore(deps = {}) {
         state.needs = m;
         break;
       case "board": {
-        // data = the changed items; merge by (board, id) into the snapshot.
-        if (!Array.isArray(d) || !state.board) return;
+        // data = {board, items, removed}: upsert items, drop removed ids, for that board only.
+        if (!d || typeof d !== "object" || !state.board) return;
+        const board = d.board || "";
+        const gone = new Set(Array.isArray(d.removed) ? d.removed : []);
         const key = (it) => (it.board || "") + "\u0000" + (it.id || "");
-        const items = Array.isArray(state.board.items) ? state.board.items.slice() : [];
+        let items = Array.isArray(state.board.items) ? state.board.items.filter((it) => !(it && it.board === board && gone.has(it.id))) : [];
         const at = new Map(items.map((it, i) => [key(it), i]));
-        for (const it of d) {
+        for (const it of Array.isArray(d.items) ? d.items : []) {
           if (!it || typeof it !== "object" || it.id === undefined) continue;
           if (at.has(key(it))) items[at.get(key(it))] = it;
           else { at.set(key(it), items.length); items.push(it); }

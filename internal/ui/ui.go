@@ -61,6 +61,10 @@ func Handler() http.Handler {
 				http.NotFound(w, r)
 				return
 			}
+			if fi, err := fs.Stat(sub, strings.TrimPrefix(p, "/")); p == "/" || (err == nil && fi.IsDir()) {
+				http.NotFound(w, r) // no directory listings
+				return
+			}
 			r = r.Clone(r.Context())
 			r.URL.Path = p
 		default:

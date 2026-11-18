@@ -14,7 +14,7 @@ var Role = map[string]string{
 	"coordinator": "#5b9cff", "implementer": "#c678dd", "reviewer": "#ff7eb6", "gate": "#3fb8af", "compare": "#4fc1e9",
 }
 
-// UI colours for text and chrome.
+// UI colours for the TUI's text and chrome. The page does not mirror them; it has its own CSS.
 var UI = map[string]string{
 	"text": "#eeeeef", "muted": "#b4b7bc", "dim": "#8a8d93", "accent": "#54a6d8", "border": "#292b2e", "selected": "#282a2d",
 }

@@ -10,7 +10,7 @@ const pad = (n) => String(n).padStart(2, "0");
 
 export const TABS = ["spend", "commits", "problems"];
 const LABEL = { spend: "Spend", commits: "Commits", problems: "Problems" };
-const DAYS = { spend: 7, commits: 30 };
+const DAYS = { spend: 7, commits: 30 }; // fallback when /api/brain omits days
 
 /** n consecutive local days "YYYY-MM-DD", oldest first, ending on the day of `now`. */
 export function dayKeys(now, n) {
@@ -80,8 +80,8 @@ function chartSvg(m, key, what) {
 
 function chartPane(brain, tab, now) {
   const key = tab === "spend" ? "cost" : "n";
-  const n = DAYS[tab];
   const sec = obj(obj(brain)[tab]);
+  const n = Number.isInteger(sec.days) && sec.days > 0 && sec.days <= 366 ? sec.days : DAYS[tab];
   const m = chartModel(sec.repos, n, now, key);
   const span = `last ${n} days`;
   const noun = tab === "spend" ? "spend recorded" : "commits";
@@ -92,6 +92,7 @@ function chartPane(brain, tab, now) {
   const last = m.days[n - 1].day;
   return html`<div class="bpane"><h2>${LABEL[tab]} <span class="span">${span}</span></h2>
     <p class="btot">${fmt(key, m.total)} <span class="lab">${noun}, peak day ${fmt(key, m.max)}</span></p>
+    ${tab === "spend" ? html`<p class="quiet">Covers repos with loops in the current run window.</p>` : ""}
     ${chartSvg(m, key, `${LABEL[tab]} per day, ${span}`)}
     <div class="baxis"><span>${first}</span><span>${last}</span></div>
     <ul class="blegend">${m.repos.map((r, i) => html`<li><i class="sw c${i % 6}"></i>${r}</li>`)}</ul></div>`;
