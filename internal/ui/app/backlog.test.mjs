@@ -113,7 +113,6 @@ test("item detail: body markdown, labels, dates, github link", () => {
   assert.match(o, /2026-11-15/);
   assert.match(o, /href="https:\/\/github\.com\/o\/app\/issues\/9"/);
   assert.doesNotMatch(o, /<script/);
-  assert.doesNotMatch(o, /move/i);
 });
 
 test("item detail: only http(s) urls become the github link; missing item is an empty state", () => {

@@ -122,8 +122,23 @@ func HandlerWithBuilds(src Source, bs BuildsSource, hosts *HostSet, page ...http
 	return HandlerFull(src, bs, nil, hosts, page...)
 }
 
-// runnerPrefix is the only part of the API that takes POST.
-const runnerPrefix = "/api/runners/"
+// runnerPrefix and boardMovePath are the only parts of the API that take POST.
+const (
+	runnerPrefix  = "/api/runners/"
+	boardMovePath = "/api/board/move"
+)
+
+// writeRoutes are the mux patterns the POST gate admits.
+var writeRoutes = []string{"POST " + runnerPrefix, "POST " + boardMovePath}
+
+func isWriteRoute(pat string) bool {
+	for _, w := range writeRoutes {
+		if strings.HasPrefix(pat, w) {
+			return true
+		}
+	}
+	return false
+}
 
 // HandlerFull is HandlerWithBuilds plus the runner switch:
 // POST /api/runners/{name}/{on|off|cancel-drain}. It is the hub's only write
@@ -139,6 +154,13 @@ func HandlerFull(src Source, bs BuildsSource, rc RunnerControl, hosts *HostSet, 
 // its Snapshot and /api/events carries "board" events. A nil bd means no
 // boards: /api/board answers empty arrays and the stream sends none.
 func HandlerWithBoard(src Source, bs BuildsSource, rc RunnerControl, bd BoardSource, hosts *HostSet, page ...http.Handler) http.Handler {
+	return HandlerWithMove(src, bs, rc, bd, nil, hosts, page...)
+}
+
+// HandlerWithMove is HandlerWithBoard plus the board move, POST /api/board/move,
+// which exists when bd also implements BoardMover. rn resolves a loop's repo
+// directory to its GitHub owner/name for the live-loop check (nil: no check).
+func HandlerWithMove(src Source, bs BuildsSource, rc RunnerControl, bd BoardSource, rn RepoNamer, hosts *HostSet, page ...http.Handler) http.Handler {
 	started := time.Now()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/loops", func(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +210,11 @@ func HandlerWithBoard(src Source, bs BuildsSource, rc RunnerControl, bd BoardSou
 	if rc != nil {
 		mux.HandleFunc("POST "+runnerPrefix+"{name}/{action}", func(w http.ResponseWriter, r *http.Request) {
 			serveRunnerAction(w, r, rc)
+		})
+	}
+	if bm, ok := bd.(BoardMover); ok && bm != nil {
+		mux.HandleFunc("POST "+boardMovePath, func(w http.ResponseWriter, r *http.Request) {
+			serveMove(w, r, src, bd, bm, rn)
 		})
 	}
 	mux.HandleFunc("GET /api/board", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, boardSnap(bd)) })
@@ -241,8 +268,8 @@ func HandlerWithBoard(src Source, bs BuildsSource, rc RunnerControl, bd BoardSou
 			http.Error(w, "misdirected request", http.StatusMisdirectedRequest)
 			return
 		}
-		if r.Method == http.MethodPost && rc != nil {
-			if _, pat := mux.Handler(r); strings.HasPrefix(pat, "POST "+runnerPrefix) {
+		if r.Method == http.MethodPost {
+			if _, pat := mux.Handler(r); isWriteRoute(pat) {
 				mux.ServeHTTP(w, r)
 				return
 			}
@@ -256,15 +283,25 @@ func HandlerWithBoard(src Source, bs BuildsSource, rc RunnerControl, bd BoardSou
 	})
 }
 
+// writeSource applies the write gate: over TCP the request needs Origin ==
+// "http://"+Host and X-Tyson-Action: 1, the unix socket needs neither. It
+// answers 403 itself and returns "" when the gate refuses.
+func writeSource(w http.ResponseWriter, r *http.Request) string {
+	if onUnixSocket(r.Context()) {
+		return "unix socket"
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" || origin != "http://"+r.Host || r.Header.Get("X-Tyson-Action") != "1" {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return ""
+	}
+	return "tcp " + r.RemoteAddr + " origin " + origin
+}
+
 func serveRunnerAction(w http.ResponseWriter, r *http.Request, rc RunnerControl) {
-	source := "unix socket"
-	if !onUnixSocket(r.Context()) {
-		origin := r.Header.Get("Origin")
-		if origin == "" || origin != "http://"+r.Host || r.Header.Get("X-Tyson-Action") != "1" {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		source = "tcp " + r.RemoteAddr + " origin " + origin
+	source := writeSource(w, r)
+	if source == "" {
+		return
 	}
 	res, err := rc.Do(r.Context(), r.PathValue("name"), r.PathValue("action"), source)
 	switch {

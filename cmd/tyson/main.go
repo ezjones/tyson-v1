@@ -147,7 +147,7 @@ func runHub(args []string, stderr io.Writer) int {
 		}
 		return a, err
 	}
-	err := api.Listen(ctx, hubHandler(mon, poller, rc, bpoller, hosts), sock, *port, tailnet, logf)
+	err := api.Listen(ctx, hubHandler(mon, poller, rc, bpoller, hosts, api.NewResolver(api.GitCLI{}, roots.GitRepos)), sock, *port, tailnet, logf)
 	if errors.Is(err, api.ErrRunning) {
 		fmt.Fprintf(stderr, "tyson: hub already running (%s)\n", sock)
 		return 1
@@ -160,7 +160,7 @@ func runHub(args []string, stderr io.Writer) int {
 }
 
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.
-func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd api.BoardSource, hosts *api.HostSet) http.Handler {
+func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd api.BoardSource, hosts *api.HostSet, rn api.RepoNamer) http.Handler {
 	old, os := web.Handler(src, bs), ui.Handler("/os/")
 	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := r.URL.Path; p == "/os" || strings.HasPrefix(p, "/os/") {
@@ -169,7 +169,7 @@ func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd ap
 		}
 		old.ServeHTTP(w, r)
 	})
-	return api.HandlerWithBoard(src, bs, rc, bd, hosts, page)
+	return api.HandlerWithMove(src, bs, rc, bd, rn, hosts, page)
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {

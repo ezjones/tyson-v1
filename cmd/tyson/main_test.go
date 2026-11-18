@@ -122,7 +122,7 @@ func (emptySrc) Subscribe() (<-chan monitor.Event, func()) {
 func TestHubHandlerServesPage(t *testing.T) {
 	hosts := api.NewHostSet()
 	hosts.Allow("127.0.0.1:7433")
-	h := hubHandler(emptySrc{}, nil, nil, nil, hosts)
+	h := hubHandler(emptySrc{}, nil, nil, nil, hosts, nil)
 	get := func(path, host string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Host = host
@@ -306,7 +306,7 @@ func TestUsageMentionsRunner(t *testing.T) {
 func TestHubHandlerWiresRunnerSwitch(t *testing.T) {
 	hosts := api.NewHostSet()
 	hosts.Allow("127.0.0.1:7433")
-	h := hubHandler(emptySrc{}, nil, nil, nil, hosts)
+	h := hubHandler(emptySrc{}, nil, nil, nil, hosts, nil)
 	r := httptest.NewRequest(http.MethodPost, "/api/runners/fw/off", nil)
 	r.Host = "127.0.0.1:7433"
 	w := httptest.NewRecorder()
@@ -319,7 +319,7 @@ func TestHubHandlerWiresRunnerSwitch(t *testing.T) {
 func TestHubHandlerServesOS(t *testing.T) {
 	hosts := api.NewHostSet()
 	hosts.Allow("127.0.0.1:7433")
-	h := hubHandler(emptySrc{}, nil, nil, nil, hosts)
+	h := hubHandler(emptySrc{}, nil, nil, nil, hosts, nil)
 	do := func(method, path, host string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
 		r.Host = host

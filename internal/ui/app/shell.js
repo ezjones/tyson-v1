@@ -223,7 +223,7 @@ export function createShell(deps) {
     const e = doc.getElementById("w-backlog");
     if (!e || !route || ROUTE_PAGE[route.name] !== "backlog") return;
     const body = e.querySelector(".wb");
-    const ctx = { state: store.state, now: Date.now(), route };
+    const ctx = { state: store.state, now: Date.now(), route, fetch: win.fetch ? win.fetch.bind(win) : undefined, confirm: win.confirm ? win.confirm.bind(win) : undefined };
     if (route.name === "item") {
       backlogStop(body);
       return itemPage(body, ctx);
