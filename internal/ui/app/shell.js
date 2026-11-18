@@ -3,6 +3,8 @@
 // injected storage so node can test them; createShell is the DOM part and needs a document.
 import { html, mount } from "./html.js";
 import { href } from "./router.js";
+import { loopsPage } from "./pages/loops.js";
+import { logPage } from "./pages/log.js";
 import { loadPrefs, savePrefs, applyPrefs, settingsView, setPref } from "./settings.js";
 
 export const LAYOUT_KEY = "tyson-layout";
@@ -178,6 +180,7 @@ export function createShell(deps) {
   let focusK = null;
   let z = 10;
   let lastSrc = null;
+  let route = null;
 
   const calm = () => doc.documentElement.classList.contains("calm") ||
     !!(win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -196,6 +199,14 @@ export function createShell(deps) {
   const wsOf = (k) => +(Object.keys(state.wss).find((w) => state.wss[w].includes(k)) || 0);
   const visible = () => (state.mode === "tile" ? state.wss[state.ws] : PAGE_KEYS.filter((k) => state.apps[k].open));
   const isOn = (n) => (n.ws ? (state.mode === "tile" ? state.ws === n.ws : state.wss[n.ws].some((k) => state.apps[k].open)) : visible().includes(n.id));
+
+  // The loops window follows the route (Loops or Log) and the store; other windows are static for now.
+  function paint() {
+    const e = doc.getElementById("w-loops");
+    if (!e || !route || ROUTE_PAGE[route.name] !== "loops" || route.name === "loop" || route.name === "step") return;
+    const body = e.querySelector(".wb");
+    (route.name === "log" ? logPage : loopsPage)(body, { state: store.state, now: Date.now() });
+  }
 
   // ---- sidebar ----
   function drawDock() {
@@ -462,7 +473,7 @@ export function createShell(deps) {
   doc.addEventListener("click", onClick);
   doc.addEventListener("keydown", onKey);
   win.addEventListener("resize", onResize);
-  const unsub = store.subscribe(drawFoot);
+  const unsub = store.subscribe(() => { drawFoot(); paint(); });
 
   render();
   const first = visible()[0];
@@ -471,11 +482,13 @@ export function createShell(deps) {
 
   return {
     // Bring up the page a route belongs to. An unknown route is home.
-    show(route) {
-      const k = ROUTE_PAGE[route && route.name] || "home";
+    show(r) {
+      const k = ROUTE_PAGE[r && r.name] || "home";
       const src = lastSrc;
       lastSrc = null;
+      route = r;
       open(k, src);
+      paint();
     },
     destroy() {
       doc.removeEventListener("click", onClick);

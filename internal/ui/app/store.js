@@ -40,9 +40,10 @@ export function createStore(deps = {}) {
 
   // Re-fetch everything. A route that fails keeps its previous data.
   function load() {
-    pending = Promise.all([getJSON("/api/loops").catch(() => null), getJSON("/api/builds").catch(() => null)]).then(([loops, builds]) => {
+    pending = Promise.all([getJSON("/api/loops").catch(() => null), getJSON("/api/builds").catch(() => null), getJSON("/api/log?limit=500").catch(() => null)]).then(([loops, builds, log]) => {
       if (Array.isArray(loops)) state.loops = dedupe(loops);
       if (builds && typeof builds === "object") state.builds = builds;
+      if (Array.isArray(log)) state.log = log.slice(-LOG_MAX);
       notify();
     });
     return pending;
