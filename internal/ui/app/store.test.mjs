@@ -40,7 +40,7 @@ const routes = () => ({ "/api/loops": [loopA, loopB], "/api/builds": snap });
 test("load fetches loops and builds", async () => {
   const { store, f } = make(routes());
   await store.load();
-  assert.deepEqual(f.calls.sort(), ["/api/board", "/api/builds", "/api/log?limit=500", "/api/loops", "/api/needs"]);
+  assert.deepEqual(f.calls.sort(), ["/api/board", "/api/brain", "/api/builds", "/api/log?limit=500", "/api/loops", "/api/needs"]);
   assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
   assert.equal(store.state.builds.at, 5);
 });
@@ -133,7 +133,7 @@ test("SSE events reach apply; drop -> reconnecting -> reopen -> one load, no dup
   f.sources[1].emit("open");
   await store.settled();
   assert.equal(store.status, "live");
-  assert.equal(f.calls.length - before, 5, "exactly one load: loops, builds, log, board and needs");
+  assert.equal(f.calls.length - before, 6, "exactly one load: loops, builds, log, board, needs and brain");
   assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
   // events after the reconnect still do not duplicate
   f.sources[1].emit("loop", { loop: "b", data: loopB });
@@ -175,4 +175,16 @@ test("load fetches /api/needs into state.needs and the needs event replaces it",
   assert.deepEqual(store.state.needs, { loops: [], issues: [{ number: 3 }] });
   f.sources[0].emit("needs", "not json");
   assert.equal(store.state.needs.issues.length, 1);
+});
+
+test("load fetches /api/brain into state.brain; a failed fetch keeps the last", async () => {
+  const brain = { commits: { days: 30, repos: [] }, spend: { days: 7, repos: [] } };
+  let ok = true;
+  const { store } = make({ ...routes(), "/api/brain": () => { if (!ok) throw new Error("x"); return brain; } });
+  assert.equal(store.state.brain, null);
+  await store.load();
+  assert.deepEqual(store.state.brain, brain);
+  ok = false;
+  await store.load();
+  assert.deepEqual(store.state.brain, brain);
 });
