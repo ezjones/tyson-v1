@@ -126,7 +126,8 @@ var (
 )
 
 // Discover lists the boards: the PROJECT_NUM (and OWNER, default "acme")
-// of each repo under roots.GitRepos that has a tools/loop.conf, then the
+// of each repo under roots.GitRepos that has a tools/loop.conf (except repos
+// named in ignore.conf), then the
 // lines "<owner>/<number>" of <config dir>/tyson/boards.conf. Bad lines are
 // skipped and reported to logf (log.Printf when nil). Duplicates are dropped.
 func Discover(roots paths.Roots, logf func(format string, args ...any)) []Board {
@@ -141,9 +142,10 @@ func Discover(roots paths.Roots, logf func(format string, args ...any)) []Board 
 			out = append(out, b)
 		}
 	}
+	ignored := paths.LoadIgnore(roots, logf)
 	ents, _ := os.ReadDir(roots.GitRepos)
 	for _, e := range ents {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || ignored(e.Name()) {
 			continue
 		}
 		conf := filepath.Join(roots.GitRepos, e.Name(), "tools", "loop.conf")

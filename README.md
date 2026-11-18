@@ -17,6 +17,9 @@ hc must already be running (`hc server start` starts it). Then:
   `tyson attach <id>` attaches to its terminal.
 - `tyson hub` serves the read-only API and the TYSON//OS web page (`/`, assets under `/static/`) on port 7433. Old links `/?loop=<id>`, `/?view=log` and `/os` redirect to the new routes.
 
+`~/.config/tyson/ignore.conf` (under `$XDG_CONFIG_HOME` if set) lists repo folder names to leave out, one per line (`#` starts a comment; bad lines are skipped and logged).
+An ignored repo is left out of the Backlog boards found from its `tools/loop.conf` and of the Brain commits and spend; a `boards.conf` line still adds a board explicitly, and Loops/Home are NOT filtered, because the hub is where loops are stopped.
+
 ### Hub as a systemd user unit
 
     cp dist/tyson-hub.service ~/.config/systemd/user/ && systemctl --user enable --now tyson-hub

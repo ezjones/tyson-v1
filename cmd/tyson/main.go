@@ -147,7 +147,7 @@ func runHub(args []string, stderr io.Writer) int {
 		}
 		return a, err
 	}
-	err := api.Listen(ctx, hubHandler(mon, poller, rc, bpoller, hosts, api.NewResolver(api.GitCLI{}, roots.GitRepos), iss, brain{mon, commits.New(api.GitCLI{}, time.Now, logf)}), sock, *port, tailnet, logf)
+	err := api.Listen(ctx, hubHandler(mon, poller, rc, bpoller, hosts, api.NewResolver(api.GitCLI{}, roots.GitRepos), iss, brain{mon, commits.New(api.GitCLI{}, time.Now, logf), roots}), sock, *port, tailnet, logf)
 	if errors.Is(err, api.ErrRunning) {
 		fmt.Fprintf(stderr, "tyson: hub already running (%s)\n", sock)
 		return 1
@@ -162,18 +162,28 @@ func runHub(args []string, stderr io.Writer) int {
 // brain is the Brain page's source: spend from the monitor's run folders,
 // commits from read-only git in the repos the monitor knows.
 type brain struct {
-	mon *monitor.Monitor
-	cc  *commits.Counter
+	mon   *monitor.Monitor
+	cc    *commits.Counter
+	roots paths.Roots
 }
 
 func (b brain) Spend() monitor.SpendResult { return b.mon.Spend() }
 
 func (b brain) Commits(ctx context.Context) []commits.RepoDays {
+	return b.cc.Count(ctx, commitRepos(b.roots, b.mon.Repos()))
+}
+
+// commitRepos names the repo dirs for the commit count, leaving out the repos
+// in ignore.conf.
+func commitRepos(roots paths.Roots, dirs []string) []commits.Repo {
+	ignored := paths.LoadIgnore(roots, nil)
 	var rs []commits.Repo
-	for _, d := range b.mon.Repos() {
-		rs = append(rs, commits.Repo{Name: filepath.Base(d), Dir: d})
+	for _, d := range dirs {
+		if !ignored(filepath.Base(d)) {
+			rs = append(rs, commits.Repo{Name: filepath.Base(d), Dir: d})
+		}
 	}
-	return b.cc.Count(ctx, rs)
+	return rs
 }
 
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.

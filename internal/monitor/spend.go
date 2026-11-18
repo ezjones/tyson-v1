@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/ezjones/tyson-loop/internal/paths"
 	"github.com/ezjones/tyson-loop/internal/runfolder"
 	"github.com/ezjones/tyson-loop/internal/runlog"
 )
@@ -57,7 +58,11 @@ func (m *Monitor) Spend() SpendResult {
 		order = append(order, s)
 	}
 	out := SpendResult{Days: spendDays, Repos: []SpendRepo{}}
+	ignored := paths.LoadIgnore(m.roots, nil)
 	for _, dir := range m.Repos() {
+		if ignored(filepath.Base(dir)) {
+			continue
+		}
 		runs, _ := runfolder.List(dir, now.Add(-runWindow))
 		costs := make([]float64, spendDays)
 		for _, run := range runs {

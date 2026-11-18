@@ -1,9 +1,9 @@
 package monitor
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
-	"context"
 	"testing"
 	"time"
 )
