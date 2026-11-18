@@ -127,5 +127,20 @@
     "why": "Needs-you groups: the fixture has no /api/needs issues and the prototype's groups are samples; the breaker card is the empty one. cropBelow: a window shot ends where this section starts, because the section's height differs (sample groups vs the real empty frame) and nothing lies under it; everything it hides is already masked. The page wraps the section in a display:contents #needsw, so its children are matched there as well",
     "task": 7,
     "cropBelow": true
+  },
+  {
+    "id": "brief-reveal",
+    "sel": "#w-brief",
+    "screens": [
+      "home"
+    ],
+    "viewports": [
+      390
+    ],
+    "times": [
+      3000
+    ],
+    "why": "At 390 px and 3000 ms the brief window is still opening: its entrance animation clips inset(50% 0 50% 0) to inset(0), a percentage of the window's own height, and the window is far taller in the prototype (13 sample Needs groups, masked) than on the page, so the visible slice of the world feed differs while the same animation runs on both. Later frames match without it",
+    "task": 7
   }
 ]

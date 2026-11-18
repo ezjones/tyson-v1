@@ -28,7 +28,9 @@
           "no triage yet"
         ]
       }
-    ]
+    ],
+    "cap": 0.7,
+    "why": "at 390 px the prototype breaker toast (Task 6 toasts mask, about 30% of the frame) plus the Needs section (about 22%) are masked on both pages"
   },
   {
     "id": "loops",
@@ -175,6 +177,8 @@
     ],
     "ported": true,
     "hostile": false,
-    "asserts": []
+    "asserts": [],
+    "cap": 0.7,
+    "why": "at 390 px the prototype breaker toast (Task 6 toasts mask, about 30% of the frame) plus the Needs section (about 22%) are masked on both pages"
   }
 ]

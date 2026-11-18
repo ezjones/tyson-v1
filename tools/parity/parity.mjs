@@ -272,6 +272,13 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
       await run(500);
       await page.evaluate(() => document.fonts.ready.then(() => 1));
       await page.evaluate(() => window.__paritySweep());
+      // Window shots start on whole pixels: a window's offset in the stacked column carries the fractional height of the windows above it (a
+      // masked section's height differs between the pages), and Chrome snaps text and canvases differently at different fractions (a 1 px shift).
+      // The open modal's scrim is fixed to the viewport and the modal is 82% of its height, so on the stretched viewport it lands on the window
+      // shots at an offset that depends on the page's height; the modal itself is compared in the viewport frames, so the window shots leave it out.
+      await page.evaluate(() => { const sc = document.getElementById("scrim"); if (sc) sc.style.setProperty("display", "none", "important"); });
+      await page.evaluate((ids) => ids.forEach((id) => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); e.style.setProperty("margin-top", 10 + Math.ceil(r.y) - r.y + "px", "important"); }), info.wins);
+      await run(100);
       // The frame's masks apply to the window shots too (their rects, moved into each window's own frame).
       const winInfo = await page.evaluate(probe, { masks: applicable.map((m) => ({ id: m.id, sel: m.sel })) });
       for (const id of info.wins) {
