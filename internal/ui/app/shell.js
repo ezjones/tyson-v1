@@ -10,6 +10,7 @@ import { buildsPage, buildsStop } from "./pages/builds.js";
 import { buildPage, buildStop } from "./pages/build.js";
 import { backlogPage, backlogStop } from "./pages/backlog.js";
 import { homePage, homeStop } from "./pages/home.js";
+import { brainPage } from "./pages/brain.js";
 import { itemPage } from "./pages/item.js";
 import { loadPrefs, savePrefs, applyPrefs, settingsView, setPref } from "./settings.js";
 
@@ -239,8 +240,15 @@ export function createShell(deps) {
     homePage(e.querySelector(".wb"), { state: store.state, now: Date.now() });
   }
 
+  function paintBrain() {
+    const e = doc.getElementById("w-brain");
+    if (!e || !route || ROUTE_PAGE[route.name] !== "brain") return;
+    brainPage(e.querySelector(".wb"), { state: store.state, now: Date.now() });
+  }
+
   function paint() {
     paintHome();
+    paintBrain();
     paintBuilds();
     paintBacklog();
     const e = doc.getElementById("w-loops");
