@@ -301,7 +301,7 @@ const hostileProbe = () => ({
   imgs: document.querySelectorAll('img[src="x"]').length,
   onAttrs: [...document.querySelectorAll("*")].filter((e) => [...e.attributes].some((a) => /^on/i.test(a.name))).length,
   jsHrefs: [...document.querySelectorAll("[href]")].filter((e) => /^\s*javascript:/i.test(e.getAttribute("href"))).length,
-  text: document.body.innerText.includes("<img src=x"),
+  text: document.body.innerText.toLowerCase().includes("<img src=x"),
 });
 
 // The soak: 50 loop events, 20 s of fake time; renderers, console and the open detail pane.
@@ -566,7 +566,7 @@ async function main() {
       for (const sc of screens.filter((x) => x.ported && (x.hostile || force.includes(x.id)))) {
         extra.push(async () => {
           const hostile = { ...hostileData(fixture), BRAIN: fixture.BRAIN };
-          const sess = await withBrowser((b) => session(b, "page", serve.page, serve.proto, hostile, { ...sc, times: [] }, VP0, noMasks, { after: async ({ page, run }) => { await run(3000); return page.evaluate(hostileProbe); } }));
+          const sess = await withBrowser((b) => session(b, "page", serve.page, serve.proto, hostile, { ...sc, times: [] }, VP0, noMasks, { after: async ({ page, run, rec }) => { await run(3000); if (process.env.PARITY_TRACE) process.stderr.write(`  hostile ${sc.id}: errors ${JSON.stringify(rec.errors)} text ${JSON.stringify((await page.evaluate(() => document.body.innerText)).slice(0, 700))}\n`); return page.evaluate(hostileProbe); } }));
           const why = hostileFailures(sess.extra);
           return line(!why.length, "hostile", `${sc.id}@1440x900`, why.join("; "));
         });
