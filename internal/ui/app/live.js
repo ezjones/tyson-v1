@@ -57,6 +57,12 @@ export function stepEntry(resp) {
   return resp;
 }
 
+/** Index of id in ids (the caller computes ids: loop id, run id, bd+"/"+id), or fallback when it is gone. */
+export function reselect(ids, id, fallback) {
+  const i = Array.isArray(ids) ? ids.indexOf(id) : -1;
+  return i < 0 ? fallback : i;
+}
+
 export function createLive(deps) {
   const { store } = deps;
   const fetchFn = deps.fetch || globalThis.fetch.bind(globalThis);
@@ -253,6 +259,11 @@ export function createLive(deps) {
     wantStep,
     wantJobs,
     get status() { return store.status; },
+    /** True when no fetch is in flight and no redraw or retry timer is pending. */
+    settled() {
+      return !changeTimer && detailBusy.size === 0 && Object.keys(detailTimer).length === 0 &&
+        stepRunning === 0 && stepQueue.length === 0 && jobsBusy.size === 0;
+    },
     start() {
       store.subscribe(onStore);
       store.onEvent((type, id) => { if (type === "loop" || type === "step") evIds.add(id); });

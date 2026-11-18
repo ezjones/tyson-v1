@@ -17,6 +17,7 @@ if (fx) {
     now: () => Date.now(),
     onChange: () => {}, // the redraw lands in Task 4
   });
+  window.TYSON_SETTLED = () => live.settled();
   start(live.data, live);
   live.start();
 }

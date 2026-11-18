@@ -10,3 +10,27 @@ export function newRenderer(T, canvas) {
   r.outputColorSpace = T.LinearSRGBColorSpace;
   return r;
 }
+
+// Every renderer the page makes is tracked by its canvas, so a screen can free the GPU contexts it made.
+const tracked = new Map(); // canvas -> renderer
+
+export function track(canvas, renderer) {
+  tracked.set(canvas, renderer);
+  return renderer;
+}
+
+/** Dispose and force-lose the context of every tracked canvas inside root (and only those). */
+export function disposeIn(root) {
+  for (const [canvas, r] of [...tracked]) {
+    if (!root || !root.contains(canvas)) continue;
+    tracked.delete(canvas);
+    try { r.dispose(); } catch (e) { /* already gone */ }
+    try { r.forceContextLoss(); } catch (e) { /* already gone */ }
+  }
+}
+
+export function liveCount() {
+  return tracked.size;
+}
+
+if (typeof window !== "undefined") window.TYSON_GL_LIVE = liveCount;
