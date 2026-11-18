@@ -17,6 +17,7 @@ export function createStore(deps = {}) {
 
   const state = { loops: [], builds: null, log: [] };
   const subs = new Set();
+  const evs = new Set();
   let status = "live";
   let es = null;
   let timer = null;
@@ -63,6 +64,10 @@ export function createStore(deps = {}) {
     const m = parseFrame(ev && ev.data);
     if (m === null) return;
     const d = m.data;
+    if (ev && (ev.type === "loop" || ev.type === "step")) {
+      const who = m.loop !== undefined ? m.loop : d && d.id;
+      if (who !== undefined && who !== "") evs.forEach((f) => f(ev.type, who));
+    }
     switch (ev && ev.type) {
       case "loop": {
         const id = m.loop !== undefined ? m.loop : d && d.id;
@@ -136,6 +141,11 @@ export function createStore(deps = {}) {
     load,
     apply,
     settled: () => pending,
+    // fn(type, loopId) on every loop or step event, before the state notifies.
+    onEvent(fn) {
+      evs.add(fn);
+      return () => evs.delete(fn);
+    },
     subscribe(fn) {
       subs.add(fn);
       return () => subs.delete(fn);

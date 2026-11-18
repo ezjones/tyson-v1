@@ -5,6 +5,7 @@ import { html, mount } from "./html.js";
 import { href } from "./router.js";
 import { loopsPage } from "./pages/loops.js";
 import { logPage } from "./pages/log.js";
+import { detailPage, detailStop } from "./pages/detail.js";
 import { loadPrefs, savePrefs, applyPrefs, settingsView, setPref } from "./settings.js";
 
 export const LAYOUT_KEY = "tyson-layout";
@@ -203,8 +204,10 @@ export function createShell(deps) {
   // The loops window follows the route (Loops or Log) and the store; other windows are static for now.
   function paint() {
     const e = doc.getElementById("w-loops");
-    if (!e || !route || ROUTE_PAGE[route.name] !== "loops" || route.name === "loop" || route.name === "step") return;
+    if (!e || !route || ROUTE_PAGE[route.name] !== "loops") return;
     const body = e.querySelector(".wb");
+    if (route.name === "loop" || route.name === "step") return detailPage(body, { route, state: store.state, store });
+    detailStop(body);
     (route.name === "log" ? logPage : loopsPage)(body, { state: store.state, now: Date.now() });
   }
 
