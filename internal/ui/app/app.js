@@ -558,7 +558,7 @@ function propModal(i){const p=PROPS[i];modal({title:"Brain · "+p.k,ex:p.c,body:
 function toast(t,p,ok){const d=document.createElement('div');d.className='toast'+(ok?' ok':'');mount(d,html`<button class="x" aria-label="Dismiss">×</button><span class="pill ${ok?'':'r'}">${t}</span><p>${p}</p>`);$('#toasts').appendChild(d);d.querySelector('.x').onclick=()=>d.remove();if(ok)setTimeout(()=>d.remove(),4000)}
 /* film-style alert: the breaker */
 function alertHTML(compact){const p=n=>String(n).padStart(2,'0'),d=new Date(S.at);const ts=`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
- return `<div class="alrt ${compact?'cmp':''}" role="alert"><span class="hz"></span><span class="aswp"></span>
+ return `<div class="alrt ${compact?'cmp':''}" role="alert"><span class="apl"></span><span class="hz"></span><span class="aswp"></span>
  <div class="ah"><span class="atri"><svg viewBox="0 0 40 40" aria-hidden="true"><g class="ar"><circle cx="20" cy="20" r="18" fill="none" stroke="#ff5a5a" stroke-opacity=".55" stroke-dasharray="2 4"/></g><path d="M20 8 L33 30 L7 30 Z" fill="rgba(255,60,60,.12)" stroke="#ff5a5a" stroke-width="1.6" stroke-linejoin="round"/><path d="M20 15v8" stroke="#ffd2cc" stroke-width="2" stroke-linecap="round"/><circle cx="20" cy="26.5" r="1.3" fill="#ffd2cc"/></svg></span>
  <div class="at"><span class="a1">Alert · breaker tripped</span><span class="a2">Shimmer · landings held</span></div><span class="acode">ERR 845<br>${ts}</span></div>
  <p class="abody">2 of the last 4 full gates failed on the same test, twemoji-looks on sparse fonts. Landings stay held until you resume or #845 lands.</p>

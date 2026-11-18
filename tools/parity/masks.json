@@ -115,5 +115,22 @@
     ],
     "why": "Honest data: agent card says chat comes with #51; uplink shows the real stream state and runners",
     "task": 6
+  },
+  {
+    "id": "breaker-pulse",
+    "sel": ".alrt .apl",
+    "screens": [
+      "home"
+    ],
+    "why": "pulse phase restarts on live redraw; the card becomes the empty one in Task 7, which removes this mask",
+    "task": 6,
+    "leg": "live",
+    "viewports": [
+      390
+    ],
+    "times": [
+      7000
+    ],
+    "pad": 14
   }
 ]
