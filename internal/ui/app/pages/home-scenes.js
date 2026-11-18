@@ -16,7 +16,8 @@ const loadThree = () => (threeP = threeP || import("../vendor/three/three.module
 const MODELS = { fleet: fleetModel, loops: loopsModel, builds: buildsModel };
 const CAM = { fleet: [0, 2.6, 6.2], loops: [0, 0.4, 4.2], builds: [0, 2.4, 5.2] };
 
-const isCalm = (doc) => !!(doc.documentElement && doc.documentElement.classList.contains("calm")) ||
+// The phone draws every head as its still frame, like Calm.
+const isCalm = (doc) => !!(doc.body && doc.body.classList && doc.body.classList.contains("phone")) || !!(doc.documentElement && doc.documentElement.classList.contains("calm")) ||
   !!(doc.defaultView && doc.defaultView.matchMedia && doc.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
 /** Fill a Group from a model. Everything made goes in `own` so it can be disposed. */

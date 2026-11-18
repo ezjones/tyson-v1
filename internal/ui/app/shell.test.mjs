@@ -143,7 +143,7 @@ test("every el.animate path in the shell sits behind the Calm check", () => {
   const calmGate = /const calm = \(\) =>[^;]*prefers-reduced-motion[^;]*;/;
   assert.match(src, calmGate, "calm() reads Calm and prefers-reduced-motion");
   const fn = (name) => src.slice(src.indexOf("function " + name + "("), src.indexOf("\n  }\n", src.indexOf("function " + name + "(")));
-  assert.match(fn("reveal"), /if \(calm\(\)\) \{[^}]*160/, "reveal is a 160 ms fade in Calm");
+  assert.match(fn("reveal"), /if \(calm\(\)\) \{.*160/, "reveal is a 160 ms fade in Calm");
   assert.ok(fn("reveal").indexOf("calm()") < fn("reveal").indexOf("morph("), "morph only after the Calm check");
   assert.match(fn("powerOn"), /^function powerOn\(\) \{\s*if \(calm\(\)/, "power-on is skipped in Calm");
   // morph is only called from reveal, and animate lives only in morph, reveal and powerOn

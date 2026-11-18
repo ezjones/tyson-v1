@@ -181,7 +181,7 @@ func (b brain) Commits(ctx context.Context) []commits.RepoDays {
 func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd api.BoardSource, hosts *api.HostSet, rn api.RepoNamer, is api.IssueSource, br api.BrainSource) http.Handler {
 	old, os := web.Handler(src, bs), ui.Handler("/os/")
 	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p := r.URL.Path; p == "/os" || strings.HasPrefix(p, "/os/") {
+		if p := r.URL.Path; p == "/os" || p == "/favicon.ico" || strings.HasPrefix(p, "/os/") {
 			os.ServeHTTP(w, r)
 			return
 		}

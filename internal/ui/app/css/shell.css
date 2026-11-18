@@ -23,10 +23,10 @@
   radial-gradient(900px 600px at 100% 100%,rgba(30,50,58,.4),transparent 70%),
   linear-gradient(180deg,#0d1418,#080b0d)}
 #desk:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.012) 0 1px,transparent 1px 3px)}
-@media (max-width:860px){
+@media (max-width:899px){
   #bar{gap:12px}
   #dock{position:static;width:auto;flex-direction:row;flex-wrap:wrap;gap:4px 14px;padding:4px 12px;border-right:0;border-bottom:1px solid var(--line);margin-top:46px}
-  #dock .nvh,#dock .vctl{display:none}
+  #dock .nvh{display:none}
   .nv{width:auto;padding:6px 4px;font-size:15px}
   .nv:before,.nv.open:after{display:none}
   .nvfoot{margin:0 0 0 auto;padding:0;flex-direction:row;gap:12px;align-items:center}

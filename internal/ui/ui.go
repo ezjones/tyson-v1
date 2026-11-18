@@ -37,6 +37,9 @@ func Handler(prefix string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		switch {
+		case r.URL.Path == "/favicon.ico":
+			r = r.Clone(r.Context())
+			r.URL.Path = "/favicon.svg"
 		case r.URL.Path == base || r.URL.Path == base+"/":
 			r = r.Clone(r.Context())
 			r.URL.Path = "/index.html"
@@ -59,6 +62,12 @@ func Handler(prefix string) http.Handler {
 			// FileServer redirects /index.html to ./; serve the bytes directly.
 			b, _ := fs.ReadFile(sub, "index.html")
 			h.Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(b)
+			return
+		}
+		if r.URL.Path == "/favicon.svg" {
+			b, _ := fs.ReadFile(sub, "favicon.svg")
+			h.Set("Content-Type", "image/svg+xml")
 			w.Write(b)
 			return
 		}

@@ -14,6 +14,10 @@ import { brainPage } from "./pages/brain.js";
 import { itemPage } from "./pages/item.js";
 import { loadPrefs, savePrefs, applyPrefs, settingsView, setPref } from "./settings.js";
 
+/** Under this width the shell is one column with a top text nav: no tiles, no float, no Alt keys. */
+export const PHONE_MAX = 900;
+export const layoutFor = (width) => (width < PHONE_MAX ? "phone" : "desk");
+
 export const LAYOUT_KEY = "tyson-layout";
 export const POWER_KEY = "tyson-poweron";
 const GAP = 12;
@@ -188,6 +192,8 @@ export function createShell(deps) {
   let z = 10;
   let lastSrc = null;
   let route = null;
+  let phone = layoutFor(win.innerWidth) === "phone";
+  let phoneKey = "home";
 
   const calm = () => doc.documentElement.classList.contains("calm") ||
     !!(win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -204,8 +210,8 @@ export function createShell(deps) {
 
   const save = () => saveLayout(storage, state);
   const wsOf = (k) => +(Object.keys(state.wss).find((w) => state.wss[w].includes(k)) || 0);
-  const visible = () => (state.mode === "tile" ? state.wss[state.ws] : PAGE_KEYS.filter((k) => state.apps[k].open));
-  const isOn = (n) => (n.ws ? (state.mode === "tile" ? state.ws === n.ws : state.wss[n.ws].some((k) => state.apps[k].open)) : visible().includes(n.id));
+  const visible = () => (phone ? [phoneKey] : state.mode === "tile" ? state.wss[state.ws] : PAGE_KEYS.filter((k) => state.apps[k].open));
+  const isOn = (n) => (phone ? n.id === phoneKey : n.ws ? (state.mode === "tile" ? state.ws === n.ws : state.wss[n.ws].some((k) => state.apps[k].open)) : visible().includes(n.id));
 
   // The loops window follows the route (Loops or Log) and the store; other windows are static for now.
   function paintBuilds() {
@@ -265,10 +271,6 @@ export function createShell(deps) {
       <div class="nvh"><span class="lab">Tyson</span></div>
       ${NAV.filter((n) => n.ws).map((n) => html`<button class="nv ${isOn(n) ? "open" : ""}" data-nav="${n.id}">${n.label}</button>`)}
       <div class="nvfoot">
-        <div class="vctl">
-          <span class="segc" id="mode"><button data-mode="tile" class="${state.mode === "tile" ? "on" : ""}">Tile</button><button data-mode="float" class="${state.mode === "float" ? "on" : ""}">Float</button></span>
-          <span class="segc tonly" id="lay">${LAYOUTS.map((l) => html`<button data-lay="${l}" class="${state.layout === l ? "on" : ""}">${l}</button>`)}</span>
-        </div>
         <button class="nv ${isOn(NAV[5]) ? "open" : ""}" data-nav="settings">Settings</button>
         <div id="foot"></div>
       </div>`);
@@ -329,6 +331,18 @@ export function createShell(deps) {
     } else gut.style.display = "none";
   }
   function render() {
+    doc.body.classList.toggle("phone", phone);
+    if (phone) {
+      doc.body.classList.remove("float");
+      PAGE_KEYS.forEach((k) => {
+        const e = doc.getElementById("w-" + k);
+        if (e && k !== phoneKey) e.style.display = "none";
+      });
+      const e = winEl(phoneKey);
+      Object.assign(e.style, { display: "flex", left: "", top: "", width: "", height: "" });
+      gut.style.display = "none";
+      return drawDock();
+    }
     doc.body.classList.toggle("float", state.mode === "float");
     desk.classList.toggle("tile", state.mode === "tile");
     const vis = visible();
@@ -350,6 +364,12 @@ export function createShell(deps) {
 
   // Open a page: its workspace in tile mode, its window in float mode.
   function open(k, src) {
+    if (phone) {
+      phoneKey = k;
+      render();
+      focus(winEl(k));
+      return;
+    }
     if (state.mode === "tile") {
       const w = wsOf(k);
       if (w) state.ws = w;
@@ -362,6 +382,7 @@ export function createShell(deps) {
     if (src) win.requestAnimationFrame(() => reveal(e, src));
   }
   function close(k) {
+    if (phone) return;
     if (state.mode === "tile") {
       const w = wsOf(k);
       if (w) state.wss[w] = state.wss[w].filter((x) => x !== k);
@@ -374,7 +395,7 @@ export function createShell(deps) {
   function drag(e, k) {
     const tb = e.querySelector(".tb");
     tb.addEventListener("pointerdown", (ev) => {
-      if (ev.target.closest("button")) return;
+      if (phone || ev.target.closest("button")) return;
       focus(e);
       tb.setPointerCapture(ev.pointerId);
       const ox = ev.clientX - e.offsetLeft, oy = ev.clientY - e.offsetTop, sx = ev.clientX, sy = ev.clientY;
@@ -467,7 +488,7 @@ export function createShell(deps) {
   }
   // First load of the session: each visible pane switches on like a monitor.
   function powerOn() {
-    if (calm() || !powerOnOnce(session)) return;
+    if (calm() || phone || !powerOnOnce(session)) return;
     visible().map((k) => doc.getElementById("w-" + k)).filter((e) => e && e.style.display !== "none" && e.animate).forEach((e, i) => {
       const r = e.getBoundingClientRect(), delay = i * 140;
       e.style.visibility = "hidden";
@@ -503,15 +524,16 @@ export function createShell(deps) {
       lastSrc = null;
     } else if (d.nav) {
       if (d.nav === "settings") open("settings", t);
-      else win.location.hash = href(d.nav);
+      else {
+        if (phone) open(d.nav, t);
+        win.location.hash = href(d.nav);
+      }
     } else if (d.home) win.location.hash = href("home");
-    else if (d.mode) { state.mode = d.mode; state.full = null; render(); }
-    else if (d.lay) { state.layout = d.lay; render(); }
     else if (d.max) { state.full = state.full === d.max ? null : d.max; tile(); save(); }
     else if (d.close) close(d.close);
   }
   function onKey(ev) {
-    if (!ev.altKey) return;
+    if (phone || !ev.altKey) return;
     const next = altKey(state, ev.key, focusK);
     if (next === state) return;
     ev.preventDefault();
@@ -520,7 +542,11 @@ export function createShell(deps) {
     const first = visible()[0];
     if (first && !(focusK && visible().includes(focusK))) focus(winEl(first));
   }
-  const onResize = () => { if (state.mode === "tile") tile(); };
+  const onResize = () => {
+    const now = layoutFor(win.innerWidth) === "phone";
+    if (now !== phone) { phone = now; render(); }
+    else if (!phone && state.mode === "tile") tile();
+  };
   doc.addEventListener("click", onClick);
   doc.addEventListener("keydown", onKey);
   win.addEventListener("resize", onResize);

@@ -12,3 +12,9 @@ html.calm .win{animation:calmfade .16s ease-out!important}
 html.calm #crt:after{animation:none}
 html.calm .win .sweep{display:none}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:opacity .16s ease-out!important}}
+/* intro splash: a fade in and out; Calm and reduced motion drop the animation, the splash just shows then goes */
+.splash{position:fixed;inset:0;z-index:9700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--bg);pointer-events:none;animation:splashfade 1.4s ease-in-out forwards}
+.splash .sp-mark{font:200 28px var(--t);letter-spacing:.42em;margin-bottom:10px}
+.splash .sp-line{font:300 15px var(--mono);color:var(--muted)}
+.splash b{color:var(--mint);font-weight:400}
+@keyframes splashfade{0%{opacity:0}20%,70%{opacity:1}100%{opacity:0}}

@@ -22,8 +22,13 @@ body.float .tonly{display:none}
 .gutter{position:absolute;width:12px;cursor:col-resize;z-index:50;display:none}
 .gutter:after{content:"";position:absolute;left:5px;top:40%;bottom:40%;width:1px;background:var(--line2)}
 .gutter:hover:after,#desk.live .gutter:after{background:var(--mint);top:0;bottom:0}
-@media (max-width:860px){
+@media (max-width:899px){
   .gutter{display:none!important}
   .win{position:relative!important;left:auto!important;top:auto!important;width:auto!important;height:auto!important;margin:10px;resize:none}
   .tb .ctl{display:none}
 }
+/* phone: one column, one page at a time, windows are plain sections; 3D heads are small stills */
+body.phone .win{position:relative;left:auto;top:auto;width:auto;height:auto;margin:10px;resize:none;animation:none;transition:none}
+body.phone .tb .ctl{display:none}
+body.phone .still{height:96px}
+body.phone .still.hero{height:140px}
