@@ -337,3 +337,48 @@ func TestSSEDeliversBuildsEvent(t *testing.T) {
 		t.Fatalf("event %q data %q %v", ev, data, err)
 	}
 }
+
+func (f *fakeBuilds) Jobs(id int64) ([]builds.Job, bool) {
+	if id == 5 {
+		return []builds.Job{{Name: "build", Status: "completed", Conclusion: "success", Steps: []builds.JobStep{{Number: 1, Name: "Test"}}}}, true
+	}
+	return nil, false
+}
+
+func (f *fakeBuilds) Runs(repo, workflow string) []builds.Run {
+	if repo == "betaweb" && workflow == "CI" {
+		return []builds.Run{{ID: 5, Repo: repo, Workflow: workflow}}
+	}
+	return nil
+}
+
+func TestBuildsJobsAndRunsEndpoints(t *testing.T) {
+	fb := &fakeBuilds{ch: make(chan struct{}, 1)}
+	hs := NewHostSet()
+	srv := httptest.NewServer(HandlerWithBuilds(&fakeSrc{}, fb, hs))
+	defer srv.Close()
+	hs.Allow(strings.TrimPrefix(srv.URL, "http://"))
+	var js []builds.Job
+	if err := json.NewDecoder(get(t, srv.URL+"/api/builds/5/jobs", "").Body).Decode(&js); err != nil || len(js) != 1 || js[0].Steps[0].Name != "Test" {
+		t.Fatalf("%+v %v", js, err)
+	}
+	for _, p := range []string{"/api/builds/99/jobs", "/api/builds/x/jobs"} {
+		if c := get(t, srv.URL+p, "").StatusCode; c != 404 {
+			t.Fatalf("%s: %d want 404", p, c)
+		}
+	}
+	var rs []builds.Run
+	if err := json.NewDecoder(get(t, srv.URL+"/api/builds/runs?repo=betaweb&workflow=CI", "").Body).Decode(&rs); err != nil || len(rs) != 1 || rs[0].ID != 5 {
+		t.Fatalf("%+v %v", rs, err)
+	}
+	b, _ := io.ReadAll(get(t, srv.URL+"/api/builds/runs?repo=nope&workflow=CI", "").Body)
+	if strings.TrimSpace(string(b)) != "[]" {
+		t.Fatalf("unknown workflow: %s", b)
+	}
+	// no builds source: runs is [], jobs is 404
+	srv2, _ := newServer(t, &fakeSrc{})
+	b, _ = io.ReadAll(get(t, srv2.URL+"/api/builds/runs?repo=a&workflow=b", "").Body)
+	if strings.TrimSpace(string(b)) != "[]" || get(t, srv2.URL+"/api/builds/5/jobs", "").StatusCode != 404 {
+		t.Fatalf("no source: %s", b)
+	}
+}

@@ -1,6 +1,7 @@
 package builds
 
 import (
+	"encoding/json"
 	"context"
 	"errors"
 	"fmt"
@@ -243,5 +244,144 @@ func TestSnapshotIsACopy(t *testing.T) {
 	s.Active[0].Title = "changed"
 	if p.Snapshot().Active[0].Title == "changed" {
 		t.Fatal("snapshot shares memory")
+	}
+}
+
+const jobsReply = `{"total_count":1,"jobs":[{"id":901,"name":"build","status":"completed","conclusion":"failure","started_at":"2026-11-16T11:00:05Z","completed_at":"2026-11-16T11:03:00Z","runner_name":"fw","steps":[
+{"number":1,"name":"Set up job","status":"completed","conclusion":"success","started_at":"2026-11-16T11:00:06Z","completed_at":"2026-11-16T11:00:08Z"},
+{"number":2,"name":"Test","status":"completed","conclusion":"failure","started_at":"2026-11-16T11:00:08Z","completed_at":"2026-11-16T11:03:00Z"}]}]}`
+
+func TestJobsParsed(t *testing.T) {
+	f, p, _ := setup()
+	f.set(runsA, runs(run(7, "completed", "failure", "2026-11-16T11:10:00Z")))
+	f.set(jobsPath("a", 7), jobsReply)
+	p.Poll(context.Background())
+	js, ok := p.Jobs(7)
+	if !ok || len(js) != 1 {
+		t.Fatalf("jobs %+v ok=%v", js, ok)
+	}
+	j := js[0]
+	if j.Name != "build" || j.Status != "completed" || j.Conclusion != "failure" || j.Runner != "fw" ||
+		j.StartedAt != "2026-11-16T11:00:05Z" || j.CompletedAt != "2026-11-16T11:03:00Z" || len(j.Steps) != 2 {
+		t.Fatalf("job %+v", j)
+	}
+	s := j.Steps[1]
+	if s.Number != 2 || s.Name != "Test" || s.Conclusion != "failure" || s.StartedAt != "2026-11-16T11:00:08Z" || s.CompletedAt != "2026-11-16T11:03:00Z" {
+		t.Fatalf("step %+v", s)
+	}
+	b, _ := json.Marshal(j)
+	for _, k := range []string{`"startedAt"`, `"completedAt"`, `"runner"`, `"steps"`, `"number"`} {
+		if !strings.Contains(string(b), k) {
+			t.Fatalf("json lacks %s: %s", k, b)
+		}
+	}
+	if _, ok := p.Jobs(12345); ok {
+		t.Fatal("unknown run reported known")
+	}
+}
+
+func TestJobsRefetchedWhileRunningNotAfterCompletion(t *testing.T) {
+	f, p, _ := setup()
+	ctx := context.Background()
+	f.set(runsA, runs(run(7, "in_progress", "", "2026-11-16T11:00:00Z")))
+	f.set(jobsPath("a", 7), `{"jobs":[{"name":"build","status":"in_progress","steps":[{"number":1,"name":"a","status":"in_progress"}]}]}`)
+	p.Poll(ctx)
+	p.Poll(ctx)
+	if f.n(jobsPath("a", 7)) != 2 {
+		t.Fatalf("%d job calls while running, want 2", f.n(jobsPath("a", 7)))
+	}
+	f.set(jobsPath("a", 7), jobsReply)
+	f.set(runsA, runs(run(7, "completed", "failure", "2026-11-16T11:10:00Z")))
+	p.Poll(ctx)
+	p.Poll(ctx)
+	p.Poll(ctx)
+	if f.n(jobsPath("a", 7)) != 3 {
+		t.Fatalf("%d job calls, want 3 (one on completion)", f.n(jobsPath("a", 7)))
+	}
+	js, ok := p.Jobs(7)
+	if !ok || len(js) != 1 || js[0].Conclusion != "failure" {
+		t.Fatalf("jobs after completion %+v", js)
+	}
+}
+
+func TestQueuedRunKnownWithoutJobs(t *testing.T) {
+	f, p, _ := setup()
+	f.set(runsA, runs(run(8, "queued", "", "2026-11-16T11:00:00Z")))
+	p.Poll(context.Background())
+	js, ok := p.Jobs(8)
+	if !ok || len(js) != 0 {
+		t.Fatalf("%+v %v", js, ok)
+	}
+}
+
+func TestPerWorkflowCap(t *testing.T) {
+	f, p, _ := setup()
+	var rs []string
+	for i := 1; i <= 15; i++ {
+		rs = append(rs, run(i, "completed", "success", fmt.Sprintf("2026-11-16T10:%02d:00Z", i)))
+		f.set(jobsPath("a", i), `{"jobs":[]}`)
+	}
+	f.set(runsA, runs(rs...))
+	p.Poll(context.Background())
+	got := p.Runs("a", "CI")
+	if len(got) != 10 || got[0].ID != 15 || got[9].ID != 6 {
+		t.Fatalf("runs %d first %d", len(got), got[0].ID)
+	}
+	if len(p.Runs("a", "Other")) != 0 || len(p.Runs("zz", "CI")) != 0 {
+		t.Fatal("other workflow or repo not empty")
+	}
+	if len(p.Snapshot().History) != 15 {
+		t.Fatalf("history %d", len(p.Snapshot().History))
+	}
+	// kept across polls even when the next reply no longer lists them
+	f.set(runsA, runs(run(16, "completed", "success", "2026-11-16T10:16:00Z")))
+	f.set(jobsPath("a", 16), `{"jobs":[]}`)
+	p.Poll(context.Background())
+	got = p.Runs("a", "CI")
+	if len(got) != 10 || got[0].ID != 16 || got[9].ID != 7 {
+		t.Fatalf("after: %d first %d last %d", len(got), got[0].ID, got[len(got)-1].ID)
+	}
+}
+
+func TestTotalCap(t *testing.T) {
+	f, p, _ := setup()
+	p.now = func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) }
+	// 25 repos x 10 runs = 250 completed, all in different repo+workflow slots
+	var names []string
+	for r := 0; r < 25; r++ {
+		names = append(names, fmt.Sprintf(`{"name":"r%02d"}`, r))
+	}
+	f.set(reposPath, "["+strings.Join(names, ",")+"]")
+	id := 1000
+	for r := 0; r < 25; r++ {
+		var rs []string
+		for k := 0; k < 10; k++ {
+			id++
+			rs = append(rs, run(id, "completed", "success", fmt.Sprintf("2026-11-16T10:%02d:%02dZ", r, k)))
+			f.set(jobsPath(fmt.Sprintf("r%02d", r), id), `{"jobs":[]}`)
+		}
+		f.set(fmt.Sprintf("repos/o/r%02d/actions/runs?per_page=20", r), runs(rs...))
+	}
+	p.Poll(context.Background())
+	n := 0
+	for r := 0; r < 25; r++ {
+		n += len(p.Runs(fmt.Sprintf("r%02d", r), "CI"))
+	}
+	if n != 200 {
+		t.Fatalf("total kept %d, want 200", n)
+	}
+	if len(p.Runs("r24", "CI")) != 10 || len(p.Runs("r00", "CI")) != 0 {
+		t.Fatalf("oldest not dropped: r24=%d r00=%d", len(p.Runs("r24", "CI")), len(p.Runs("r00", "CI")))
+	}
+}
+
+func TestRunsIncludesActiveOfSameWorkflow(t *testing.T) {
+	f, p, _ := setup()
+	f.set(runsA, runs(run(1, "completed", "success", "2026-11-16T10:00:00Z"), run(2, "queued", "", "2026-11-16T11:00:00Z")))
+	f.set(jobsPath("a", 1), `{"jobs":[]}`)
+	p.Poll(context.Background())
+	got := p.Runs("a", "CI")
+	if len(got) != 2 || got[0].ID != 2 || got[1].ID != 1 {
+		t.Fatalf("%+v", got)
 	}
 }
