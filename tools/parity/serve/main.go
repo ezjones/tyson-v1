@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ezjones/tyson-loop/internal/api"
 	"github.com/ezjones/tyson-loop/internal/ui"
 )
 
@@ -32,8 +33,17 @@ func run(args []string, stdin io.Reader, out io.Writer) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	protoDir := fs.String("proto", "docs/design/tyson-os", "directory holding the prototype's index.html and app.js")
 	fontsDir := fs.String("fonts", "internal/ui/app/fonts", "fonts served to the prototype under /__fonts/ (skipped when missing)")
+	mode := fs.String("mode", "fixture", "fixture: the page alone (the run injects the data); live: the page on api.HandlerWithBrain over in-memory sources")
+	dataDir := fs.String("data", "", "live mode: directory holding the prototype's data.js, board.js, steps.js and jobs.js")
+	empty := fs.Bool("empty", false, "live mode: every source is empty")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *mode != "fixture" && *mode != "live" {
+		return fmt.Errorf("-mode must be fixture or live, not %q", *mode)
+	}
+	if *mode == "live" && *dataDir == "" && !*empty {
+		return fmt.Errorf("-mode live needs -data <dir> (or -empty)")
 	}
 	pl, err := listen()
 	if err != nil {
@@ -45,7 +55,22 @@ func run(args []string, stdin io.Reader, out io.Writer) error {
 		return err
 	}
 	defer ql.Close()
-	pageSrv := &http.Server{Handler: ui.Handler()}
+	var pageHandler http.Handler = ui.Handler()
+	if *mode == "live" {
+		app, err := os.ReadFile(filepath.Join(*protoDir, "app.js"))
+		if err != nil && !*empty {
+			return err
+		}
+		st, err := newStub(*dataDir, string(app), *empty)
+		if err != nil {
+			return err
+		}
+		hosts := api.NewHostSet()
+		hosts.Allow(pl.Addr().String())
+		hosts.SetPort(pl.Addr().(*net.TCPAddr).Port)
+		pageHandler = stubEndpoints(st, api.HandlerWithBrain(st, buildsSrc{st}, nil, boardSrc{st}, nil, nil, st, hosts, ui.Handler()))
+	}
+	pageSrv := &http.Server{Handler: pageHandler}
 	protoSrv := &http.Server{Handler: protoHandler(*protoDir, *fontsDir)}
 	go pageSrv.Serve(pl)
 	go protoSrv.Serve(ql)
