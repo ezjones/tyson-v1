@@ -223,3 +223,27 @@ func TestUINodeTests(t *testing.T) {
 		t.Fatalf("node --test in app/ failed: %v\n%s", err, out)
 	}
 }
+
+func TestUIFavicon(t *testing.T) {
+	h := Handler("/os/")
+	for _, p := range []string{"/favicon.ico", "/os/static/favicon.svg"} {
+		w := get(h, p)
+		if w.Code != 200 {
+			t.Errorf("%s = %d, want 200", p, w.Code)
+			continue
+		}
+		if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "image/svg+xml") {
+			t.Errorf("%s Content-Type = %q", p, ct)
+		}
+		if !strings.Contains(w.Body.String(), "<svg") {
+			t.Errorf("%s is not an svg", p)
+		}
+		if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s lacks nosniff", p)
+		}
+	}
+	w := get(h, "/os")
+	if !strings.Contains(w.Body.String(), `rel="icon"`) {
+		t.Error("index.html has no <link rel=icon>")
+	}
+}
