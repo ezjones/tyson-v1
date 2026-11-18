@@ -330,25 +330,72 @@ func TestBackoffAfterError(t *testing.T) {
 	}
 }
 
-func TestStaggerAndInterval(t *testing.T) {
+func TestFirstLoadIsWholeThenStaggered(t *testing.T) {
 	f := newFake()
 	f.pages["o/1"] = [][]obj{one("A", 1)}
 	f.pages["o/2"] = [][]obj{one("B", 2)}
-	p, c := newPoller(f, b("o", 1), b("o", 2))
+	f.pages["o/3"] = [][]obj{one("C", 3)}
+	p, c := newPoller(f, b("o", 1), b("o", 2), b("o", 3))
 	ctx := context.Background()
 	p.Poll(ctx)
-	if f.perBoard["o/1"] != 1 || f.perBoard["o/2"] != 0 {
-		t.Fatalf("first poll: %v", f.perBoard)
+	checkWhole := func(n int) {
+		t.Helper()
+		s := p.Snapshot()
+		if len(s.Boards) != n || len(s.Items) != n {
+			t.Fatalf("want %d boards and items, got %d and %d", n, len(s.Boards), len(s.Items))
+		}
+		for _, bi := range s.Boards {
+			if bi.Title != "Board "+bi.ID || bi.At == 0 {
+				t.Fatalf("board %s not loaded: %+v", bi.ID, bi)
+			}
+		}
 	}
-	c.add(8 * time.Minute)
+	checkWhole(3)
+	c.add(14 * time.Minute)
 	p.Poll(ctx)
-	if f.perBoard["o/1"] != 1 || f.perBoard["o/2"] != 1 {
-		t.Fatalf("second board not staggered in: %v", f.perBoard)
+	if f.perBoard["o/1"] != 1 || f.perBoard["o/2"] != 1 || f.perBoard["o/3"] != 1 {
+		t.Fatalf("early second refresh: %v", f.perBoard)
 	}
-	c.add(8 * time.Minute) // 16 min: board 1 due again, board 2 not
+	// second refreshes: board 1 at 15 min, board 2 at 20, board 3 at 25
+	c.add(2 * time.Minute) // 16
 	p.Poll(ctx)
-	if f.perBoard["o/1"] != 2 || f.perBoard["o/2"] != 1 {
-		t.Fatalf("interval: %v", f.perBoard)
+	if f.perBoard["o/1"] != 2 || f.perBoard["o/2"] != 1 || f.perBoard["o/3"] != 1 {
+		t.Fatalf("second refresh not staggered: %v", f.perBoard)
+	}
+	c.add(5 * time.Minute) // 21
+	p.Poll(ctx)
+	if f.perBoard["o/2"] != 2 || f.perBoard["o/3"] != 1 {
+		t.Fatalf("board 2 second refresh: %v", f.perBoard)
+	}
+	c.add(5 * time.Minute) // 26
+	p.Poll(ctx)
+	if f.perBoard["o/3"] != 2 {
+		t.Fatalf("board 3 second refresh: %v", f.perBoard)
+	}
+}
+
+func TestSetBoardsNewBoardsLoadAtOnce(t *testing.T) {
+	f := newFake()
+	for i := 1; i <= 3; i++ {
+		f.pages["o/"+strconv.Itoa(i)] = [][]obj{one("I"+strconv.Itoa(i), i)}
+	}
+	p, c := newPoller(f, b("o", 1))
+	ctx := context.Background()
+	p.Poll(ctx)
+	c.add(time.Minute)
+	p.SetBoards([]Board{b("o", 1), b("o", 2), b("o", 3)})
+	p.Poll(ctx)
+	if f.perBoard["o/1"] != 1 || f.perBoard["o/2"] != 1 || f.perBoard["o/3"] != 1 {
+		t.Fatalf("new boards not loaded at once: %v", f.perBoard)
+	}
+	s := p.Snapshot()
+	if len(s.Items) != 3 {
+		t.Fatalf("items %d", len(s.Items))
+	}
+	for _, bi := range s.Boards {
+		if bi.Title == "" {
+			t.Fatalf("no title on %s", bi.ID)
+		}
 	}
 }
 

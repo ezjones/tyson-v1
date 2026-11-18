@@ -158,3 +158,14 @@ test("the phone gets no window manager and still 3D", () => {
   assert.match(src, /classList\.toggle\("phone"/);
   assert.match(read("css/wm.css"), /body\.phone/);
 });
+
+test("phone Home is one column under 900 px: scene, readout, Needs you, then loops and builds", () => {
+  const css = read("css/home.css");
+  const m = css.match(/@media \(max-width:899px\)\{([\s\S]*?)\n\}/) || css.match(/@media \(max-width:899px\)\{(.*)\}/);
+  assert.ok(m, "home.css needs a viewport media query at 899px (a container query cannot restyle its own container)");
+  assert.match(m[1], /\.home\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css, /body\.phone \.home\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
+  const src = read("pages/home.js");
+  const at = (s) => src.indexOf(s, src.indexOf("export function homeView"));
+  assert.ok(at("data-scene=\"fleet\"") < at("readout(") && at("readout(") < at("needsSection(") && at("needsSection(") < at("loopsPane(") && at("loopsPane(") < at("buildsPane("));
+});

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { backlogModel, backlogView, rowTpl, ROW_H, ageText } from "./pages/backlog.js";
 import { itemView, findItem } from "./pages/item.js";
@@ -150,4 +151,23 @@ test("a failed /api/board keeps the previous board", async () => {
   delete routes["/api/board"];
   await s.load();
   assert.equal(s.state.board.items.length, 1);
+});
+
+test("a row drops the board's owner from the repo and keeps the number whole", () => {
+  const o = rowTpl(item(17, { board: "acme/11", repo: "acme/editor" }), NOW).toString();
+  assert.match(o, /<b>editor<\/b>/);
+  assert.doesNotMatch(o, /ezjones\/editor/);
+  assert.match(o, />#17</);
+  const other = rowTpl(item(3, { board: "acme/11", repo: "acme/web" }), NOW).toString();
+  assert.match(other, /<b>acme\/web<\/b>/);
+});
+
+test("the repo cell ellipsizes the name, never the number", () => {
+  const css = readFileSync(new URL("css/detail.css", import.meta.url), "utf8");
+  const rule = (sel) => (css.match(new RegExp("(?:^|\\n)" + sel.replace(/[.]/g, "\\.") + "\\{([^}]*)\\}")) || [])[1] || "";
+  assert.doesNotMatch(rule(".ir"), /text-overflow/, ".ir itself must not clip");
+  assert.match(rule(".ir"), /display:flex/);
+  assert.match(rule(".ir b"), /text-overflow:ellipsis/);
+  assert.match(rule(".ir .mono"), /flex-shrink:0|flex:none/);
+  assert.doesNotMatch(css, /\.irow \.ir\{display:none\}/, "the number stays on narrow rows");
 });
