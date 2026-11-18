@@ -40,9 +40,19 @@ const routes = () => ({ "/api/loops": [loopA, loopB], "/api/builds": snap });
 test("load fetches loops and builds", async () => {
   const { store, f } = make(routes());
   await store.load();
-  assert.deepEqual(f.calls.sort(), ["/api/builds", "/api/loops"]);
+  assert.deepEqual(f.calls.sort(), ["/api/builds", "/api/log?limit=500", "/api/loops"]);
   assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
   assert.equal(store.state.builds.at, 5);
+});
+
+test("load fills state.log from /api/log?limit=500 and a failing log route keeps the old lines", async () => {
+  const { store } = make({ ...routes(), "/api/log?limit=500": [{ at: 1, loop: "a", text: "hi" }] });
+  await store.load();
+  assert.equal(store.state.log.length, 1);
+  const { store: s2 } = make(routes());
+  s2.state.log = [{ at: 9 }];
+  await s2.load();
+  assert.deepEqual(s2.state.log, [{ at: 9 }]);
 });
 
 test("load survives one failing route and dedupes ids", async () => {
