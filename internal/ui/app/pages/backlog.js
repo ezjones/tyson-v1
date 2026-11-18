@@ -36,6 +36,13 @@ export function backlogModel(data, ui) {
   return { boards, board, tabs, status, repos, rows, err: str(board.err) };
 }
 
+/** The repo without its owner when that is the board's owner ("acme/11" owns "acme/editor"). */
+function repoName(repo, board) {
+  const owner = board.split("/")[0].toLowerCase();
+  const i = repo.indexOf("/");
+  return owner && i > 0 && repo.slice(0, i).toLowerCase() === owner ? repo.slice(i + 1) : repo;
+}
+
 export function rowTpl(it, now) {
   it = obj(it);
   const labels = arr(it.labels).filter((l) => typeof l === "string" && l).slice(0, 3);
@@ -43,7 +50,7 @@ export function rowTpl(it, now) {
   const c = num(it.comments);
   const board = str(it.board), number = num(it.number);
   const link = board && number > 0 ? href("item", { board, number }) : "#/backlog";
-  return html`<a class="irow" href="${link}" style="height:${ROW_H}px"><span class="idot ${it.state === "CLOSED" ? "closed" : "open"}"></span><span class="ir"><b>${str(it.repo)}</b><span class="mono">${number > 0 ? "#" + number : ""}</span></span><span class="it"><span class="ttl">${str(it.title)}</span>${labels.map((l) => html`<span class="pill">${l}</span>`)}</span><span class="ia">${age}${c > 0 ? (age ? " · " : "") + c + (c === 1 ? " comment" : " comments") : ""}</span></a>`;
+  return html`<a class="irow" href="${link}" style="height:${ROW_H}px"><span class="idot ${it.state === "CLOSED" ? "closed" : "open"}"></span><span class="ir"><b>${repoName(str(it.repo), board)}</b><span class="mono">${number > 0 ? "#" + number : ""}</span></span><span class="it"><span class="ttl">${str(it.title)}</span>${labels.map((l) => html`<span class="pill">${l}</span>`)}</span><span class="ia">${age}${c > 0 ? (age ? " · " : "") + c + (c === 1 ? " comment" : " comments") : ""}</span></a>`;
 }
 
 export function backlogControls(m, ui) {

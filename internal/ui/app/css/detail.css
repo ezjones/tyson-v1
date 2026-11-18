@@ -100,9 +100,9 @@
 .irow:hover{background:linear-gradient(90deg,rgba(var(--mint-rgb),.06),transparent)}
 .idot{width:7px;height:7px;border-radius:50%;background:var(--mint)}
 .idot.closed{background:var(--dim)}
-.ir{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ir b{font:400 12px var(--t);letter-spacing:.14em;text-transform:uppercase;margin-right:8px}
-.ir .mono{font-size:11px;color:var(--mint)}
+.ir{display:flex;align-items:baseline;min-width:0;white-space:nowrap}
+.ir b{font:400 12px var(--t);letter-spacing:.14em;text-transform:uppercase;margin-right:8px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ir .mono{font-size:11px;color:var(--mint);flex-shrink:0}
 .it{font:300 14px/1.35 var(--t);color:var(--text);display:flex;gap:8px;align-items:center;min-width:0;overflow:hidden;white-space:nowrap}
 .it .ttl{overflow:hidden;text-overflow:ellipsis}
 .it .pill{font-size:8.5px;padding:2px 6px;flex:none}
@@ -123,4 +123,4 @@
 .md .mcode code{color:var(--text);white-space:pre}
 .md a{color:#7fb4e6}
 .md .cb{font-family:var(--mono);color:var(--dim)}.md .cb-on{color:var(--mint)}
-@container (max-width:640px){.irow{grid-template-columns:8px minmax(0,1fr) auto}.irow .ir{display:none}}
+@container (max-width:640px){.irow{grid-template-columns:8px auto minmax(0,1fr) auto}.irow .ir b{display:none}}

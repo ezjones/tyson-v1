@@ -17,4 +17,5 @@ a.nd:hover,.hl:hover,.hb:hover{background:linear-gradient(90deg,rgba(var(--mint-
 .nd.issue .tag{color:#7fb4e6}
 .say{display:block;font:300 12px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nmore{background:none;border:0;padding:6px;font:300 12px var(--mono);color:#7fb4e6;cursor:pointer}
-@container (max-width:640px){.home{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:899px){.home{grid-template-columns:minmax(0,1fr)}}
+body.phone .home{grid-template-columns:minmax(0,1fr)}

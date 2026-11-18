@@ -67,8 +67,8 @@ test("2000 items render at most the window's rows", () => {
 });
 
 test("a row shows repo, number, title, labels, age, comments", () => {
-  const o = rowTpl(item(7, { labels: ["bug", "p1"], comments: 4, repo: "o/web" }), NOW).toString();
-  assert.match(o, /o\/web/);
+  const o = rowTpl(item(7, { labels: ["bug", "p1"], comments: 4, repo: "x/web" }), NOW).toString();
+  assert.match(o, /x\/web/);
   assert.match(o, /#7/);
   assert.match(o, /Title 7/);
   assert.match(o, />bug</);

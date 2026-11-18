@@ -210,6 +210,8 @@ type boardState struct {
 	info   BoardInfo
 	items  []Item
 	nextAt time.Time
+	offset time.Duration // this board's share of the stagger, added after its first good refresh
+	loaded bool
 	fails  int
 }
 
@@ -227,8 +229,8 @@ type Poller struct {
 	nextSub  int
 }
 
-// New returns a Poller for boards. Their first refreshes are staggered over
-// one refresh interval, the first board at once.
+// New returns a Poller for boards. Every board's first refresh is due at
+// once; from the second refresh on they are staggered over one refresh interval.
 func New(r Runner, now func() time.Time, boards []Board) *Poller {
 	p := &Poller{r: r, now: now, subs: map[int]chan Change{}}
 	p.started = now()
@@ -253,7 +255,8 @@ func (p *Poller) SetBoards(boards []Board) {
 		next = append(next, &boardState{
 			Board:  b,
 			info:   BoardInfo{ID: b.Key(), Owner: b.Owner, Number: b.Number, Options: []StatusOption{}, Statuses: []string{}},
-			nextAt: p.now().Add(time.Duration(i) * refreshEvery / time.Duration(len(boards))),
+			nextAt: p.now(),
+			offset: time.Duration(i) * refreshEvery / time.Duration(len(boards)),
 		})
 	}
 	p.boards = next
@@ -509,6 +512,10 @@ func (p *Poller) refresh(ctx context.Context, b *boardState) {
 	case err == nil:
 		b.fails = 0
 		b.nextAt = p.now().Add(refreshEvery)
+		if !b.loaded {
+			b.nextAt = b.nextAt.Add(b.offset)
+			b.loaded = true
+		}
 		info.Err = ""
 		b.info = info
 		b.info.At = p.now().UnixMilli()
