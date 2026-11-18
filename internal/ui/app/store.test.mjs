@@ -40,7 +40,7 @@ const routes = () => ({ "/api/loops": [loopA, loopB], "/api/builds": snap });
 test("load fetches loops and builds", async () => {
   const { store, f } = make(routes());
   await store.load();
-  assert.deepEqual(f.calls.sort(), ["/api/builds", "/api/log?limit=500", "/api/loops"]);
+  assert.deepEqual(f.calls.sort(), ["/api/board", "/api/builds", "/api/log?limit=500", "/api/loops"]);
   assert.deepEqual(store.state.loops.map((l) => l.id), ["a", "b"]);
   assert.equal(store.state.builds.at, 5);
 });
