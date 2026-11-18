@@ -58,6 +58,19 @@ type waitEntry struct {
 	fetched time.Time
 }
 
+// NeedIssue is one open issue labelled waiting-on-you.
+type NeedIssue struct {
+	Number    int    `json:"number"`
+	Title     string `json:"title"`
+	URL       string `json:"url"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+type needEntry struct {
+	items   []NeedIssue
+	fetched time.Time
+}
+
 type progEntry struct {
 	p       model.Progress
 	fetched time.Time
@@ -79,6 +92,7 @@ type Cache struct {
 	mu      sync.Mutex
 	issues  map[string]*entry
 	waiting map[string]*waitEntry
+	needs   map[string]*needEntry
 	prog    map[string]*progEntry
 	back    map[string]*backoff // by owner/repo
 	calls   []time.Time         // gh calls in the rolling minute
@@ -91,6 +105,7 @@ func NewCache(r Runner, now func() time.Time, persist string) *Cache {
 		r: r, now: now, persist: persist,
 		issues:  map[string]*entry{},
 		waiting: map[string]*waitEntry{},
+		needs:   map[string]*needEntry{},
 		prog:    map[string]*progEntry{},
 		back:    map[string]*backoff{},
 	}
@@ -253,6 +268,51 @@ func (c *Cache) Waiting(ctx context.Context, owner, repo string) ([]string, erro
 		return nil, err
 	}
 	c.waiting[rk] = &waitEntry{items: items, fetched: c.now()}
+	return items, nil
+}
+
+// WaitingIssues returns the open issues labelled waiting-on-you with title,
+// url and update time. It is cached like Waiting and served stale when the
+// budget is spent, the repo is backing off or gh fails.
+func (c *Cache) WaitingIssues(ctx context.Context, owner, repo string) ([]NeedIssue, error) {
+	rk := owner + "/" + repo
+	c.mu.Lock()
+	now := c.now()
+	e := c.needs[rk]
+	if e != nil && now.Sub(e.fetched) < ttl {
+		c.mu.Unlock()
+		return e.items, nil
+	}
+	if err := c.reserve(rk, now); err != nil {
+		c.mu.Unlock()
+		if e != nil {
+			return e.items, nil
+		}
+		return nil, err
+	}
+	c.mu.Unlock()
+
+	out, err := c.r.Run(ctx, "issue", "list", "-R", rk, "--label", "waiting-on-you",
+		"--state", "open", "--json", "number,title,url,updatedAt")
+	var items []NeedIssue
+	if err == nil {
+		items = []NeedIssue{}
+		err = json.Unmarshal(out, &items)
+		if items == nil {
+			items = []NeedIssue{}
+		}
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.settle(rk, c.now(), err)
+	if err != nil {
+		if e := c.needs[rk]; e != nil {
+			return e.items, nil
+		}
+		return nil, err
+	}
+	c.needs[rk] = &needEntry{items: items, fetched: c.now()}
 	return items, nil
 }
 

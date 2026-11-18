@@ -161,6 +161,14 @@ func HandlerWithBoard(src Source, bs BuildsSource, rc RunnerControl, bd BoardSou
 // which exists when bd also implements BoardMover. rn resolves a loop's repo
 // directory to its GitHub owner/name for the live-loop check (nil: no check).
 func HandlerWithMove(src Source, bs BuildsSource, rc RunnerControl, bd BoardSource, rn RepoNamer, hosts *HostSet, page ...http.Handler) http.Handler {
+	return HandlerWithNeeds(src, bs, rc, bd, rn, nil, hosts, page...)
+}
+
+// HandlerWithNeeds is HandlerWithMove plus GET /api/needs and the SSE "needs"
+// event: loops that need you and the waiting-on-you issues of every known
+// repo. A nil is means no issues, only loops.
+func HandlerWithNeeds(src Source, bs BuildsSource, rc RunnerControl, bd BoardSource, rn RepoNamer, is IssueSource, hosts *HostSet, page ...http.Handler) http.Handler {
+	nd := &needsView{src: src, bd: bd, rn: rn, is: is}
 	started := time.Now()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/loops", func(w http.ResponseWriter, r *http.Request) {
@@ -217,6 +225,7 @@ func HandlerWithMove(src Source, bs BuildsSource, rc RunnerControl, bd BoardSour
 			serveMove(w, r, src, bd, bm, rn)
 		})
 	}
+	mux.HandleFunc("GET /api/needs", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, nd.compute(r.Context())) })
 	mux.HandleFunc("GET /api/board", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, boardSnap(bd)) })
 	mux.HandleFunc("/api/builds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, buildsSnap(bs)) })
 	mux.HandleFunc("GET /api/builds/runs", func(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +255,7 @@ func HandlerWithMove(src Source, bs BuildsSource, rc RunnerControl, bd BoardSour
 		}
 		writeJSON(w, jobs)
 	})
-	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src, bs, bd) })
+	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src, bs, bd, nd) })
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		loops := src.Snapshot()
 		repos := map[string]struct{}{}
@@ -362,7 +371,7 @@ func writeJSONStatus(w http.ResponseWriter, code int, v any) {
 	w.Write(b)
 }
 
-func serveSSE(w http.ResponseWriter, r *http.Request, src Source, bs BuildsSource, bd BoardSource) {
+func serveSSE(w http.ResponseWriter, r *http.Request, src Source, bs BuildsSource, bd BoardSource, nd *needsView) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -390,12 +399,22 @@ func serveSSE(w http.ResponseWriter, r *http.Request, src Source, bs BuildsSourc
 	fl.Flush()
 	tick := time.NewTicker(pingEvery)
 	defer tick.Stop()
+	ntick := time.NewTicker(needsEvery)
+	defer ntick.Stop()
+	lastNeeds := ""
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case <-tick.C:
 			fmt.Fprint(w, ": ping\n\n")
+		case <-ntick.C:
+			b, err := json.Marshal(nd.compute(r.Context()))
+			if err != nil || string(b) == lastNeeds {
+				continue
+			}
+			lastNeeds = string(b)
+			fmt.Fprintf(w, "event: needs\ndata: %s\n\n", b)
 		case <-bch:
 			b, err := json.Marshal(map[string]any{"loop": "", "data": bs.Snapshot()})
 			if err != nil {
