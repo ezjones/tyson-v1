@@ -19,6 +19,7 @@ test("screens: the plan's ten, unique ids, well-formed", () => {
     assert.ok(Array.isArray(s.times) && s.times.length === 3, s.id);
     assert.equal(typeof s.hostile, "boolean", s.id);
     assert.ok(Array.isArray(s.asserts), s.id);
+    if (s.dropUplink !== undefined) assert.equal(typeof s.dropUplink, "boolean", s.id);
     if (s.cap !== undefined) assert.ok(typeof s.why === "string" && s.why.trim() !== "", s.id + " cap needs why");
   }
 });
@@ -31,6 +32,7 @@ test("masks: why and task set, screens exist, ids unique", () => {
     assert.ok(m.task !== undefined && String(m.task).trim() !== "", m.id + " task");
     assert.ok(Array.isArray(m.screens) && m.screens.length > 0, m.id);
     for (const s of m.screens) assert.ok(ids.has(s), `${m.id}: unknown screen ${s}`);
+    if (m.leg !== undefined) assert.ok(m.leg === "live", `${m.id}: leg is "live" or absent`);
   }
 });
 

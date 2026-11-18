@@ -16,8 +16,10 @@ export function parseArgs(argv) {
 }
 
 // A mask applies to a screen when `screens` names it; `viewports` (widths) and `times` (nominal ms) narrow it when non-empty.
-export function maskApplies(m, screen, width, t) {
+// `leg` ("fixture", the default, or "live") narrows it further: a mask tagged `"leg": "live"` applies only on the live leg.
+export function maskApplies(m, screen, width, t, leg = "fixture") {
   if (!m.screens || !m.screens.includes(screen)) return false;
+  if (m.leg && m.leg !== leg) return false;
   if (m.viewports && m.viewports.length && !m.viewports.includes(width)) return false;
   if (m.times && m.times.length && !m.times.includes(t)) return false;
   return true;
@@ -91,3 +93,65 @@ export function navLabel(name, pageLabels) {
 export function fontsCSS(css, base) {
   return css.replace(/url\((["']?)([^)"']+)\1\)/g, (all, q, u) => (/^[a-z]+:|^\/\//i.test(u) ? all : `url(${q}${base}${u}${q})`));
 }
+
+// The masks that apply to a capture on either leg (a capture probes the rects of all of them once).
+export const withMaskLeg = (masks, screen, width, t) => masks.filter((m) => maskApplies(m, screen, width, t, "fixture") || maskApplies(m, screen, width, t, "live"));
+
+// ---- the hostile leg ----
+export const HOSTILE = "<img src=x onerror=\"window.PWNED=1\">\"'\\`${x}</b>";
+export const HOSTILE_URL = "javascript:window.PWNED=1";
+const TEXT_KEYS = new Set(["title", "what", "doing", "note", "ask", "phase", "branch", "workflow", "runner", "t", "b", "name", "desc", "plan", "ref"]);
+const URL_KEYS = new Set(["url", "u"]);
+
+// A copy of the fixture data with every free-text field set to HOSTILE and every url to HOSTILE_URL. Ids, keys, states,
+// numbers, times and the feed's time/who/kind stay, so the page still finds its rows.
+export function hostileData(data) {
+  const walk = (v, key) => {
+    if (Array.isArray(v)) {
+      if (key === "feed") return v.map((row) => (Array.isArray(row) ? row.map((x, i) => (i === 3 ? HOSTILE : x)) : row));
+      if (key === "l") return v.map((x) => (typeof x === "string" ? HOSTILE : x));
+      return v.map((x) => walk(x, ""));
+    }
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+    if (typeof v === "string" && TEXT_KEYS.has(key)) return HOSTILE;
+    if (typeof v === "string" && URL_KEYS.has(key)) return HOSTILE_URL;
+    return v;
+  };
+  return walk(data, "");
+}
+
+// probe: {pwned, imgs, onAttrs, jsHrefs, text}. Empty = the page held.
+export function hostileFailures(p) {
+  const why = [];
+  if (p.pwned) why.push("window.PWNED was set: hostile text ran as script");
+  if (p.imgs) why.push(`${p.imgs} img[src="x"] element(s): hostile text became markup`);
+  if (p.onAttrs) why.push(`${p.onAttrs} element(s) with an on* attribute`);
+  if (p.jsHrefs) why.push(`${p.jsHrefs} href(s) starting javascript:`);
+  if (!p.text) why.push("the page text lacks `<img src=x`: the hostile text must show, not vanish");
+  return why;
+}
+
+// ---- the empty leg ----
+const BAD_WORDS = /\bNaN\b|\bundefined\b|\bnull\b|\[object/g;
+// probe: {text, wins, emptyWb}.
+export function emptyFailures(p) {
+  const why = [];
+  const bad = [...new Set(p.text.match(BAD_WORDS) || [])];
+  if (bad.length) why.push("page text has " + bad.join(", "));
+  if (!p.wins) why.push("no visible window: the chrome is gone");
+  for (const id of p.emptyWb) why.push(`${id} has an empty .wb`);
+  return why;
+}
+
+// ---- the soak ----
+// probe: {gl, canvases, errors, warnings, title0, title1}.
+export function soakFailures(p) {
+  const why = [];
+  if (p.gl > p.canvases) why.push(`${p.gl} WebGL renderers live for ${p.canvases} visible canvases`);
+  for (const e of p.errors) why.push("console error: " + e);
+  for (const w of p.warnings) why.push("WebGL warning: " + w);
+  if (p.title0 !== p.title1) why.push(`the detail title changed: ${JSON.stringify(p.title0)} -> ${JSON.stringify(p.title1)}`);
+  return why;
+}
+
+export const duplicates = (xs) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, maskApplies, applyPatch, coverage, brainFromCommits, parseCommits, rewriteBoard, frameVerdict, frameName, navLabel, fontsCSS } from "./lib.mjs";
+import { parseArgs, maskApplies, applyPatch, coverage, brainFromCommits, parseCommits, rewriteBoard, frameVerdict, frameName, navLabel, fontsCSS, hostileData, HOSTILE, HOSTILE_URL, hostileFailures, emptyFailures, soakFailures, duplicates, withMaskLeg } from "./lib.mjs";
 
 test("parseArgs: modes, out, only", () => {
   assert.deepEqual(parseArgs([]), { all: false, strict: false, out: null, only: [] });
@@ -79,4 +79,97 @@ test("fontsCSS makes relative urls absolute", () => {
   const out = fontsCSS(css, "http://127.0.0.1:5/__fonts/");
   assert.match(out, /url\("http:\/\/127\.0\.0\.1:5\/__fonts\/titillium-web\/a\.woff2"\)/);
   assert.match(out, /url\(https:\/\/h\/b\)/);
+});
+
+test("maskApplies: a leg-tagged mask applies only on its leg; untagged masks apply on every leg", () => {
+  const live = { screens: ["home"], leg: "live" };
+  assert.ok(maskApplies(live, "home", 1440, 1000, "live"));
+  assert.ok(!maskApplies(live, "home", 1440, 1000, "fixture"));
+  assert.ok(!maskApplies(live, "home", 1440, 1000), "the default leg is fixture");
+  assert.ok(maskApplies({ screens: ["home"] }, "home", 1440, 1000, "live"));
+  assert.ok(maskApplies({ screens: ["home"] }, "home", 1440, 1000, "fixture"));
+});
+
+test("withMaskLeg: both legs' masks once each, by id", () => {
+  const ms = [{ id: "a", screens: ["x"] }, { id: "b", screens: ["x"], leg: "live" }];
+  assert.deepEqual(withMaskLeg(ms, "x", 1440, 1000).map((m) => m.id), ["a", "b"]);
+  assert.deepEqual(withMaskLeg(ms, "y", 1440, 1000), []);
+});
+
+test("hostileData: every free-text field and url is hostile, ids and numbers are not", () => {
+  const w = {
+    SNAP: {
+      loops: [{ id: "r/s", repo: "r", title: "T", what: "w", note: "n", ask: "a", phase: "p", state: "running", step: 3, stage: { doing: "d", who: "implementer" }, steps: [{ n: 1, what: "x", item: "r#1" }] }],
+      details: { "r/s": { feed: [["10:00:00", "coordinator", "Bash", "ls"]], issue: { ref: "r#1", title: "I", url: "https://x", desc: "d", plan: "p" } } },
+      builds: { active: [{ id: 5, title: "b", branch: "m", workflow: "w", runner: "fw", url: "https://y" }], runners: [{ name: "fw" }] },
+    },
+    BOARD: { items: [{ r: "r", n: 1, t: "tt", u: "https://z", b: "body", l: ["a", "b"], s: "Backlog" }] },
+    STEPS: { "r/s": { 1: { agents: [{ who: "w", doing: "dd" }], feed: [["09:00:00", "w", "Edit", "f.go"]] } } },
+    JOBS: { 5: [{ name: "linux", steps: [{ n: 1, name: "s" }] }] },
+  };
+  const before = JSON.stringify(w);
+  const h = hostileData(w);
+  assert.equal(JSON.stringify(w), before, "the input is not changed");
+  const l = h.SNAP.loops[0];
+  for (const k of ["title", "note", "ask", "phase"]) assert.equal(l[k], HOSTILE, k);
+  assert.equal(l.stage.doing, HOSTILE);
+  assert.equal(l.steps[0].what, HOSTILE);
+  assert.equal(h.SNAP.details["r/s"].feed[0][3], HOSTILE);
+  assert.equal(h.SNAP.details["r/s"].feed[0][1], "coordinator", "feed who is kept");
+  assert.equal(h.SNAP.details["r/s"].issue.url, HOSTILE_URL);
+  assert.equal(h.SNAP.details["r/s"].issue.ref, HOSTILE);
+  assert.equal(h.SNAP.builds.active[0].url, HOSTILE_URL);
+  assert.equal(h.SNAP.builds.active[0].branch, HOSTILE);
+  assert.equal(h.SNAP.builds.runners[0].name, HOSTILE);
+  assert.deepEqual(h.BOARD.items[0].l, [HOSTILE, HOSTILE]);
+  assert.equal(h.BOARD.items[0].u, HOSTILE_URL);
+  assert.equal(h.BOARD.items[0].t, HOSTILE);
+  assert.equal(h.BOARD.items[0].b, HOSTILE);
+  assert.equal(h.STEPS["r/s"][1].agents[0].doing, HOSTILE);
+  assert.equal(h.STEPS["r/s"][1].feed[0][3], HOSTILE);
+  assert.equal(h.JOBS[5][0].name, HOSTILE);
+  assert.equal(h.JOBS[5][0].steps[0].name, HOSTILE);
+  assert.equal(l.id, "r/s");
+  assert.equal(l.step, 3);
+  assert.equal(l.state, "running");
+  assert.equal(h.BOARD.items[0].n, 1);
+  assert.match(HOSTILE, /^<img src=x onerror="window\.PWNED=1">/);
+  assert.match(HOSTILE, /`\$\{x\}<\/b>$/);
+  assert.equal(HOSTILE_URL, "javascript:window.PWNED=1");
+});
+
+test("hostileFailures: the five ways the page can fail", () => {
+  const ok = { pwned: false, imgs: 0, onAttrs: 0, jsHrefs: 0, text: true };
+  assert.deepEqual(hostileFailures(ok), []);
+  assert.equal(hostileFailures({ ...ok, pwned: true }).length, 1);
+  assert.equal(hostileFailures({ ...ok, imgs: 2 }).length, 1);
+  assert.equal(hostileFailures({ ...ok, onAttrs: 1 }).length, 1);
+  assert.equal(hostileFailures({ ...ok, jsHrefs: 1 }).length, 1);
+  assert.match(hostileFailures({ ...ok, text: false })[0], /<img src=x/);
+  assert.equal(hostileFailures({ pwned: true, imgs: 1, onAttrs: 1, jsHrefs: 1, text: false }).length, 5);
+});
+
+test("emptyFailures: NaN, undefined, null, [object in the text; no chrome", () => {
+  assert.deepEqual(emptyFailures({ text: "TYSON//OS\nNothing yet", wins: 3, emptyWb: [] }), []);
+  assert.match(emptyFailures({ text: "3 NaN steps", wins: 3, emptyWb: [] })[0], /NaN/);
+  assert.match(emptyFailures({ text: "x undefined y", wins: 3, emptyWb: [] })[0], /undefined/);
+  assert.match(emptyFailures({ text: "value null", wins: 3, emptyWb: [] })[0], /null/);
+  assert.match(emptyFailures({ text: "[object Object]", wins: 3, emptyWb: [] })[0], /\[object/);
+  assert.deepEqual(emptyFailures({ text: "annulled nullable", wins: 1, emptyWb: [] }), [], "whole words only");
+  assert.match(emptyFailures({ text: "ok", wins: 0, emptyWb: [] })[0], /chrome|window/);
+  assert.match(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-x"] })[0], /w-x/);
+});
+
+test("soakFailures: renderers, console, title", () => {
+  const ok = { gl: 2, canvases: 2, errors: [], warnings: [], title0: "A", title1: "A" };
+  assert.deepEqual(soakFailures(ok), []);
+  assert.match(soakFailures({ ...ok, gl: 3 })[0], /renderers/);
+  assert.match(soakFailures({ ...ok, errors: ["boom"] })[0], /boom/);
+  assert.match(soakFailures({ ...ok, warnings: ["WebGL: lost"] })[0], /WebGL/);
+  assert.match(soakFailures({ ...ok, title1: "B" })[0], /title/);
+});
+
+test("duplicates: the values that occur more than once", () => {
+  assert.deepEqual(duplicates(["a", "b", "a", "c", "c", "c"]), ["a", "c"]);
+  assert.deepEqual(duplicates([]), []);
 });

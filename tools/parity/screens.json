@@ -22,8 +22,9 @@
       7000
     ],
     "ported": true,
-    "hostile": true,
-    "asserts": []
+    "hostile": false,
+    "asserts": [],
+    "dropUplink": false
   },
   {
     "id": "loop-step",
@@ -40,7 +41,7 @@
       7000
     ],
     "ported": true,
-    "hostile": true,
+    "hostile": false,
     "asserts": []
   },
   {
@@ -53,7 +54,7 @@
       7000
     ],
     "ported": true,
-    "hostile": true,
+    "hostile": false,
     "asserts": []
   },
   {
@@ -70,7 +71,7 @@
       7000
     ],
     "ported": true,
-    "hostile": true,
+    "hostile": false,
     "asserts": []
   },
   {
@@ -87,7 +88,7 @@
       7000
     ],
     "ported": true,
-    "hostile": true,
+    "hostile": false,
     "asserts": []
   },
   {
@@ -108,7 +109,7 @@
       7000
     ],
     "ported": true,
-    "hostile": true,
+    "hostile": false,
     "asserts": []
   },
   {

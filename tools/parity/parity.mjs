@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { LIMITS, applyPatch, brainFromCommits, coverage, fontsCSS, frameName, frameVerdict, maskApplies, navLabel, parseArgs, parseCommits, rewriteBoard } from "./lib.mjs";
+import { LIMITS, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, maskApplies, navLabel, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
@@ -53,18 +53,23 @@ async function precheck(browser) {
   if (!ok) fail("parity: no WebGL in the cached chromium (expected chromium_headless_shell-1228 with --enable-unsafe-swiftshader)");
 }
 
-function startServe(protoDir) {
+let SERVE_BIN = null;
+function buildServe() {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "parity-serve-"));
-  const bin = path.join(tmp, "serve");
-  execFileSync("go", ["build", "-o", bin, "./tools/parity/serve"], { cwd: ROOT, env: { ...process.env, CGO_ENABLED: "0" }, stdio: "inherit" });
-  const child = spawn(bin, ["-proto", protoDir, "-fonts", path.join(ROOT, "internal/ui/app/fonts")], { cwd: ROOT, stdio: ["pipe", "pipe", "inherit"] });
+  SERVE_BIN = { tmp, bin: path.join(tmp, "serve") };
+  execFileSync("go", ["build", "-o", SERVE_BIN.bin, "./tools/parity/serve"], { cwd: ROOT, env: { ...process.env, CGO_ENABLED: "0" }, stdio: "inherit" });
+}
+
+// One server process: the page (fixture mode, or live on the stub api with extra = ["-mode","live","-data",dir] / ["-mode","live","-empty"]) and the prototype.
+function startServe(protoDir, extra = []) {
+  const child = spawn(SERVE_BIN.bin, ["-proto", protoDir, "-fonts", path.join(ROOT, "internal/ui/app/fonts"), ...extra], { cwd: ROOT, stdio: ["pipe", "pipe", "inherit"] });
   return new Promise((resolve, reject) => {
     let buf = "";
     child.stdout.on("data", (d) => {
       buf += d;
       const i = buf.indexOf("\n");
       if (i >= 0) {
-        try { resolve({ ...JSON.parse(buf.slice(0, i)), stop: () => { child.stdin.end(); rmSync(tmp, { recursive: true, force: true }); } }); } catch (e) { reject(e); }
+        try { resolve({ ...JSON.parse(buf.slice(0, i)), stop: () => child.stdin.end() }); } catch (e) { reject(e); }
       }
     });
     child.on("exit", (c) => reject(new Error("parity serve exited " + c)));
@@ -95,16 +100,21 @@ async function route(ctx, side, origin, protoOrigin, rec) {
   });
 }
 
-function watch(page, side, rec) {
+// A step replay the stub does not hold is a 404 the page expects (live.js: "no replay kept").
+const expected404 = (url) => /\/api\/loops\/.*[?&]step=\d+/.test(url);
+
+function watch(page, side, rec, live) {
   page.on("console", (m) => {
+    if (m.type() === "warning" && /webgl/i.test(m.text())) rec.warnings.push(m.text().slice(0, 200));
     if (m.type() !== "error") return;
     if (rec.aborted.has(m.location().url)) return;
+    if (live && expected404(m.location().url) && /404/.test(m.text())) return;
     rec.errors.push("console error: " + m.text().slice(0, 200));
   });
   page.on("pageerror", (e) => rec.errors.push("pageerror: " + String(e.message || e).slice(0, 200)));
   page.on("requestfailed", (r) => { if (!rec.aborted.has(r.url())) rec.errors.push("request failed: " + r.url() + " " + (r.failure()?.errorText || "")); });
-  page.on("response", (r) => { if (r.status() >= 400) rec.errors.push("response " + r.status() + ": " + r.url()); });
-  page.on("request", (r) => { if (side === "page" && new URL(r.url()).pathname.startsWith("/api/")) rec.errors.push("/api request in fixture mode: " + r.url()); });
+  page.on("response", (r) => { if (r.status() >= 400 && !(live && r.status() === 404 && expected404(r.url()))) rec.errors.push("response " + r.status() + ": " + r.url()); });
+  page.on("request", (r) => { if (side === "page" && !live && new URL(r.url()).pathname.startsWith("/api/")) rec.errors.push("/api request in fixture mode: " + r.url()); });
 }
 
 // ---- in-page helpers (serialized into the page) ----
@@ -158,19 +168,40 @@ const clickSel = ({ sel, nth }) => {
   return !!el;
 };
 
+// Live mode: the fake clock moves in 50 ms steps, with real pauses for the network, until the page has nothing in
+// flight (live.settled(), two checks in a row). Returns the fake ms it took, so the caller can keep the timeline.
+async function settle(page, maxMs = 8000) {
+  let spent = 0, calm = 0;
+  while (spent < maxMs) {
+    await new Promise((r) => setTimeout(r, 70));
+    const ok = await page.evaluate(() => typeof window.TYSON_SETTLED !== "function" || !!window.TYSON_SETTLED());
+    calm = ok ? calm + 1 : 0;
+    if (calm >= 2) break;
+    await page.clock.runFor(50);
+    spent += 50;
+  }
+  return spent;
+}
+
 // ---- one capture session: one fresh context, one side, one screen, one viewport ----
-async function session(browser, side, origin, protoOrigin, fixture, screen, vp, masksFor) {
+// opts.live: the page is on the stub api (no injected data); opts.after({page, run, rec}) runs after the screen's
+// actions, its result is out.extra.
+async function session(browser, side, origin, protoOrigin, fixture, screen, vp, masksFor, opts = {}) {
+  const live = !!opts.live;
   const T0 = Date.now(); const lap = (m) => process.env.PARITY_TRACE && process.stderr.write(`  [${side} ${screen.id}@${vp.width}] ${m} +${Date.now() - T0} ms\n`);
-  const rec = { errors: [], aborted: new Set() };
+  const rec = { errors: [], warnings: [], aborted: new Set() };
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, reducedMotion: "no-preference" });
   await route(ctx, side, origin, protoOrigin, rec);
   const page = await placed(ctx);
-  watch(page, side, rec);
+  watch(page, side, rec, live);
   await page.clock.install({ time: fixture.SNAP.at - 20000 });
-  await page.addInitScript(`Object.assign(window, ${JSON.stringify(fixture)}); window.TYSON_FIXTURE = 1; window.__PARITY_BASE = ${fixture.SNAP.at}; window.__PARITY_FRAME = ${process.env.PF || 16};`);
+  const inject = live ? "" : `Object.assign(window, ${JSON.stringify(fixture)}); window.TYSON_FIXTURE = 1; `;
+  await page.addInitScript(`${inject}window.__PARITY_BASE = ${fixture.SNAP.at}; window.__PARITY_FRAME = ${process.env.PF || 16};`);
   await page.addInitScript({ path: path.join(HERE, "drive.js") });
   await page.clock.pauseAt(fixture.SNAP.at);
+  const loaded = live ? page.waitForResponse((r) => new URL(r.url()).pathname === "/api/brain", { timeout: 60000 }) : null;
   await page.goto(origin + "/", { waitUntil: "load" });
+  if (loaded) await loaded;
   await page.waitForSelector("#desk .win", { state: "visible", timeout: 180000 });
   // Fonts and other real-time loads must finish before the fake clock first moves, or they land in different frames.
   for (let i = 0; i < 2; i++) {
@@ -178,8 +209,16 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     await new Promise((r) => setTimeout(r, 400));
   }
   lap("ready");
-  const out = { side, frames: [], errors: rec.errors, notes: [] };
-  const run = async (ms) => { if (ms > 0) await page.clock.runFor(ms); };
+  const out = { side, frames: [], errors: rec.errors, warnings: rec.warnings, notes: [], extra: null };
+  // Live: the time the page spent fetching (settle) is fake time already gone; the next runs are shortened by it, so
+  // both legs capture at the same fake instants.
+  let debt = live ? await settle(page) : 0;
+  const run = async (ms) => {
+    const want = Math.max(0, ms - debt);
+    debt = Math.max(0, debt - ms);
+    if (want > 0) await page.clock.runFor(want);
+    if (live) debt += await settle(page);
+  };
   const times = screen.times;
   if (screen.nav || screen.actions.length) {
     await run(3000);
@@ -194,6 +233,7 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     }
     void target;
   }
+  if (opts.after) out.extra = await opts.after({ page, run, rec, origin });
   let prev = 0;
   for (let i = 0; i < times.length; i++) {
     await run(times[i] - prev);
@@ -223,6 +263,75 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
   await ctx.close();
   return out;
 }
+
+// ---- the extra legs (live mode on a stub api, or hostile data in fixture mode) ----
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const post = (origin, p) => fetch(origin + p, { method: "POST" }).then((r) => { if (!r.ok) throw new Error(`POST ${p} -> ${r.status}`); });
+const VP0 = VIEWPORTS[0];
+const noMasks = () => [];
+
+// What the page shows: text, windows and their bodies, the chrome the empty leg demands.
+const chromeProbe = () => {
+  const vis = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none";
+  const wins = [...document.querySelectorAll("#desk .win")].filter(vis);
+  const emptyWb = wins.filter((w) => { const b = w.querySelector(".wb"); return b && vis(b) && b.innerText.trim() === ""; }).map((w) => w.id);
+  return { text: document.body.innerText, wins: wins.length, emptyWb };
+};
+
+const hostileProbe = () => ({
+  pwned: !!window.PWNED,
+  imgs: document.querySelectorAll('img[src="x"]').length,
+  onAttrs: [...document.querySelectorAll("*")].filter((e) => [...e.attributes].some((a) => /^on/i.test(a.name))).length,
+  jsHrefs: [...document.querySelectorAll("[href]")].filter((e) => /^\s*javascript:/i.test(e.getAttribute("href"))).length,
+  text: document.body.innerText.includes("<img src=x"),
+});
+
+// The soak: 50 loop events, 20 s of fake time; renderers, console and the open detail pane.
+const soakAfter = (origin) => async ({ page, run }) => {
+  await page.evaluate(() => {
+    const e = document.getElementById("w-detail");
+    if (!e || getComputedStyle(e).display === "none") { const t = document.querySelector("[data-loop]"); if (t) t.click(); }
+  });
+  await run(800);
+  const title = () => page.evaluate(() => { const n = document.querySelector("#w-detail .tb .nm"); return n ? n.textContent : null; });
+  const title0 = await title();
+  await post(origin, "/__stub/emit");
+  for (let i = 0; i < 40; i++) await run(500);
+  const t = await page.evaluate(() => {
+    const vis = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none";
+    return { gl: typeof window.TYSON_GL_LIVE === "function" ? window.TYSON_GL_LIVE() : -1, canvases: [...document.querySelectorAll("canvas")].filter(vis).length };
+  });
+  return { ...t, title0, title1: await title() };
+};
+
+// The drop: the stream ends once; the page says so, comes back, and no loop row is doubled.
+const dropAfter = (origin, uplink) => async ({ page, run }) => {
+  const why = [];
+  const up = () => page.evaluate(() => (document.querySelector(".uplink") || { innerText: "" }).innerText);
+  const rows = () => page.evaluate(() => [...document.querySelectorAll(".lrow .lw")].map((e) => e.textContent));
+  const before = await rows();
+  if (!before.length) why.push("no .lrow rows before the drop");
+  await post(origin, "/__stub/drop");
+  let seen = false;
+  for (let i = 0; i < 60 && !seen; i++) { await page.clock.runFor(100); await sleep(100); seen = /reconnecting/.test(await up()); }
+  let back = false;
+  for (let i = 0; i < 80 && !back; i++) { await page.clock.runFor(250); await sleep(100); back = /stable/.test(await up()); }
+  if (uplink) {
+    if (!seen) why.push("uplink never showed ● reconnecting after the drop");
+    if (!back) why.push("uplink did not return to ● stable");
+  }
+  await run(1500);
+  // The reconnected stream delivers: an emit changes a row.
+  await post(origin, "/__stub/emit");
+  for (let i = 0; i < 12; i++) await run(500);
+  const after = await rows();
+  const dup = duplicates(after);
+  if (dup.length) why.push("loop rows appear twice: " + dup.join(" | ").slice(0, 160));
+  if (after.length !== before.length) why.push(`${before.length} loop rows before the drop, ${after.length} after`);
+  const stub = await page.evaluate(() => /stub step/.test(document.body.innerText));
+  if (!stub) why.push("after the reconnect an emit changed nothing on the page: the stream is dead");
+  return { why, seen, back, uplink };
+};
 
 // ---- comparing (inside Chromium, with diff.mjs) ----
 async function makeComparer(browser) {
@@ -303,7 +412,13 @@ async function main() {
   ON_CDP = !!cdp;
   console.log(`parity: ${cdp ? "Chrome over CDP " + cdp : "headless SwiftShader"} (${mode.reason})`);
   if (!cdp && !existsSync(chromium.executablePath())) fail("parity: playwright chromium missing at " + chromium.executablePath() + " (expected the cached chromium_headless_shell-1228)");
-  const serve = await startServe(path.join(ROOT, "docs/design/tyson-os"));
+  const legs = new Set((process.env.PARITY_LEGS || "fixture,live,soak,drop,empty,hostile").split(",").map((x) => x.trim()).filter(Boolean));
+  buildServe();
+  const protoDir = path.join(ROOT, "docs/design/tyson-os");
+  const serve = await startServe(protoDir);
+  const servers = [serve];
+  // A stub-api server per use: the live leg reads it, the soak and the drop change it.
+  const liveServe = async (extra) => { const sv = await startServe(protoDir, ["-mode", "live", ...extra]); servers.push(sv); return sv; };
   const launch = () => (cdp ? chromium.connectOverCDP(cdp) : chromium.launch({ args: ["--enable-unsafe-swiftshader"] }));
   const browser = await launch();
   // Every Chromium has one GPU process, and SwiftShader renders the prototype's WebGL scene on it, so sessions
@@ -333,25 +448,30 @@ async function main() {
     };
     const doJob = async ({ s, vp }) => {
       const parity = args.all || s.ported;
-      const maskFor = (t) => masks.filter((m) => maskApplies(m, s.id, vp.width, t));
+      const live = parity && legs.has("live") && s.ported;
+      const maskFor = (t, leg = "fixture") => masks.filter((m) => maskApplies(m, s.id, vp.width, t, leg));
+      const probeMasks = (t) => withMaskLeg(masks, s.id, vp.width, t);
       // The sessions are independent fresh contexts on a fake clock, so they run side by side.
-      const [A, B, P] = await Promise.all([
-        withBrowser((b) => session(b, "proto", serve.proto, serve.proto, fixture, s, vp, maskFor)),
-        withBrowser((b) => session(b, "proto", serve.proto, serve.proto, fixture, s, vp, maskFor)),
-        parity ? withBrowser((b) => session(b, "page", serve.page, serve.proto, fixture, s, vp, maskFor)) : null,
+      const [A, B, P, L] = await Promise.all([
+        withBrowser((b) => session(b, "proto", serve.proto, serve.proto, fixture, s, vp, probeMasks)),
+        withBrowser((b) => session(b, "proto", serve.proto, serve.proto, fixture, s, vp, probeMasks)),
+        parity ? withBrowser((b) => session(b, "page", serve.page, serve.proto, fixture, s, vp, probeMasks)) : null,
+        live ? withBrowser((b) => session(b, "page", liveStub.page, serve.proto, fixture, s, vp, probeMasks, { live: true })) : null,
       ]);
       const res = [];
-      for (const sess of P ? [A, B, P] : [A, B]) {
+      for (const [sess, label] of [[A, "proto"], [B, "proto"], [P, "page"], [L, "live"]]) {
+        if (!sess) continue;
         const why = pageProblems(sess);
-        if (why.length) res.push({ line: `FAIL  ${sess === P ? "page" : "proto"}  ${s.id}@${vp.width}x${vp.height}  ${why.join("; ")}`, ok: false });
+        if (why.length) res.push({ line: `FAIL  ${label}  ${s.id}@${vp.width}x${vp.height}  ${why.join("; ")}`, ok: false });
       }
       for (let i = 0; i < A.frames.length; i++) {
         const t = s.times[i], name = frameName(s.id, vp.width, vp.height, t);
-        const jobsC = [["self", A.frames[i], B.frames[i], "self/" + name]];
-        if (P) jobsC.push(["parity", A.frames[i], P.frames[i], name]);
-        for (const [kind, fa, fb, dirName] of jobsC) {
-          const applied = maskFor(t);
-          const r = await compareFrames(cmp, fa, fb, kind === "self" ? applied : applied, vp.width, vp.height, s.cap, kind);
+        const jobsC = [["self", A.frames[i], B.frames[i], "self/" + name, "fixture"]];
+        if (P) jobsC.push(["parity", A.frames[i], P.frames[i], name, "fixture"]);
+        if (L) jobsC.push(["live", A.frames[i], L.frames[i], "live/" + name, "live"]);
+        for (const [kind, fa, fb, dirName, leg] of jobsC) {
+          const applied = maskFor(t, leg);
+          const r = await compareFrames(cmp, fa, fb, applied, vp.width, vp.height, s.cap, kind);
           write(dirName, { "proto.png": fa.png, "page.png": fb.png, "diff.png": r.diff });
           res.push({ ok: r.why.length === 0, frame: name, kind, ratio: r.ratio, block: r.worstBlock, masks: r.used, why: r.why });
           if (i === A.frames.length - 1) {
@@ -362,7 +482,7 @@ async function main() {
               if (!wb || !wb.png) { res.push({ ok: false, frame: wname, kind, ratio: 1, block: 1, masks: [], why: ["window missing on the other side"] }); continue; }
               const fakeA = { png: wa.png, info: { maskRects: {}, canvases: [], anims: [] } }, fakeB = { png: wb.png, info: { maskRects: {}, canvases: [], anims: [] } };
               const r2 = await compareFrames(cmp, fakeA, fakeB, [], Math.round(wa.rect.w), Math.round(wa.rect.h), s.cap, kind);
-              write((kind === "self" ? "self/" : "") + wname, { "proto.png": wa.png, "page.png": wb.png, "diff.png": r2.diff });
+              write((kind === "parity" ? "" : kind + "/") + wname, { "proto.png": wa.png, "page.png": wb.png, "diff.png": r2.diff });
               res.push({ ok: r2.why.length === 0, frame: wname, kind, ratio: r2.ratio, block: r2.worstBlock, masks: [], why: r2.why });
             }
           }
@@ -370,6 +490,9 @@ async function main() {
       }
       return res;
     };
+    const needLive = legs.has("live") && screens.some((x) => x.ported);
+    const liveStub = needLive ? await liveServe(["-data", dir]) : null;
+    const timing = [], tq = Date.now();
     const queue = [...jobs];
     const all = [];
     const width = Number(process.env.PARITY_JOBS) || poolSize;
@@ -380,16 +503,74 @@ async function main() {
         process.stderr.write(`parity: ${j.s.id}@${j.vp.width} done in ${Math.round((Date.now() - t0) / 1000)} s\n`);
       }
     }));
+    timing.push(`time  fixture/self/parity/live captures ${Math.round((Date.now() - tq) / 1000)} s`);
+    const t1 = Date.now();
+    // ---- the extra legs ----
+    const extra = [];
+    const line = (ok, leg, id, text) => ({ ok, line: `${ok ? "PASS" : "FAIL"}  ${leg.padEnd(7)}  ${id}${text ? "  " + text : ""}` });
+    const byId = (id) => screens.find((x) => x.id === id && x.ported);
+    if (legs.has("soak")) for (const id of ["home", "loops"]) {
+      const sc = byId(id);
+      if (sc) extra.push(async () => {
+        const sv = await liveServe(["-data", dir]);
+        const sess = await withBrowser((b) => session(b, "page", sv.page, serve.proto, fixture, { ...sc, times: [] }, VP0, noMasks, { live: true, after: soakAfter(sv.page) }));
+        const why = soakFailures({ ...sess.extra, errors: [...new Set(sess.errors)], warnings: sess.warnings });
+        return line(!why.length, "soak", `${id}@1440x900`, why.length ? why.join("; ") : `renderers ${sess.extra.gl} of ${sess.extra.canvases} canvases, detail "${sess.extra.title1}"`);
+      });
+    }
+    if (legs.has("drop")) {
+      const sc = byId("loops");
+      if (sc) extra.push(async () => {
+        const sv = await liveServe(["-data", dir]);
+        const uplink = sc.dropUplink === true;
+        const sess = await withBrowser((b) => session(b, "page", sv.page, serve.proto, fixture, { ...sc, times: [] }, VP0, noMasks, { live: true, after: dropAfter(sv.page, uplink) }));
+        const why = [...new Set(sess.errors)].map((e) => "page: " + e).concat(sess.extra.why);
+        const note = uplink ? "" : ` (uplink text ${sess.extra.seen ? "seen" : "not seen"}: not asserted until screens.json dropUplink is true)`;
+        return line(!why.length, "drop", "loops@1440x900", why.length ? why.join("; ") : "stream dropped once, rows not doubled" + note);
+      });
+    }
+    if (legs.has("empty")) for (const sc of screens.filter((x) => x.ported)) {
+      extra.push(async () => {
+        const sv = await liveServe(["-empty"]);
+        const sess = await withBrowser((b) => session(b, "page", sv.page, serve.proto, fixture, { ...sc, times: [] }, VP0, noMasks, { live: true, after: async ({ page, run }) => { await run(3000); return page.evaluate(chromeProbe); } }));
+        sv.stop();
+        const why = [...new Set(sess.errors)].map((e) => "page: " + e).concat(emptyFailures(sess.extra));
+        return line(!why.length, "empty", `${sc.id}@1440x900`, why.join("; "));
+      });
+    }
+    if (legs.has("hostile")) {
+      const force = (process.env.PARITY_HOSTILE || "").split(",").filter(Boolean);
+      for (const sc of screens.filter((x) => x.ported && (x.hostile || force.includes(x.id)))) {
+        extra.push(async () => {
+          const hostile = { ...hostileData(fixture), BRAIN: fixture.BRAIN };
+          const sess = await withBrowser((b) => session(b, "page", serve.page, serve.proto, hostile, { ...sc, times: [] }, VP0, noMasks, { after: async ({ page, run }) => { await run(3000); return page.evaluate(hostileProbe); } }));
+          const why = hostileFailures(sess.extra);
+          return line(!why.length, "hostile", `${sc.id}@1440x900`, why.join("; "));
+        });
+      }
+    }
+    await Promise.all(Array.from({ length: width }, async () => {
+      for (let j = extra.shift(); j; j = extra.shift()) {
+        const t0 = Date.now();
+        let r;
+        try { r = await j(); } catch (e) { r = { ok: false, line: `FAIL  error    extra leg  ${String(e.stack || e).split("\n").slice(0, 3).join(" | ")}` }; }
+        all.push(r);
+        process.stderr.write(`parity: extra leg done in ${Math.round((Date.now() - t0) / 1000)} s: ${r.line.slice(0, 90)}\n`);
+      }
+    }));
+    timing.push(`time  extra legs ${Math.round((Date.now() - t1) / 1000)} s`);
     all.sort((a, b) => String(a.frame || a.line).localeCompare(String(b.frame || b.line)));
     for (const r of all) {
       if (!r.ok) failed = true;
       report.push(r);
       lines.push(r.line || `${r.ok ? "PASS" : "FAIL"}  ${r.kind.padEnd(6)}  ${r.frame}  ratio=${r.ratio.toFixed(4)} block=${r.block.toFixed(3)} masks=${r.masks.join(",") || "-"}${r.why.length ? "  " + r.why.join("; ") : ""}`);
     }
+    lines.push(...timing);
     await cmp.close();
   } finally {
     await Promise.all([browser, ...pool].map((b) => b.close().catch(() => {})));
-    serve.stop();
+    for (const sv of servers) sv.stop();
+    rmSync(SERVE_BIN.tmp, { recursive: true, force: true });
   }
   const n = report.filter((r) => !r.ok).length;
   lines.push(`parity: ${failed ? "FAILED" : "passed"} (${report.length} frames, ${n} failed; mode ${args.strict ? "strict" : args.all ? "all" : "default"}; limits ratio ${LIMITS.ratio}, block ${LIMITS.worstBlock})`);
