@@ -6,6 +6,8 @@ import { href } from "./router.js";
 import { loopsPage } from "./pages/loops.js";
 import { logPage } from "./pages/log.js";
 import { detailPage, detailStop } from "./pages/detail.js";
+import { buildsPage, buildsStop } from "./pages/builds.js";
+import { buildPage, buildStop } from "./pages/build.js";
 import { loadPrefs, savePrefs, applyPrefs, settingsView, setPref } from "./settings.js";
 
 export const LAYOUT_KEY = "tyson-layout";
@@ -202,7 +204,21 @@ export function createShell(deps) {
   const isOn = (n) => (n.ws ? (state.mode === "tile" ? state.ws === n.ws : state.wss[n.ws].some((k) => state.apps[k].open)) : visible().includes(n.id));
 
   // The loops window follows the route (Loops or Log) and the store; other windows are static for now.
+  function paintBuilds() {
+    const e = doc.getElementById("w-builds");
+    if (!e || !route || ROUTE_PAGE[route.name] !== "builds") return;
+    const body = e.querySelector(".wb");
+    const ctx = { state: store.state, now: Date.now(), store, route, fetch: win.fetch ? win.fetch.bind(win) : undefined, confirm: win.confirm ? win.confirm.bind(win) : undefined };
+    if (route.name === "build") {
+      buildsStop(body);
+      return buildPage(body, ctx);
+    }
+    buildStop(body);
+    buildsPage(body, ctx);
+  }
+
   function paint() {
+    paintBuilds();
     const e = doc.getElementById("w-loops");
     if (!e || !route || ROUTE_PAGE[route.name] !== "loops") return;
     const body = e.querySelector(".wb");

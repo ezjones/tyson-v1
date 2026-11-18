@@ -53,3 +53,29 @@
 .feed2 .who{font:600 10px var(--t);letter-spacing:.14em;text-transform:uppercase;padding-top:2px}
 .feed2 .kd{color:var(--dim)}.feed2 .tool{color:#7fb4e6}
 .feed2 .tx{color:var(--muted);word-break:break-word}
+
+/* Builds page and build detail */
+.wb:has(.bp),.wb:has(.bd){overflow:auto;padding:14px 16px}
+.bp{display:flex;flex-direction:column;gap:12px}
+.runners{display:flex;flex-wrap:wrap;gap:8px}
+.rchip{display:flex;gap:10px;align-items:center;padding:6px 12px;border:1px solid var(--hair);font:300 13px var(--t)}
+.rchip .rname{font-weight:600}.rchip .rstate,.rchip .rbusy{color:var(--muted)}
+.rchip.runner-on .rstate,.rchip.runner-idle .rstate,.rchip.runner-busy .rstate{color:var(--mint,#a8efdf)}
+.rchip.runner-error .rstate,.rchip .rerr{color:#e0645a}
+.rchip.runner-draining .rstate{color:var(--orange)}
+.rsw{font:600 11px var(--t);letter-spacing:.14em;text-transform:uppercase;padding:3px 10px;border:1px solid var(--hair);background:none;color:inherit;cursor:pointer}
+.rsw:disabled{opacity:.4;cursor:default}
+.berr{color:#e0645a;font:300 13px var(--t)}
+.brows{display:flex;flex-direction:column}
+.brow{display:grid;grid-template-columns:200px minmax(0,1fr) 120px 110px 90px 80px;gap:14px;align-items:center;padding:10px 6px;border-bottom:1px solid var(--hair);color:inherit;text-decoration:none}
+.brow:hover{background:linear-gradient(90deg,rgba(var(--mint-rgb),.06),transparent)}
+.brow .sc{margin-left:8px;color:var(--muted)}
+.bs.s-failed{color:#e0645a}.bs.s-running{color:var(--mint,#a8efdf)}
+.pipe{display:flex;flex-direction:column;gap:14px}
+.pjob .ph1{display:flex;gap:12px;align-items:baseline}
+.pjob .pd,.pstep .pd{color:var(--muted);font:300 12px var(--t)}
+.rail{margin:6px 0 0 5px;padding-left:16px;border-left:1px solid var(--hair);display:flex;flex-direction:column;gap:4px}
+.pstep{display:flex;gap:10px;align-items:baseline;font:300 13px var(--t)}
+.pstep.failed .pn{color:#e0645a}
+.pstep .here{color:#e0645a;font:600 10px var(--t);letter-spacing:.2em;text-transform:uppercase}
+.p-running .dot{color:var(--mint,#a8efdf)}
