@@ -8,7 +8,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": false,
     "asserts": []
   },
@@ -21,7 +21,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": true,
     "asserts": []
   },
@@ -39,7 +39,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": true,
     "asserts": []
   },
@@ -52,7 +52,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": true,
     "asserts": []
   },
@@ -69,7 +69,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": true,
     "asserts": []
   },
@@ -86,7 +86,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": true,
     "asserts": []
   },
@@ -107,7 +107,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": true,
     "asserts": []
   },
@@ -120,7 +120,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": false,
     "asserts": []
   },
@@ -137,7 +137,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": false,
     "asserts": []
   },
@@ -154,7 +154,7 @@
       3000,
       7000
     ],
-    "ported": false,
+    "ported": true,
     "hostile": false,
     "asserts": []
   }
