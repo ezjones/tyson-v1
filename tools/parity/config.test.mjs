@@ -65,3 +65,14 @@ test("Task 8: the log mask hides the whole Log view on the log screen only, both
   assert.equal(log.leg, undefined, "applies on fixture and live");
   for (const m of masks) if (m.leg === "live") assert.ok(!m.screens.includes("loop-step"), `${m.id}: the live loop-step frame matches fixture mode, the replay was fetched`);
 });
+
+test("Task 8: the log screen is the one protoLacks screen, with why, a 0.7 cap and a prototype-side focus stand-in", () => {
+  const lacks = screens.filter((s) => s.protoLacks !== undefined);
+  assert.deepEqual(lacks.map((s) => s.id), ["log"]);
+  const log = lacks[0];
+  assert.equal(log.protoLacks, true);
+  assert.equal(log.cap, 0.7);
+  assert.match(log.why, /prototype has no log/i);
+  assert.equal(log.actions[0].protoFocus, "#w-loops", "the click focuses the Loops window on the page; the prototype side focuses it the same way");
+  for (const s of screens) if (s.protoLacks) assert.ok(typeof s.why === "string" && s.why.trim() !== "", s.id + " protoLacks needs why");
+});

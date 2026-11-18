@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, maskApplies, applyPatch, coverage, brainFromCommits, parseCommits, rewriteBoard, frameVerdict, frameName, navLabel, fontsCSS, hostileData, HOSTILE, HOSTILE_URL, hostileFailures, emptyFailures, soakFailures, duplicates, withMaskLeg } from "./lib.mjs";
+import { parseArgs, maskApplies, applyPatch, coverage, brainFromCommits, parseCommits, rewriteBoard, frameVerdict, frameName, navLabel, fontsCSS, hostileData, HOSTILE, HOSTILE_URL, hostileFailures, emptyFailures, soakFailures, duplicates, withMaskLeg, actionMissNote, cropsWindows } from "./lib.mjs";
 
 test("parseArgs: modes, out, only", () => {
   assert.deepEqual(parseArgs([]), { all: false, strict: false, out: null, only: [] });
@@ -180,4 +180,18 @@ test("soakFailures: leaked renderers, growth, console, title", () => {
 test("duplicates: the values that occur more than once", () => {
   assert.deepEqual(duplicates(["a", "b", "a", "c", "c", "c"]), ["a", "c"]);
   assert.deepEqual(duplicates([]), []);
+});
+
+test("actionMissNote: a missing action control fails, except on the prototype side of a protoLacks screen", () => {
+  const plain = { id: "x" }, lacks = { id: "log", protoLacks: true };
+  assert.equal(actionMissNote("proto", plain, "[a]"), "not found: [a]");
+  assert.equal(actionMissNote("page", plain, "[a]"), "not found: [a]");
+  assert.equal(actionMissNote("page", lacks, "[a]"), "not found: [a]", "the page must always find its control");
+  assert.equal(actionMissNote("proto", lacks, "[a]"), null);
+  assert.equal(actionMissNote("proto", { id: "y", protoLacks: false }, "[a]"), "not found: [a]");
+});
+
+test("cropsWindows: the 390 px element crops are skipped only for a protoLacks screen", () => {
+  assert.equal(cropsWindows({ id: "loops" }), true);
+  assert.equal(cropsWindows({ id: "log", protoLacks: true }), false);
 });
