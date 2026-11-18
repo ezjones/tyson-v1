@@ -46,7 +46,15 @@ parity_needed() {
 }
 need_modules() { [[ -d tools/parity/node_modules/playwright-core ]] || { echo "run: npm ci --prefix tools/parity --ignore-scripts"; return 1; }; }
 parity_unit() { need_modules && (cd tools/parity && node --test); }
-parity_run() { need_modules && node tools/parity/parity.mjs --out "$logs/parity" "$@"; }
+# The Windows-side GPU Chrome (~/.local/bin/winbrowser, CDP on localhost:9222) when it starts, else the cached
+# headless chromium with software rendering. Measured 2026-11-18: a full default run took 138 s over CDP vs 267 s
+# headless, with no Chromium load on WSL. PARITY_CDP= (empty) forces headless.
+parity_cdp() {
+  [[ -n "${PARITY_CDP+x}" ]] && return 0
+  if command -v winbrowser >/dev/null 2>&1 && winbrowser >/dev/null 2>&1; then export PARITY_CDP=http://localhost:9222; fi
+  return 0
+}
+parity_run() { need_modules && parity_cdp && PARITY_BROWSERS="${PARITY_BROWSERS:-4}" node tools/parity/parity.mjs --out "$logs/parity" "$@"; }
 if (( full )) || parity_needed; then
   stage parity-unit parity_unit
   if (( full )); then stage parity parity_run --strict; else stage parity parity_run; fi

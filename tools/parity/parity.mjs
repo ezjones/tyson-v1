@@ -291,13 +291,17 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   const fixture = buildFixture(dir, patches);
 
-  if (!existsSync(chromium.executablePath())) fail("parity: playwright chromium missing at " + chromium.executablePath() + " (expected the cached chromium_headless_shell-1228)");
+  // PARITY_CDP=http://localhost:9222 drives an already running Chrome (the Windows-side GPU Chrome, ~/.local/bin/winbrowser)
+  // over CDP instead of launching the cached software-rendering chromium. Both sides of every comparison still use the
+  // same browser, so pixels stay comparable within a run.
+  const cdp = process.env.PARITY_CDP || "";
+  if (!cdp && !existsSync(chromium.executablePath())) fail("parity: playwright chromium missing at " + chromium.executablePath() + " (expected the cached chromium_headless_shell-1228)");
   const serve = await startServe(path.join(ROOT, "docs/design/tyson-os"));
-  const launch = () => chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  const launch = () => (cdp ? chromium.connectOverCDP(cdp) : chromium.launch({ args: ["--enable-unsafe-swiftshader"] }));
   const browser = await launch();
   // Every Chromium has one GPU process, and SwiftShader renders the prototype's WebGL scene on it, so sessions
   // sharing a browser slow each other down. Each capture session gets a browser of its own from a small pool.
-  const poolSize = Math.max(1, Number(process.env.PARITY_BROWSERS) || 12);
+  const poolSize = Math.max(1, Number(process.env.PARITY_BROWSERS) || 4);
   const pool = [], waiters = [];
   const extra = await Promise.all(Array.from({ length: poolSize }, launch));
   pool.push(...extra);
