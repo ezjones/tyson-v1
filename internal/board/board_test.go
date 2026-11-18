@@ -245,6 +245,9 @@ func TestBodyTrimOnRuneBoundary(t *testing.T) {
 	}}
 	p, _ := newPoller(f, b("o", 1))
 	p.Poll(context.Background())
+	if n := len(p.Snapshot().Items); n != 3 {
+		t.Fatalf("items = %d, want 3", n)
+	}
 	for _, it := range p.Snapshot().Items {
 		switch it.Number {
 		case 1:
