@@ -1,7 +1,8 @@
 // The Home page: the five-number readout, Needs you, and the right pane (Loops and Builds).
 // homeModel and homeView are pure; homePage owns the "+N more" clicks. The 3D slots are still-frame
-// placeholders until the scenes arrive.
+// scenes are drawn by home-scenes.js into the [data-scene] slots.
 import { html, mount } from "../html.js";
+import { scenesAttach, scenesStop } from "./home-scenes.js";
 import { href } from "../router.js";
 
 const PER_GROUP = 3;
@@ -99,7 +100,7 @@ function loopsPane(state) {
   const running = by((s) => s === "running"), wait = by((s) => s === "needs-you" || s === "crashed");
   const ran = by((s) => s === "done" || s === "stopped" || s === "waiting").slice(0, RAN_SHOWN);
   return html`<section class="hs hloops"><h2><a href="#/loops">Loops</a></h2>
-    <div class="still" aria-hidden="true"></div>
+    <div class="still" data-scene="loops" aria-hidden="true"></div>
     ${running.length || wait.length || ran.length
       ? html`${loopGroup("Running", running)}${loopGroup("Waiting on you", wait)}${loopGroup("Ran before", ran)}`
       : html`<p class="empty">No loops yet.</p>`}</section>`;
@@ -114,7 +115,7 @@ function buildsPane(builds) {
   const b = obj(builds);
   const active = rows(b.active), last = rows(b.history).slice(0, BUILDS_SHOWN);
   return html`<section class="hs hbuilds"><h2><a href="#/builds">Builds</a></h2>
-    <div class="still" aria-hidden="true"></div>
+    <div class="still" data-scene="builds" aria-hidden="true"></div>
     ${active.length || last.length
       ? html`${active.length ? html`<div class="ng"><h3>Running</h3>${active.map(buildLine)}</div>` : ""}${last.length ? html`<div class="ng"><h3>Last ${BUILDS_SHOWN}</h3>${last.map(buildLine)}</div>` : ""}`
       : html`<p class="empty">No builds.</p>`}</section>`;
@@ -125,7 +126,7 @@ export function homeView(state, now, ui = {}) {
   const s = obj(state);
   return html`<div class="home">
     <div class="hl-main">
-      <div class="still hero" aria-hidden="true"></div>
+      <div class="still hero" data-scene="fleet" aria-hidden="true"></div>
       ${readout(homeModel(s, now))}
       ${needsSection(s.needs, obj(ui))}
     </div>
@@ -140,7 +141,10 @@ export function homePage(el, ctx) {
   let p = inst.get(el);
   if (!p) {
     p = { ctx, ui: { more: {} } };
-    p.draw = () => mount(el, homeView(p.ctx.state, Date.now(), p.ui));
+    p.draw = () => {
+      mount(el, homeView(p.ctx.state, Date.now(), p.ui));
+      if (el.ownerDocument) scenesAttach(el, p.ctx.state);
+    };
     el.addEventListener("click", (ev) => {
       const b = ev.target.closest && ev.target.closest("button[data-more]");
       if (!b || !el.contains(b)) return;
@@ -154,4 +158,9 @@ export function homePage(el, ctx) {
   }
   p.ctx = ctx;
   p.draw();
+}
+
+/** The page is leaving: free its scenes. */
+export function homeStop(el) {
+  if (el && el.ownerDocument) scenesStop(el);
 }

@@ -9,7 +9,7 @@ import { detailPage, detailStop } from "./pages/detail.js";
 import { buildsPage, buildsStop } from "./pages/builds.js";
 import { buildPage, buildStop } from "./pages/build.js";
 import { backlogPage, backlogStop } from "./pages/backlog.js";
-import { homePage } from "./pages/home.js";
+import { homePage, homeStop } from "./pages/home.js";
 import { itemPage } from "./pages/item.js";
 import { loadPrefs, savePrefs, applyPrefs, settingsView, setPref } from "./settings.js";
 
@@ -234,7 +234,8 @@ export function createShell(deps) {
 
   function paintHome() {
     const e = doc.getElementById("w-home");
-    if (!e || !route || ROUTE_PAGE[route.name] !== "home") return;
+    if (!e) return;
+    if (!route || ROUTE_PAGE[route.name] !== "home") return homeStop(e.querySelector(".wb"));
     homePage(e.querySelector(".wb"), { state: store.state, now: Date.now() });
   }
 
