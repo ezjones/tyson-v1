@@ -1,0 +1,156 @@
+// The data store: /api/loops and /api/builds plus the /api/events stream.
+// Everything it needs from the outside is injected, so tests need no network and no timers:
+//   createStore({fetch, EventSource, now, setTimeout, clearTimeout, url})
+// State: {loops [], builds {active, history, runners, err, at} | null, log [] (last 2000)}.
+// An SSE event is {type, data}; data is the raw frame text or its parsed {loop, data} wrapper.
+
+const LOG_MAX = 2000;
+const BACKOFF_MIN = 1000;
+const BACKOFF_MAX = 30000;
+
+export function createStore(deps = {}) {
+  const fetchFn = deps.fetch || globalThis.fetch;
+  const ES = deps.EventSource || globalThis.EventSource;
+  const setT = deps.setTimeout || globalThis.setTimeout.bind(globalThis);
+  const clearT = deps.clearTimeout || globalThis.clearTimeout.bind(globalThis);
+  const url = deps.url || "/api/events";
+
+  const state = { loops: [], builds: null, log: [] };
+  const subs = new Set();
+  let status = "live";
+  let es = null;
+  let timer = null;
+  let backoff = BACKOFF_MIN;
+  let running = false;
+  let pending = Promise.resolve();
+
+  const notify = () => subs.forEach((f) => f(state));
+
+  function dedupe(list) {
+    const seen = new Map();
+    for (const l of list) if (l && l.id !== undefined) seen.set(l.id, l);
+    return [...seen.values()];
+  }
+
+  async function getJSON(path) {
+    const r = await fetchFn(path);
+    if (!r.ok) throw new Error(path + " " + r.status);
+    return r.json();
+  }
+
+  // Re-fetch everything. A route that fails keeps its previous data.
+  function load() {
+    pending = Promise.all([getJSON("/api/loops").catch(() => null), getJSON("/api/builds").catch(() => null)]).then(([loops, builds]) => {
+      if (Array.isArray(loops)) state.loops = dedupe(loops);
+      if (builds && typeof builds === "object") state.builds = builds;
+      notify();
+    });
+    return pending;
+  }
+
+  function parseFrame(data) {
+    if (typeof data !== "string") return data == null ? {} : data;
+    try {
+      const m = JSON.parse(data);
+      return m && typeof m === "object" ? m : {};
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function apply(ev) {
+    const m = parseFrame(ev && ev.data);
+    if (m === null) return;
+    const d = m.data;
+    switch (ev && ev.type) {
+      case "loop": {
+        const id = m.loop !== undefined ? m.loop : d && d.id;
+        if (id === undefined || id === "") return;
+        const rest = state.loops.filter((l) => l.id !== id);
+        if (d === undefined || d === null || d === "") {
+          state.loops = rest;
+        } else {
+          const at = state.loops.findIndex((l) => l.id === id);
+          state.loops = at < 0 ? [...state.loops, d] : state.loops.map((l) => (l.id === id ? d : l));
+        }
+        break;
+      }
+      case "step": {
+        const l = state.loops.find((x) => x.id === m.loop);
+        if (!l || !Array.isArray(d)) return;
+        state.loops = state.loops.map((x) => (x === l ? { ...x, steps: d } : x));
+        break;
+      }
+      case "log":
+        if (!d || typeof d !== "object") return;
+        state.log = state.log.concat([d]).slice(-LOG_MAX);
+        break;
+      case "builds":
+        if (!d || typeof d !== "object") return;
+        state.builds = d;
+        break;
+      default:
+        return;
+    }
+    notify();
+  }
+
+  function setStatus(s) {
+    if (status === s) return;
+    status = s;
+    notify();
+  }
+
+  function connect() {
+    if (!running || !ES) return;
+    const src = new ES(url);
+    es = src;
+    for (const type of ["loop", "step", "log", "builds"]) {
+      src.addEventListener(type, (e) => apply({ type, data: e.data }));
+    }
+    src.addEventListener("open", () => {
+      if (es !== src) return;
+      backoff = BACKOFF_MIN;
+      setStatus("live");
+      load();
+    });
+    src.addEventListener("error", () => {
+      if (es !== src) return;
+      src.close();
+      es = null;
+      setStatus("reconnecting");
+      if (timer) return;
+      const wait = backoff;
+      backoff = Math.min(backoff * 2, BACKOFF_MAX);
+      timer = setT(() => {
+        timer = null;
+        connect();
+      }, wait);
+    });
+  }
+
+  return {
+    state,
+    get status() { return status; },
+    load,
+    apply,
+    settled: () => pending,
+    subscribe(fn) {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+    // Open the stream; every (re)open loads once, the first included.
+    start() {
+      if (running) return;
+      running = true;
+      connect();
+    },
+    stop() {
+      running = false;
+      if (timer) clearT(timer);
+      timer = null;
+      if (es) es.close();
+      es = null;
+    },
+  };
+}
