@@ -168,6 +168,12 @@ func HandlerWithMove(src Source, bs BuildsSource, rc RunnerControl, bd BoardSour
 // event: loops that need you and the waiting-on-you issues of every known
 // repo. A nil is means no issues, only loops.
 func HandlerWithNeeds(src Source, bs BuildsSource, rc RunnerControl, bd BoardSource, rn RepoNamer, is IssueSource, hosts *HostSet, page ...http.Handler) http.Handler {
+	return HandlerWithBrain(src, bs, rc, bd, rn, is, nil, hosts, page...)
+}
+
+// HandlerWithBrain is HandlerWithNeeds plus GET /api/brain: commits per repo
+// per day and spend per repo per day. A nil br serves empty lists.
+func HandlerWithBrain(src Source, bs BuildsSource, rc RunnerControl, bd BoardSource, rn RepoNamer, is IssueSource, br BrainSource, hosts *HostSet, page ...http.Handler) http.Handler {
 	nd := &needsView{src: src, bd: bd, rn: rn, is: is}
 	started := time.Now()
 	mux := http.NewServeMux()
@@ -226,6 +232,7 @@ func HandlerWithNeeds(src Source, bs BuildsSource, rc RunnerControl, bd BoardSou
 		})
 	}
 	mux.HandleFunc("GET /api/needs", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, nd.compute(r.Context())) })
+	mux.HandleFunc("GET /api/brain", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, brainSnap(r.Context(), br)) })
 	mux.HandleFunc("GET /api/board", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, boardSnap(bd)) })
 	mux.HandleFunc("/api/builds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, buildsSnap(bs)) })
 	mux.HandleFunc("GET /api/builds/runs", func(w http.ResponseWriter, r *http.Request) {

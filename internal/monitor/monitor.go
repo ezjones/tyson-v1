@@ -108,8 +108,9 @@ type Monitor struct {
 	logs   map[string]*logState
 	descs  map[string]string
 
-	mu sync.RWMutex // guards st
-	st state
+	mu       sync.RWMutex // guards st and repoDirs
+	st       state
+	repoDirs []string // the repos of the last Poll
 
 	subMu sync.Mutex
 	subs  map[chan Event]struct{}
@@ -784,6 +785,7 @@ func (m *Monitor) Poll(ctx context.Context) error {
 	m.mu.Lock()
 	old := m.st
 	m.st = next
+	m.repoDirs = append([]string(nil), repos...)
 	m.mu.Unlock()
 	m.diff(old, next)
 	m.polls.Add(1)

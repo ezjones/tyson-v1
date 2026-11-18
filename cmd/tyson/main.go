@@ -24,6 +24,7 @@ import (
 	"github.com/ezjones/tyson-loop/internal/board"
 	"github.com/ezjones/tyson-loop/internal/builds"
 	"github.com/ezjones/tyson-loop/internal/cli"
+	"github.com/ezjones/tyson-loop/internal/commits"
 	"github.com/ezjones/tyson-loop/internal/hc"
 	"github.com/ezjones/tyson-loop/internal/install"
 	"github.com/ezjones/tyson-loop/internal/issues"
@@ -147,7 +148,7 @@ func runHub(args []string, stderr io.Writer) int {
 		}
 		return a, err
 	}
-	err := api.Listen(ctx, hubHandler(mon, poller, rc, bpoller, hosts, api.NewResolver(api.GitCLI{}, roots.GitRepos), iss), sock, *port, tailnet, logf)
+	err := api.Listen(ctx, hubHandler(mon, poller, rc, bpoller, hosts, api.NewResolver(api.GitCLI{}, roots.GitRepos), iss, brain{mon, commits.New(api.GitCLI{}, time.Now, logf)}), sock, *port, tailnet, logf)
 	if errors.Is(err, api.ErrRunning) {
 		fmt.Fprintf(stderr, "tyson: hub already running (%s)\n", sock)
 		return 1
@@ -159,8 +160,25 @@ func runHub(args []string, stderr io.Writer) int {
 	return 0
 }
 
+// brain is the Brain page's source: spend from the monitor's run folders,
+// commits from read-only git in the repos the monitor knows.
+type brain struct {
+	mon *monitor.Monitor
+	cc  *commits.Counter
+}
+
+func (b brain) Spend() monitor.SpendResult { return b.mon.Spend() }
+
+func (b brain) Commits(ctx context.Context) []commits.RepoDays {
+	var rs []commits.Repo
+	for _, d := range b.mon.Repos() {
+		rs = append(rs, commits.Repo{Name: filepath.Base(d), Dir: d})
+	}
+	return b.cc.Count(ctx, rs)
+}
+
 // hubHandler is the hub's whole HTTP surface: the API plus the web page.
-func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd api.BoardSource, hosts *api.HostSet, rn api.RepoNamer, is api.IssueSource) http.Handler {
+func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd api.BoardSource, hosts *api.HostSet, rn api.RepoNamer, is api.IssueSource, br api.BrainSource) http.Handler {
 	old, os := web.Handler(src, bs), ui.Handler("/os/")
 	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := r.URL.Path; p == "/os" || strings.HasPrefix(p, "/os/") {
@@ -169,7 +187,7 @@ func hubHandler(src api.Source, bs api.BuildsSource, rc api.RunnerControl, bd ap
 		}
 		old.ServeHTTP(w, r)
 	})
-	return api.HandlerWithNeeds(src, bs, rc, bd, rn, is, hosts, page)
+	return api.HandlerWithBrain(src, bs, rc, bd, rn, is, br, hosts, page)
 }
 
 func runEngine(args []string, stdout, stderr io.Writer) int {
