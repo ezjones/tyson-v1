@@ -1,0 +1,157 @@
+package ui
+
+import (
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// appFiles walks internal/ui/app and calls fn for every regular file with its
+// slash path relative to app.
+func appFiles(t *testing.T, fn func(rel string, data []byte)) {
+	t.Helper()
+	root := "app"
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		fn(filepath.ToSlash(rel), b)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUINoInnerHTMLOutsideHelper(t *testing.T) {
+	bad := []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"}
+	seenHelper := false
+	appFiles(t, func(rel string, b []byte) {
+		if !strings.HasSuffix(rel, ".js") && !strings.HasSuffix(rel, ".mjs") && !strings.HasSuffix(rel, ".html") {
+			return
+		}
+		if strings.HasPrefix(rel, "vendor/") || strings.HasSuffix(rel, ".test.mjs") {
+			return
+		}
+		if rel == "html.js" {
+			seenHelper = true
+			return
+		}
+		for _, w := range bad {
+			if strings.Contains(string(b), w) {
+				t.Errorf("%s contains %q; only html.js may", rel, w)
+			}
+		}
+	})
+	if !seenHelper {
+		t.Error("app/html.js is missing")
+	}
+}
+
+var urlRE = regexp.MustCompile(`https?://[^\s"'<>)]*`)
+
+func TestUINoOutsideURLs(t *testing.T) {
+	appFiles(t, func(rel string, b []byte) {
+		base := filepath.Base(rel)
+		if strings.HasSuffix(rel, ".test.mjs") {
+			return // test inputs, never shipped to a browser as a page script
+		}
+		if strings.HasPrefix(rel, "vendor/") && strings.HasPrefix(base, "LICENSE") {
+			return
+		}
+		for _, m := range urlRE.FindAllString(string(b), -1) {
+			// the SVG namespace names a format, it is never fetched
+			if strings.HasSuffix(rel, ".svg") && m == "http://www.w3.org/2000/svg" {
+				continue
+			}
+			// links the page builds from API data at runtime
+			if strings.HasPrefix(m, "https://github.com/") && strings.HasSuffix(rel, ".js") {
+				continue
+			}
+			t.Errorf("%s has outside URL %q", rel, m)
+		}
+	})
+}
+
+func get(h http.Handler, path string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodGet, path, nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestUICSPHeader(t *testing.T) {
+	h := Handler("/os/")
+	for _, p := range []string{"/os", "/os/", "/os/static/main.js", "/os/static/icons/gate.svg"} {
+		w := get(h, p)
+		if w.Code != 200 {
+			t.Errorf("%s = %d", p, w.Code)
+			continue
+		}
+		csp := w.Header().Get("Content-Security-Policy")
+		for _, want := range []string{"default-src 'self'", "connect-src 'self'", "script-src 'self'", "base-uri 'none'", "frame-ancestors 'none'"} {
+			if !strings.Contains(csp, want) {
+				t.Errorf("%s CSP %q lacks %q", p, csp, want)
+			}
+		}
+		if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s lacks nosniff", p)
+		}
+	}
+}
+
+func TestUIServesAssets(t *testing.T) {
+	h := Handler("/os/")
+	cases := []struct{ path, typ, body string }{
+		{"/os", "text/html", "TYSON//OS"},
+		{"/os/static/index.html", "text/html", "main.js"},
+		{"/os/static/main.js", "text/javascript", "TYSON//OS"},
+		{"/os/static/html.js", "text/javascript", "export"},
+		{"/os/static/icons/gate.svg", "image/svg+xml", "<svg"},
+	}
+	for _, c := range cases {
+		w := get(h, c.path)
+		if w.Code != 200 {
+			t.Errorf("%s = %d", c.path, w.Code)
+			continue
+		}
+		if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, c.typ) {
+			t.Errorf("%s Content-Type = %q, want %s", c.path, ct, c.typ)
+		}
+		if !strings.Contains(w.Body.String(), c.body) {
+			t.Errorf("%s body lacks %q", c.path, c.body)
+		}
+	}
+	if w := get(h, "/os/static/nope.js"); w.Code != 404 {
+		t.Errorf("missing asset = %d, want 404", w.Code)
+	}
+	if w := get(h, "/elsewhere"); w.Code != 404 {
+		t.Errorf("outside prefix = %d, want 404", w.Code)
+	}
+}
+
+// TestUINodeTests fails, never skips, without node: the injection tests live there.
+func TestUINodeTests(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatalf("node is required for the page's unit tests: %v", err)
+	}
+	// Node 22 takes a directory only as a cwd, so run from app/ (same tests as `node --test internal/ui/app/`).
+	cmd := exec.Command(node, "--test")
+	cmd.Dir = "app"
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node --test in app/ failed: %v\n%s", err, out)
+	}
+}
