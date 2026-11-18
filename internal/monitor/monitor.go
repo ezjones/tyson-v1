@@ -107,6 +107,7 @@ type Monitor struct {
 	feeds  map[string]*feedState
 	logs   map[string]*logState
 	descs  map[string]string
+	titles map[string]map[string]string // runKey -> step prefix -> resolved title
 
 	mu       sync.RWMutex // guards st and repoDirs
 	st       state
@@ -125,7 +126,7 @@ func New(roots paths.Roots, iss *issues.Cache, hcSock string) *Monitor {
 		roots: roots, iss: iss, hcSock: hcSock,
 		memo:  engine.NewScopeMemo(filepath.Join(roots.CacheDir, "scopes.json")),
 		every: 5 * time.Second, debounce: 500 * time.Millisecond, redial: time.Second,
-		feeds: map[string]*feedState{}, logs: map[string]*logState{}, descs: map[string]string{},
+		feeds: map[string]*feedState{}, logs: map[string]*logState{}, descs: map[string]string{}, titles: map[string]map[string]string{},
 		st:   state{recs: map[string]*rec{}},
 		subs: map[chan Event]struct{}{},
 	}
@@ -717,6 +718,11 @@ func (m *Monitor) Poll(ctx context.Context) error {
 		liveKeys[runKey(c)] = true
 		m.build(c, tree, now, waits[c.repoDir], nightly)
 	}
+	for k := range m.titles {
+		if !liveKeys[k] {
+			delete(m.titles, k)
+		}
+	}
 	for k := range m.feeds {
 		if !liveKeys[k[:strings.LastIndexByte(k, '|')]] {
 			delete(m.feeds, k)
@@ -863,7 +869,19 @@ func (m *Monitor) build(c *cand, tree *procscan.Tree, now time.Time, waits []str
 			if _, err := fmt.Sscanf(prefix, "step-loop "+c.run.ID+" #%d ", &n); err == nil && liveItem[n] != "" {
 				return prefix + liveItem[n], true
 			}
+			// A resolved title is final for the run; misses are not kept (the
+			// step may not have started). build runs under pollMu.
+			rk := runKey(c)
+			if t, ok := m.titles[rk][prefix]; ok {
+				return t, true
+			}
 			_, title, ok := transcript.FindPrefix(m.roots.ClaudeProjects, wd, prefix)
+			if ok {
+				if m.titles[rk] == nil {
+					m.titles[rk] = map[string]string{}
+				}
+				m.titles[rk][prefix] = title
+			}
 			return title, ok
 		}
 	}
