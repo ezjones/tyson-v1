@@ -1,0 +1,262 @@
+// TYSON//OS live adapter: the hub's /api/* (through the store) mapped onto the prototype's data objects,
+// plus the fetch policy for per-loop details, step replays and run jobs.
+// Strings pass through unchanged: escaping is the renderer's job (html.js). Nothing here builds markup.
+
+const ACTIVE = new Set(["running", "waiting", "needs-you", "crashed"]);
+const DETAIL_GAP = 2000; // at most one detail fetch per loop in this many ms
+const JOBS_GAP = 5000; // at most one jobs refetch per running run in this many ms
+const CHANGE_GAP = 250; // onChange at most once in this many ms
+const STEP_PAR = 4; // step replays in flight at once
+
+const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arr = (v) => (Array.isArray(v) ? v : []);
+const short = (r) => String(r == null ? "" : r).split("/").pop();
+const path = (id) => String(id).split("/").map(encodeURIComponent).join("/");
+
+/** /api/loops + /api/loops/{id} replies + /api/builds -> the prototype's SNAP. */
+export function snapFromAPI(loops, details, builds, at) {
+  const b = obj(builds);
+  const out = { active: arr(b.active), history: arr(b.history), runners: arr(b.runners) };
+  if (b.err !== undefined) out.err = b.err;
+  if (b.at !== undefined) out.at = b.at;
+  return { loops: arr(loops), details: details && typeof details === "object" ? details : {}, builds: out, at };
+}
+
+/** /api/board -> {at, items, statuses}; items in the prototype's compact form. */
+export function boardFromAPI(board) {
+  const b = obj(board);
+  const statuses = {};
+  let at = 0;
+  for (const x of arr(b.boards)) {
+    if (!x || typeof x !== "object") continue;
+    statuses[x.id] = arr(x.statuses);
+    if (typeof x.at === "number" && x.at > at) at = x.at;
+  }
+  const items = arr(b.items).filter((it) => it && typeof it === "object").map((it) => ({
+    r: short(it.repo), n: it.number, t: it.title, u: it.url, s: it.status, st: it.state, l: arr(it.labels),
+    cm: it.comments || 0, cr: it.created || 0, up: it.updated || 0, b: it.body || "", id: it.id, bd: it.board,
+  }));
+  return { at, items, statuses };
+}
+
+/** /api/builds/{id}/jobs -> the prototype's job list (snake_case times, step n). */
+export function jobsFromAPI(jobs) {
+  return arr(jobs).filter((j) => j && typeof j === "object").map((j) => ({
+    name: j.name, status: j.status, conclusion: j.conclusion, started_at: j.startedAt, completed_at: j.completedAt, runner: j.runner,
+    steps: arr(j.steps).filter((s) => s && typeof s === "object").map((s) => ({
+      n: s.number, name: s.name, status: s.status, conclusion: s.conclusion, started_at: s.startedAt, completed_at: s.completedAt,
+    })),
+  }));
+}
+
+/** A step replay reply -> the detail, or null when no replay is kept (a 404, or no agents and no feed). */
+export function stepEntry(resp) {
+  if (!resp || typeof resp !== "object" || Array.isArray(resp)) return null;
+  if (resp.ok === false || resp.status === 404) return null;
+  if (arr(resp.agents).length === 0 && arr(resp.feed).length === 0) return null;
+  return resp;
+}
+
+export function createLive(deps) {
+  const { store } = deps;
+  const fetchFn = deps.fetch || globalThis.fetch.bind(globalThis);
+  const setT = deps.setTimeout || globalThis.setTimeout.bind(globalThis);
+  const clearT = deps.clearTimeout || globalThis.clearTimeout.bind(globalThis);
+  const now = deps.now || Date.now;
+  const onChange = deps.onChange || (() => {});
+
+  const details = {};
+  const data = {
+    SNAP: snapFromAPI([], details, null, now()),
+    BOARD: { at: 0, items: [], statuses: {} },
+    STEPS: {},
+    JOBS: {},
+    BRAIN: null,
+    NEEDS: { loops: [], issues: [] },
+  };
+
+  // ---- onChange: kinds coalesced to one call per CHANGE_GAP ----
+  let kinds = new Set();
+  let changeTimer = null;
+  let lastChange = -Infinity;
+  function mark(kind) {
+    kinds.add(kind);
+    if (changeTimer) return;
+    const wait = Math.max(0, lastChange + CHANGE_GAP - now());
+    changeTimer = setT(() => {
+      changeTimer = null;
+      lastChange = now();
+      const k = kinds;
+      kinds = new Set();
+      onChange(k);
+    }, wait);
+  }
+
+  async function getJSON(url) {
+    const r = await fetchFn(url);
+    if (r.status === 404) return { missing: true };
+    if (!r.ok) throw new Error(url + " " + r.status);
+    return { body: await r.json() };
+  }
+
+  // ---- loop details: at most one fetch per loop per DETAIL_GAP ----
+  const lastDetail = {};
+  const detailTimer = {};
+  const detailBusy = new Set();
+  const detailAgain = new Set();
+  function wantDetail(id) {
+    if (id === undefined || id === null || id === "") return;
+    if (detailBusy.has(id)) { detailAgain.add(id); return; }
+    if (detailTimer[id]) return;
+    const wait = (lastDetail[id] === undefined ? -Infinity : lastDetail[id]) + DETAIL_GAP - now();
+    if (wait <= 0) fetchDetail(id);
+    else detailTimer[id] = setT(() => { delete detailTimer[id]; wantDetail(id); }, wait);
+  }
+  async function fetchDetail(id) {
+    lastDetail[id] = now();
+    detailBusy.add(id);
+    try {
+      const r = await getJSON("/api/loops/" + path(id));
+      if (r.body && typeof r.body === "object") { details[id] = r.body; mark("loops"); }
+    } catch (e) { /* keep the old detail; the next event tries again */ }
+    detailBusy.delete(id);
+    if (detailAgain.delete(id)) wantDetail(id);
+  }
+
+  // ---- step replays: every missing step of a loop, STEP_PAR at a time ----
+  const stepQueue = [];
+  const stepKnown = new Set(); // queued or in flight
+  let stepRunning = 0;
+  function wantStep(id, n) {
+    const l = store.state.loops.find((x) => x && x.id === id);
+    const want = new Set(arr(l && l.steps).map((s) => s && s.n));
+    if (typeof n === "number") want.add(n);
+    for (const m of want) {
+      if (typeof m !== "number" || (l && m === l.step)) continue;
+      const key = id + "\u0000" + m;
+      if (stepKnown.has(key) || (data.STEPS[id] || {})[m] !== undefined) continue;
+      stepKnown.add(key);
+      stepQueue.push({ id, n: m, key });
+    }
+    pumpSteps();
+  }
+  function pumpSteps() {
+    while (stepRunning < STEP_PAR && stepQueue.length) {
+      const job = stepQueue.shift();
+      stepRunning++;
+      fetchStep(job);
+    }
+  }
+  async function fetchStep({ id, n, key }) {
+    try {
+      const r = await getJSON("/api/loops/" + path(id) + "?step=" + n);
+      (data.STEPS[id] = data.STEPS[id] || {})[n] = r.missing ? null : stepEntry(r.body);
+      mark("steps");
+    } catch (e) { /* stays undefined: a later wantStep tries again */ }
+    stepKnown.delete(key);
+    stepRunning--;
+    pumpSteps();
+  }
+
+  // ---- run jobs: once per run; again on builds events while it runs ----
+  const jobsWanted = new Set();
+  const jobsBusy = new Set();
+  const jobsLast = {};
+  const jobsRan = new Set(); // seen running: one last fetch when it stops
+  const runState = (key) => {
+    const b = store.state.builds;
+    const r = b && [...arr(b.active), ...arr(b.history)].find((x) => x && String(x.id) === key);
+    return r ? r.state : "";
+  };
+  function wantJobs(runId) {
+    const key = String(runId);
+    if (jobsWanted.has(key)) return;
+    jobsWanted.add(key);
+    if (runState(key) === "running") jobsRan.add(key);
+    fetchJobs(key);
+  }
+  async function fetchJobs(key) {
+    if (jobsBusy.has(key)) return;
+    jobsBusy.add(key);
+    jobsLast[key] = now();
+    try {
+      const r = await getJSON("/api/builds/" + encodeURIComponent(key) + "/jobs");
+      data.JOBS[key] = r.missing ? [] : jobsFromAPI(r.body);
+      mark("jobs");
+    } catch (e) { jobsWanted.delete(key); }
+    jobsBusy.delete(key);
+  }
+  function jobsOnBuilds() {
+    for (const key of jobsWanted) {
+      if (runState(key) === "running") {
+        jobsRan.add(key);
+        if (now() - jobsLast[key] >= JOBS_GAP) fetchJobs(key);
+      } else if (jobsRan.delete(key)) {
+        fetchJobs(key);
+      }
+    }
+  }
+
+  // ---- store -> data ----
+  let seen = { loops: store.state.loops, builds: store.state.builds, board: store.state.board, needs: store.state.needs, brain: store.state.brain };
+  let seenStatus = store.status;
+  const evIds = new Set();
+
+  function onStore(state) {
+    if (state.loops !== seen.loops) {
+      seen.loops = state.loops;
+      const ids = new Set(state.loops.map((l) => l && l.id));
+      for (const id of Object.keys(details)) if (!ids.has(id)) delete details[id];
+      data.SNAP.loops = state.loops;
+      data.SNAP.at = now();
+      mark("loops");
+      for (const l of state.loops) {
+        if (l && ACTIVE.has(l.state) && (evIds.has(l.id) || lastDetail[l.id] === undefined)) wantDetail(l.id);
+      }
+    }
+    evIds.clear();
+    if (state.builds !== seen.builds) {
+      seen.builds = state.builds;
+      data.SNAP.builds = snapFromAPI([], details, state.builds, 0).builds;
+      mark("builds");
+      jobsOnBuilds();
+    }
+    if (state.board !== seen.board) {
+      seen.board = state.board;
+      Object.assign(data.BOARD, boardFromAPI(state.board));
+      mark("board");
+    }
+    if (state.needs !== seen.needs) {
+      seen.needs = state.needs;
+      const n = obj(state.needs);
+      data.NEEDS.loops = arr(n.loops);
+      data.NEEDS.issues = arr(n.issues);
+      mark("needs");
+    }
+    if (state.brain !== seen.brain) {
+      seen.brain = state.brain;
+      if (data.BRAIN && state.brain && typeof state.brain === "object") {
+        for (const k of Object.keys(data.BRAIN)) delete data.BRAIN[k];
+        Object.assign(data.BRAIN, state.brain);
+      } else data.BRAIN = state.brain || null;
+      mark("brain");
+    }
+    if (store.status !== seenStatus) {
+      seenStatus = store.status;
+      mark("status");
+    }
+  }
+
+  return {
+    data,
+    wantDetail,
+    wantStep,
+    wantJobs,
+    get status() { return store.status; },
+    start() {
+      store.subscribe(onStore);
+      store.onEvent((type, id) => { if (type === "loop" || type === "step") evIds.add(id); });
+      store.start();
+    },
+  };
+}
