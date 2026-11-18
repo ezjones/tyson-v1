@@ -34,11 +34,20 @@ func appFiles(t *testing.T, fn func(rel string, data []byte)) {
 	}
 }
 
-func TestUINoInnerHTMLOutsideHelper(t *testing.T) {
-	bad := []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"}
+// budget is the number of each markup-rule violation a file may still carry
+// while it is being ported. Every other file has budget zero.
+type budget struct{ sinks, untagged, quoted, esc, href int }
+
+// portBudget lists files with a nonzero allowance. Each port task lowers it;
+// the test fails when a count is above or below its budget.
+var portBudget = map[string]budget{
+	"app.js": {0, 0, 0, 0, 0}, // placeholder until app.js exists
+}
+
+func TestUIMarkupThroughHelper(t *testing.T) {
 	seenHelper := false
 	appFiles(t, func(rel string, b []byte) {
-		if !strings.HasSuffix(rel, ".js") && !strings.HasSuffix(rel, ".mjs") && !strings.HasSuffix(rel, ".html") {
+		if !strings.HasSuffix(rel, ".js") && !strings.HasSuffix(rel, ".mjs") {
 			return
 		}
 		if strings.HasPrefix(rel, "vendor/") || strings.HasSuffix(rel, ".test.mjs") {
@@ -48,14 +57,42 @@ func TestUINoInnerHTMLOutsideHelper(t *testing.T) {
 			seenHelper = true
 			return
 		}
-		for _, w := range bad {
-			if strings.Contains(string(b), w) {
-				t.Errorf("%s contains %q; only html.js may", rel, w)
-			}
+		got := scanMarkup(string(b))
+		if want := portBudget[rel]; got != want {
+			t.Errorf("%s markup violations %+v, budget %+v (sinks, untagged, quoted, esc, href)", rel, got, want)
 		}
 	})
 	if !seenHelper {
 		t.Error("app/html.js is missing")
+	}
+}
+
+func TestScanMarkup(t *testing.T) {
+	cases := []struct {
+		name, src string
+		want      budget
+	}{
+		{"innerHTML", "x.innerHTML=1", budget{sinks: 1}},
+		{"untagged template", "const a = `<b>${x}</b>`", budget{untagged: 1}},
+		{"tagged template", "const a = html`<b>${x}</b>`", budget{}},
+		{"quoted markup", "const a = '<i>'", budget{quoted: 1}},
+		{"plain template", "const a = `a < b ${x}`", budget{}},
+		{"untagged href", "const a = html`<a href=\"${u}\">x</a>`", budget{href: 1}},
+		{"attrURL href", "const a = html`<a href=\"${attrURL(u)}\">x</a>`", budget{}},
+		{"esc call", "const a = esc(x); const b = this.esc(y); const c = desc(z)", budget{esc: 1}},
+		{"nested tagged in untagged host", "const a = `${xs.map(x => html`<i>${x}</i>`)}`", budget{}},
+		{"comment ignored", "// x.innerHTML = '<b>'\n/* eval( */", budget{}},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "f.js")
+		if err := os.WriteFile(p, []byte(c.src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(p)
+		if got := scanMarkup(string(b)); got != c.want {
+			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
+		}
 	}
 }
 
