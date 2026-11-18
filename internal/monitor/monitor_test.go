@@ -687,3 +687,36 @@ func TestLoopNoProgressWithoutTasks(t *testing.T) {
 		t.Fatalf("loops = %+v, want one loop with no progress", loops)
 	}
 }
+
+// A step title resolved from its transcript is remembered: the transcript is
+// not searched again, so it still shows after the file is gone.
+func TestStepTitleResolvedOnce(t *testing.T) {
+	m, id := legacyRunning(t)
+	dir := m.runDir("shimmer", id)
+	m.write(filepath.Join(dir, "run.log"), startLine("shimmer", id, "canvas")+"\n")
+	m.procs(m.engineProcs("shimmer", id, "canvas", 0)[:1]...)
+	mon := New(m.roots, m.cache(nil), "")
+	if err := mon.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	item := func() string {
+		ls := mon.Snapshot()
+		if len(ls) != 1 || len(ls[0].Steps) != 1 {
+			t.Fatalf("loops = %+v", ls)
+		}
+		return ls[0].Steps[0].Item
+	}
+	if got := item(); got == "" {
+		t.Fatal("title not resolved from the transcript")
+	}
+	want := item()
+	if err := os.RemoveAll(filepath.Join(m.roots.ClaudeProjects)); err != nil {
+		t.Fatal(err)
+	}
+	if err := mon.Poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := item(); got != want {
+		t.Fatalf("item after transcript gone = %q, want %q", got, want)
+	}
+}
