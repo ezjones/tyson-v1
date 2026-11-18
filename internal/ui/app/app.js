@@ -1,6 +1,21 @@
 import * as THREE from "./vendor/three/three.module.min.js";
 import { newRenderer, track, disposeIn } from "./gl.js";
 import { reselect } from "./live.js";
+import { html, mount, mountAppend, Tpl } from "./html.js";
+import { runnerState } from "./actions.js";
+
+export const STORAGE_KEY = "tysonos10";
+export const WSN = { 1: "Home", 2: "Work", 3: "Loops", 4: "Builds", 5: "Learning" };
+export const freshWss = () => ({ 1: ["brief", "work"], 2: ["issues", "issue"], 3: ["loops", "detail"], 4: ["builds", "bdetail"], 5: ["brain"] });
+export const uplinkLink = (status) => (status === "live" ? "● stable" : "● reconnecting");
+export function uplinkRunners(runners) {
+  const on = (Array.isArray(runners) ? runners : []).filter((r) => runnerState(r) === "on").map((r) => r.name);
+  return on.length ? `${on.join(", ")} · ${on.length} runner${on.length === 1 ? "" : "s"} on` : "no runner on";
+}
+export const introSub = (c) => (c ? `ONLINE · ${c.running} LOOPS · ${c.need} NEED YOU` : "ONLINE");
+export const needText = (n) => `${n} need you`;
+export const olderText = (n) => `${n} older than 5 days`;
+export const clockText = (d) => [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 
 export function start(data, live) {
 const SNAP = data.SNAP, BOARD = data.BOARD, STEPS = data.STEPS, JOBS = data.JOBS, BRAIN = data.BRAIN, NEEDS = data.NEEDS;
@@ -11,26 +26,26 @@ const HAS3=typeof THREE!=='undefined';
 const SK=new WeakMap(),CAMS={}; /* SK: the input key a 3D canvas was built from; CAMS: the world's camera, kept across rebuilds */
 
 /* our mark: three arcs of a loop */
-const MARK=(s,sw=2.2)=>`<svg width="${s}" height="${s}" viewBox="0 0 40 40" fill="none" stroke="#d7e4e7" stroke-width="${sw}" stroke-linecap="round" aria-hidden="true"><g style="transform-origin:20px 20px;animation:spin 14s linear infinite"><path d="M20 4a16 16 0 0 1 13.9 8"/><path d="M35.6 24A16 16 0 0 1 24 35.4"/><path d="M16 35.4A16 16 0 0 1 4.4 24"/></g><circle cx="20" cy="20" r="3" fill="#a8efdf" stroke="none"/></svg>`;
-$('#mark').innerHTML=MARK(26);$('#mark-big').innerHTML=MARK(78,1.6);
+const MARK=(s,sw=2.2)=>html`<svg width="${s}" height="${s}" viewBox="0 0 40 40" fill="none" stroke="#d7e4e7" stroke-width="${sw}" stroke-linecap="round" aria-hidden="true"><g style="transform-origin:20px 20px;animation:spin 14s linear infinite"><path d="M20 4a16 16 0 0 1 13.9 8"/><path d="M35.6 24A16 16 0 0 1 24 35.4"/><path d="M16 35.4A16 16 0 0 1 4.4 24"/></g><circle cx="20" cy="20" r="3" fill="#a8efdf" stroke="none"/></svg>`;
+mount($('#mark'),MARK(26));mount($('#mark-big'),MARK(78,1.6));
 
 const GL={
- orbit:'<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity=".25"/><circle class="spinr" cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width=".9" stroke-dasharray="1.5 2.5"/><g class="spin"><circle cx="12" cy="2.5" r="1.7" fill="currentColor"/></g><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
- sweep:'<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity=".35"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-opacity=".2"/><g class="spin"><path d="M12 12 12 2.5A9.5 9.5 0 0 1 20.2 7.2Z" fill="currentColor" fill-opacity=".3"/><line x1="12" y1="12" x2="12" y2="2.5" stroke="currentColor"/></g><circle class="blip" cx="16.5" cy="8" r="1" fill="currentColor"/>',
- pulse:'<circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle class="ring" cx="12" cy="12" r="2.6" fill="none" stroke="currentColor"/><circle class="ring r2" cx="12" cy="12" r="2.6" fill="none" stroke="currentColor"/>',
- drift:'<circle class="d" cx="5" cy="12" r="1.4" fill="currentColor"/><circle class="d d2" cx="12" cy="12" r="1.4" fill="currentColor"/><circle class="d d3" cx="19" cy="12" r="1.4" fill="currentColor"/>',
- glitch:'<path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor"/><path class="g2" d="M21 12a9 9 0 0 1-6 8.5" fill="none" stroke="currentColor"/><path d="M9 20.5A9 9 0 0 1 3 12" fill="none" stroke="currentColor"/><path class="g2" d="M3 12a9 9 0 0 1 5-8" fill="none" stroke="currentColor"/><path d="M12 8v5M12 15.6v.4" stroke="currentColor" stroke-width="1.4"/>',
- stack:'<rect class="b" x="4" y="16" width="16" height="2" fill="currentColor"/><rect class="b b2" x="4" y="11" width="16" height="2" fill="currentColor"/><rect class="b b3" x="4" y="6" width="16" height="2" fill="currentColor"/>',
- synapse:'<g stroke="currentColor" stroke-width=".8" stroke-opacity=".3" fill="none"><path d="M4 8 10 4 18 6 21 13 15 19 7 18 4 8M10 4 12 12 18 6M12 12 21 13M12 12 7 18M4 8 12 12 15 19"/></g><g stroke="currentColor" stroke-width="1.1" fill="none"><path class="syn" d="M4 8 12 12 21 13"/><path class="syn s2" d="M10 4 12 12 15 19"/><path class="syn s3" d="M18 6 12 12 7 18"/></g><g fill="currentColor"><circle class="nd" cx="4" cy="8" r="1.3"/><circle class="nd n2" cx="10" cy="4" r="1.3"/><circle class="nd n3" cx="18" cy="6" r="1.3"/><circle class="nd" cx="21" cy="13" r="1.3"/><circle class="nd n2" cx="15" cy="19" r="1.3"/><circle class="nd n3" cx="7" cy="18" r="1.3"/><circle cx="12" cy="12" r="1.8"/></g>',
- scan:'<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" stroke-opacity=".6"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor"/><line class="scanl" x1="3.5" x2="20.5" y1="12" y2="12" stroke="currentColor"/>',
- nodes:'<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity=".2"/><g class="spin" style="animation-duration:5s"><path d="M12 3 19.8 16.5 4.2 16.5Z" fill="none" stroke="currentColor" stroke-opacity=".5"/><circle cx="12" cy="3" r="1.8" fill="currentColor"/><circle cx="19.8" cy="16.5" r="1.8" fill="currentColor"/><circle cx="4.2" cy="16.5" r="1.8" fill="currentColor"/></g><circle cx="12" cy="12" r="1.4" fill="currentColor"/>',
- hourglass:'<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9" fill="none" stroke="currentColor" stroke-opacity=".75"/><rect class="sandt" x="9" y="5" width="6" height="3" fill="currentColor"/><rect class="sandb" x="9" y="16" width="6" height="3" fill="currentColor"/><line class="sandf" x1="12" y1="10" x2="12" y2="15.5" stroke="currentColor" stroke-dasharray="1 2"/>',
- land:'<circle cx="6" cy="5" r="2" fill="none" stroke="currentColor"/><circle cx="6" cy="19" r="2" fill="none" stroke="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path d="M6 7v10" stroke="currentColor"/><path class="landp" d="M6 8c0 5 9 2 10 4" fill="none" stroke="currentColor" stroke-dasharray="16"/>',
- stop:'<rect x="6" y="6" width="12" height="12" fill="none" stroke="currentColor" stroke-opacity=".8"/><rect x="9" y="9" width="6" height="6" fill="currentColor" fill-opacity=".35"/>',
- check:'<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity=".4"/><path d="M8 12.5 11 15.5 16.5 9" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+ orbit:html`<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity=".25"/><circle class="spinr" cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width=".9" stroke-dasharray="1.5 2.5"/><g class="spin"><circle cx="12" cy="2.5" r="1.7" fill="currentColor"/></g><circle cx="12" cy="12" r="1.3" fill="currentColor"/>`,
+ sweep:html`<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity=".35"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-opacity=".2"/><g class="spin"><path d="M12 12 12 2.5A9.5 9.5 0 0 1 20.2 7.2Z" fill="currentColor" fill-opacity=".3"/><line x1="12" y1="12" x2="12" y2="2.5" stroke="currentColor"/></g><circle class="blip" cx="16.5" cy="8" r="1" fill="currentColor"/>`,
+ pulse:html`<circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle class="ring" cx="12" cy="12" r="2.6" fill="none" stroke="currentColor"/><circle class="ring r2" cx="12" cy="12" r="2.6" fill="none" stroke="currentColor"/>`,
+ drift:html`<circle class="d" cx="5" cy="12" r="1.4" fill="currentColor"/><circle class="d d2" cx="12" cy="12" r="1.4" fill="currentColor"/><circle class="d d3" cx="19" cy="12" r="1.4" fill="currentColor"/>`,
+ glitch:html`<path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor"/><path class="g2" d="M21 12a9 9 0 0 1-6 8.5" fill="none" stroke="currentColor"/><path d="M9 20.5A9 9 0 0 1 3 12" fill="none" stroke="currentColor"/><path class="g2" d="M3 12a9 9 0 0 1 5-8" fill="none" stroke="currentColor"/><path d="M12 8v5M12 15.6v.4" stroke="currentColor" stroke-width="1.4"/>`,
+ stack:html`<rect class="b" x="4" y="16" width="16" height="2" fill="currentColor"/><rect class="b b2" x="4" y="11" width="16" height="2" fill="currentColor"/><rect class="b b3" x="4" y="6" width="16" height="2" fill="currentColor"/>`,
+ synapse:html`<g stroke="currentColor" stroke-width=".8" stroke-opacity=".3" fill="none"><path d="M4 8 10 4 18 6 21 13 15 19 7 18 4 8M10 4 12 12 18 6M12 12 21 13M12 12 7 18M4 8 12 12 15 19"/></g><g stroke="currentColor" stroke-width="1.1" fill="none"><path class="syn" d="M4 8 12 12 21 13"/><path class="syn s2" d="M10 4 12 12 15 19"/><path class="syn s3" d="M18 6 12 12 7 18"/></g><g fill="currentColor"><circle class="nd" cx="4" cy="8" r="1.3"/><circle class="nd n2" cx="10" cy="4" r="1.3"/><circle class="nd n3" cx="18" cy="6" r="1.3"/><circle class="nd" cx="21" cy="13" r="1.3"/><circle class="nd n2" cx="15" cy="19" r="1.3"/><circle class="nd n3" cx="7" cy="18" r="1.3"/><circle cx="12" cy="12" r="1.8"/></g>`,
+ scan:html`<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" stroke-opacity=".6"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor"/><line class="scanl" x1="3.5" x2="20.5" y1="12" y2="12" stroke="currentColor"/>`,
+ nodes:html`<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity=".2"/><g class="spin" style="animation-duration:5s"><path d="M12 3 19.8 16.5 4.2 16.5Z" fill="none" stroke="currentColor" stroke-opacity=".5"/><circle cx="12" cy="3" r="1.8" fill="currentColor"/><circle cx="19.8" cy="16.5" r="1.8" fill="currentColor"/><circle cx="4.2" cy="16.5" r="1.8" fill="currentColor"/></g><circle cx="12" cy="12" r="1.4" fill="currentColor"/>`,
+ hourglass:html`<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9" fill="none" stroke="currentColor" stroke-opacity=".75"/><rect class="sandt" x="9" y="5" width="6" height="3" fill="currentColor"/><rect class="sandb" x="9" y="16" width="6" height="3" fill="currentColor"/><line class="sandf" x1="12" y1="10" x2="12" y2="15.5" stroke="currentColor" stroke-dasharray="1 2"/>`,
+ land:html`<circle cx="6" cy="5" r="2" fill="none" stroke="currentColor"/><circle cx="6" cy="19" r="2" fill="none" stroke="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path d="M6 7v10" stroke="currentColor"/><path class="landp" d="M6 8c0 5 9 2 10 4" fill="none" stroke="currentColor" stroke-dasharray="16"/>`,
+ stop:html`<rect x="6" y="6" width="12" height="12" fill="none" stroke="currentColor" stroke-opacity=".8"/><rect x="9" y="9" width="6" height="6" fill="currentColor" fill-opacity=".35"/>`,
+ check:html`<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity=".4"/><path d="M8 12.5 11 15.5 16.5 9" fill="none" stroke="currentColor" stroke-width="1.3"/>`,
 };
-const g=(k,c='currentColor',s=18)=>`<svg class="ai ${k==='glitch'?'glitch':''}" style="--s:${s}px;color:${c}" viewBox="0 0 24 24" aria-hidden="true">${GL[k]}</svg>`;
-const meter=(id,p)=>{$(id).innerHTML=Array.from({length:10},(_,i)=>`<i class="${i<Math.round(p/10)?'on':''}"></i>`).join('')};
+const g=(k,c='currentColor',s=18)=>html`<svg class="ai ${k==='glitch'?'glitch':''}" style="--s:${s}px;color:${c}" viewBox="0 0 24 24" aria-hidden="true">${GL[k]}</svg>`;
+const meter=(id,p)=>{mount($(id),html`${Array.from({length:10},(_,i)=>html`<i class="${i<Math.round(p/10)?'on':''}"></i>`)}`)};
 
 
 const S=SNAP||{loops:[],details:{},builds:{active:[],history:[],runners:[]},at:Date.now()};
@@ -48,7 +63,7 @@ const shortWf=w=>(w||'').replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g,'$1');
 const shortModel=m=>(m||'').replace('claude-','').replace(/-\d.*$/,'');
 const words=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight'][n]||String(n);
 /* the load-time constants of the prototype, recomputed by derive() at start and on each redraw */
-let RUN=[],IDLE=[],LAND=[],STOP=[],BALL=[],ORG={},LANES=[],BD=[],BRIEF_HTML='',BRIEF='',NAV=[];
+let NEED=0,OLD=0,RUN=[],IDLE=[],LAND=[],STOP=[],BALL=[],ORG={},LANES=[],BD=[],BRIEF_HTML='',BRIEF='',NAV=[];
 let SEL=0,BSEL=0,STEPSEL=null,ISEL=-1;
 /* selection is kept by id so a reorder or a refetch keeps what was picked: loop id, run id, board+"/"+item id */
 let SELID=null,BSELID=null,ISELID=null;
@@ -73,7 +88,7 @@ const PROPS=[
 
 /* ── renderers ── */
 const R={};
-R.brief=()=>`<div class="now"><div class="feed world" id="worldf"><canvas id="world" aria-label="3D view of every repo, loop and build; drag to rotate, scroll to zoom"></canvas><div class="fstat" id="fstat"></div><span class="tag">FLEET · LIVE</span><span class="tag2" id="fc">10:19:00</span></div>
+R.brief=()=>`<div class="now"><div class="feed world" id="worldf"><canvas id="world" aria-label="3D view of every repo, loop and build; drag to rotate, scroll to zoom"></canvas><div class="fstat" id="fstat"></div><span class="tag">FLEET · LIVE</span><span class="tag2" id="fc">${clockText(new Date())}</span></div>
 <div id="needsw" style="display:contents"><span hidden></span>${H('Needs you',13)}${R.needs(3)}</div></div>`;
 R.work=()=>{
  const said=l=>{const f=((S.details[l.id]||{}).feed||[]).filter(x=>x[2]==='say');return f.length?f[f.length-1][3]:''};
@@ -384,12 +399,12 @@ const APPS={
  detail:{t:"Loop",w:700,h:700,c:"detail",s:"",gl:["nodes",ROLEC.coordinator]},
  builds:{t:"Builds",w:760,h:460,c:`${(S.builds.active||[]).length} running`,s:`${BALL.filter(b=>b.state==='failed').length} red in history`,gl:["stack",BC.running]},
  bdetail:{t:"Build",w:620,h:560,c:"detail",s:""},
- issues:{t:"Backlog",w:760,h:700,c:"board",s:""},
+ issues:{t:"Work",w:760,h:700,c:"board",s:""},
  issue:{t:"Issue",w:620,h:700,c:"detail",s:""},
  brief:{t:"Now",w:680,h:780,c:"fleet",s:"needs you",gl:["pulse","var(--mint)"]},
  work:{t:"Loops · Builds",w:680,h:780,c:"live",s:"",gl:["orbit","var(--mint)"]},
- needs:{t:"Needs you",w:380,h:700,c:"13",s:"3 older than 5 days",hot:1,gl:["pulse","var(--orange)"]},
- brain:{t:"Brain",w:1000,h:780,c:"3 to approve",s:"thinking about shimmer",gl:["synapse","var(--mint)"]},
+ needs:{t:"Needs you",w:380,h:700,c:"0",s:olderText(0),hot:1,gl:["pulse","var(--orange)"]},
+ brain:{t:"Learning",w:1000,h:780,c:"nothing to approve",s:"no grade yet · report · learnings",gl:["synapse","var(--mint)"]},
  report:{t:"Report",w:1000,h:780,c:"B+",s:"fast week, costly reviews"},
 };
 const ORDER=["brief","work","needs","loops","detail","builds","bdetail","issues","issue","brain"];
@@ -410,28 +425,35 @@ function derive(){
  ISEL=reselect(BD.map(bdId),ISELID,-1);ISELID=BD[ISEL]?bdId(BD[ISEL]):null;
  APPS.loops.c=`${RUN.length} running`;APPS.loops.s=`${IDLE.length} idle · ${LAND.length} to land`;
  APPS.builds.c=`${(S.builds.active||[]).length} running`;APPS.builds.s=`${BALL.filter(b=>b.state==='failed').length} red in history`;
+ NEED=(NEEDS.loops||[]).length+(NEEDS.issues||[]).length;
+ const cut=S.at-5*864e5;
+ OLD=(NEEDS.loops||[]).filter(n=>n.since&&n.since<cut).length+(NEEDS.issues||[]).filter(n=>Date.parse(n.updatedAt)<cut).length;
+ APPS.needs.c=String(NEED);APPS.needs.s=olderText(OLD);
  NAV=[
- {ws:1,t:"Home",c:"13 need you",s:"loops · builds",gl:["pulse","var(--orange)"],hot:1},
- {ws:2,t:"Loops",c:`${RUN.length} running`,s:`${IDLE.length} idle · ${LAND.length} to land`,gl:["orbit",ROLEC.implementer]},
- {ws:3,t:"Builds",c:`${(S.builds.active||[]).length} running`,s:`${BALL.filter(b=>b.state==='failed').length} red in history`,gl:["stack",BC.running]},
- {ws:4,t:"Backlog",c:`${BD.filter(x=>stOf(x)==="Triage").length} new`,s:`${BD.filter(x=>x.s==='Ready').length} ready · ${BD.filter(x=>x.st==='OPEN').length} open`,gl:["nodes","var(--lime)"],hot:BD.some(x=>stOf(x)==='Triage')},
- {ws:5,t:"Brain",c:"3 to approve",s:"B+ · report · learnings",gl:["synapse","var(--mint)"]}];
+ {ws:1,t:"Home",c:needText(NEED),s:"loops · builds",gl:["pulse","var(--orange)"],hot:NEED>0},
+ {ws:2,t:"Work",c:"no triage yet",s:`${BD.filter(x=>x.s==='Ready').length} ready · ${BD.filter(x=>x.st==='OPEN').length} open`,gl:["nodes","var(--lime)"]},
+ {ws:3,t:"Loops",c:`${RUN.length} running`,s:`${IDLE.length} idle · ${LAND.length} to land`,gl:["orbit",ROLEC.implementer]},
+ {ws:4,t:"Builds",c:`${(S.builds.active||[]).length} running`,s:`${BALL.filter(b=>b.state==='failed').length} red in history`,gl:["stack",BC.running]},
+ {ws:5,t:"Learning",c:"nothing to approve",s:"no grade yet · report · learnings",gl:["synapse","var(--mint)"]}];
+ const sub=document.querySelector('#intro .sub');if(sub)sub.textContent=introSub(!live||live.loaded?{running:RUN.length,need:NEED}:null);
 }
 derive();
 const titleOf=k=>k==='detail'&&S.loops[SEL]?S.loops[SEL].repo+' · '+scopeOf(S.loops[SEL]):k==='bdetail'&&BALL[BSEL]?BALL[BSEL].repo+' · '+shortWf(BALL[BSEL].workflow):k==='issue'&&BD[ISEL]?BD[ISEL].r+' #'+BD[ISEL].n:APPS[k].t;
 let Z=10,state={},focusK=null;
-const desk=$('#desk'),G=12,WSN={1:'Home',2:'Loops',3:'Builds',4:'Backlog',5:'Brain'};
+const desk=$('#desk'),G=12;
 const gut=document.createElement('div');gut.className='gutter';desk.appendChild(gut);
 function floatDefaults(){const o={};ORDER.forEach((k,i)=>{o[k]={x:16+i*40,y:16+i*30,w:APPS[k].w,h:Math.min(APPS[k].h,desk.clientHeight-40),open:i<2?1:0}});return o}
-const fresh=()=>({mode:'tile',layout:'dwindle',ratio:.5,ws:1,full:null,wss:{1:['brief','work'],2:['loops','detail'],3:['builds','bdetail'],4:['issues','issue'],5:['brain']},apps:floatDefaults()});
-try{const s=JSON.parse(localStorage.getItem('tysonos9')||'null');state=(s&&s.apps&&s.wss)?s:fresh()}catch(e){state=fresh()}
-const save=()=>{try{localStorage.setItem('tysonos9',JSON.stringify(state))}catch(e){}};
+const fresh=()=>({mode:'tile',layout:'dwindle',ratio:.5,ws:1,full:null,wss:freshWss(),apps:floatDefaults()});
+try{const s=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');state=(s&&s.apps&&s.wss)?s:fresh()}catch(e){state=fresh()}
+const save=()=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){}};
 const wsOf=k=>+(Object.keys(state.wss).find(w=>state.wss[w].includes(k))||0);
 const visible=()=>state.mode==='tile'?state.wss[state.ws]:ORDER.filter(k=>state.apps[k].open);
+const DIAL=html`<svg class="dial" viewBox="0 0 24 24" aria-hidden="true"><g class="r1"><circle cx="12" cy="12" r="10.5" fill="none" stroke="#a9c8d0" stroke-opacity=".5" stroke-dasharray="1 3.1"/></g><g class="r2"><path d="M12 4.5A7.5 7.5 0 0 1 19.5 12" fill="none" stroke="#a8efdf"/><path d="M12 19.5A7.5 7.5 0 0 1 4.5 12" fill="none" stroke="#a8efdf" stroke-opacity=".5"/></g><circle cx="12" cy="12" r="1.6" fill="#e3f1a6"/></svg>`;
 function win(k){
  let e=document.getElementById('w-'+k);if(e)return e;
  e=document.createElement('section');e.className='win';e.id='w-'+k;e.setAttribute('aria-label',titleOf(k));e.style.display='none';
- e.style.setProperty('--sd',(-Math.random()*11).toFixed(1)+'s');e.innerHTML=`<span class="sweep"></span><span class="cd a"></span><span class="cd b"></span><span class="cd c"></span><span class="cd d"></span><div class="tb"><span class="nm">${esc(titleOf(k))}</span><span class="pill">${APPS[k].c}</span><svg class="dial" viewBox="0 0 24 24" aria-hidden="true"><g class="r1"><circle cx="12" cy="12" r="10.5" fill="none" stroke="#a9c8d0" stroke-opacity=".5" stroke-dasharray="1 3.1"/></g><g class="r2"><path d="M12 4.5A7.5 7.5 0 0 1 19.5 12" fill="none" stroke="#a8efdf"/><path d="M12 19.5A7.5 7.5 0 0 1 4.5 12" fill="none" stroke="#a8efdf" stroke-opacity=".5"/></g><circle cx="12" cy="12" r="1.6" fill="#e3f1a6"/></svg><span class="ctl"><button data-min="${k}" aria-label="Minimize">–</button><button class="mx" data-max="${k}" aria-label="Fill the screen">□</button><button data-close="${k}" aria-label="Close">×</button></span></div><div class="wb">${R[k]()}</div>`;
+ e.style.setProperty('--sd',(-Math.random()*11).toFixed(1)+'s');mount(e,html`<span class="sweep"></span><span class="cd a"></span><span class="cd b"></span><span class="cd c"></span><span class="cd d"></span><div class="tb"><span class="nm">${titleOf(k)}</span><span class="pill">${APPS[k].c}</span>${DIAL}<span class="ctl"><button data-min="${k}" aria-label="Minimize">–</button><button class="mx" data-max="${k}" aria-label="Fill the screen">□</button><button data-close="${k}" aria-label="Close">×</button></span></div><div class="wb"></div>`);
+ e.querySelector('.wb').innerHTML=R[k]();
  desk.appendChild(e);
  new ResizeObserver(()=>{if(state.mode==='float'&&e.style.display!=='none'&&e.offsetWidth){const a=state.apps[k];a.w=e.offsetWidth;a.h=e.offsetHeight;save()}}).observe(e);
  drag(e,k);e.addEventListener('pointerdown',()=>focus(e));
@@ -478,12 +500,12 @@ function liveBar(){const el=$('#live');if(!el)return;
 function bar(){
  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.mode===state.mode));
  document.querySelectorAll('#lay button').forEach(b=>b.classList.toggle('on',b.dataset.lay===state.layout));
- const wsb=$('#wsb');if(wsb)wsb.innerHTML=Object.keys(WSN).map(w=>`<button data-ws="${w}" class="${+w===state.ws?'on':''}">${WSN[w]}<i>${w}</i></button>`).join('');
+ const wsb=$('#wsb');if(wsb)mount(wsb,html`${Object.keys(WSN).map(w=>html`<button data-ws="${w}" class="${+w===state.ws?'on':''}">${WSN[w]}<i>${w}</i></button>`)}`);
 }
 function dock(){const keep=document.getElementById('sidehead');
  const on=n=>state.mode==='tile'?state.ws===n:state.wss[n].some(k=>state.apps[k].open);
- const item=a=>{return `<button class="nv ${on(a.ws)?'open':''}" data-ws="${a.ws}"><span class="l"><span class="ix">0${a.ws}</span>${a.t}</span><span class="c">${a.gl?g(a.gl[0],a.gl[1],14):''}${a.c}</span><span class="s ${a.hot?'hot':''}">${a.s}</span></button>`};
- $('#dock').innerHTML=`<div class="nvh"><span class="lab">Tyson</span></div>${NAV.map(item).join('')}<div class="nvfoot"><div class="vctl"><span class="segc" id="mode"><button data-mode="tile">Tile</button><button data-mode="float">Float</button></span><button class="setb" data-act="settings">Settings</button></div></div><button class="agentcard" data-act="chat" aria-label="Talk to tyson"><canvas id="sidehead" aria-hidden="true"></canvas><span class="ac1">TYSON</span><span class="ac2">● online · ask me anything</span></button><div class="uplink"><span>uplink <b>● stable</b></span><span class="bars">${Array.from({length:18},(_,i)=>`<i style="height:${4+((i*7)%7)}px;animation-delay:${(i*.11).toFixed(2)}s"></i>`).join('')}</span><span>runner2 · 1 runner on</span></div>`;
+ const item=a=>html`<button class="nv ${on(a.ws)?'open':''}" data-ws="${a.ws}"><span class="l"><span class="ix">0${a.ws}</span>${a.t}</span><span class="c">${a.gl?g(a.gl[0],a.gl[1],14):''}${a.c}</span><span class="s ${a.hot?'hot':''}">${a.s}</span></button>`;
+ mount($('#dock'),html`<div class="nvh"><span class="lab">Tyson</span></div>${NAV.map(item)}<div class="nvfoot"><div class="vctl"><span class="segc" id="mode"><button data-mode="tile">Tile</button><button data-mode="float">Float</button></span><button class="setb" data-act="settings">Settings</button></div></div><button class="agentcard" data-act="chat" aria-label="Talk to tyson"><canvas id="sidehead" aria-hidden="true"></canvas><span class="ac1">TYSON</span><span class="ac2">● online · chat comes with #51</span></button><div class="uplink"><span>uplink <b>${uplinkLink(live?live.status:"live")}</b></span><span class="bars">${Array.from({length:18},(_,i)=>html`<i style="height:${4+((i*7)%7)}px;animation-delay:${(i*.11).toFixed(2)}s"></i>`)}</span><span>${uplinkRunners(S.builds.runners)}</span></div>`);
  const nh=document.getElementById('sidehead');if(keep&&nh){nh.replaceWith(keep)}else if(nh)headScene(nh,{small:true});
 }
 function open(k){const src=lastEl;if(state.mode==='tile'){const w=wsOf(k);if(w&&w!==state.ws){switchWs(w,()=>focus(win(k)));return}if(!w)state.wss[state.ws].push(k);state.full=null}else state.apps[k].open=1;render();const e=win(k);focus(e);if(src)requestAnimationFrame(()=>reveal(e,src,APPS[k].t))}
@@ -516,24 +538,24 @@ function arrange(){if(state.mode==='tile'){state.ratio=.5;state.full=null}else{c
 addEventListener('resize',()=>{if(state.mode==='tile')tile()});
 
 /* ── speech: typed, waveform, optional voice ── */
-setInterval(()=>{const bars=document.querySelectorAll('#wave i');if(!bars.length)return;amp=speaking?Math.random()*.9+.1:amp*.6;bars.forEach((b,i)=>{const v=speaking?Math.abs(Math.sin(i*.6+Date.now()/90))*Math.random()*30+2:2;b.style.height=v+'px';b.classList.toggle('o',speaking&&v>26)})},90);
 function typeInto(id,html,ms,onEnd){const parts=html.split(/(<[^>]+>)/);let out='',pi=0,ci=0;
  const tick=()=>{const s=document.getElementById(id);if(!s){onEnd&&onEnd();return}if(pi>=parts.length){s.innerHTML=out+'<span class="cur"></span>';onEnd&&onEnd();return}
   const p=parts[pi];if(p.startsWith('<')){out+=p;pi++}else{out+=p[ci++]||'';if(ci>=p.length){pi++;ci=0}}
   s.innerHTML=out+'<span class="cur"></span>';setTimeout(tick,RM?0:ms)};setTimeout(tick,RM?0:800)}
-function speakText(html,id){speaking=true;typeInto(id,html,28,()=>{speaking=false})}
 function type(id,msg){typeInto(id,msg,22)}
-function voice(){try{const u=new SpeechSynthesisUtterance(BRIEF);u.rate=1.02;u.pitch=.9;u.onstart=()=>{speaking=true};u.onend=()=>{speaking=false};speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){toast('Voice','This viewer has no speech; the brief stays as text.',null,1)}}
+
 
 /* ── modal + toasts ── */
 let lastEl=null;
-function modal(m){const md=$('#modal');md.innerHTML=`<span class="cd a"></span><span class="cd b"></span><span class="cd c"></span><span class="cd d"></span><div class="tb" style="cursor:default"><span class="nm">${m.title}</span>${m.ex?`<span class="pill">${m.ex}</span>`:''}<span class="ctl"><button data-mclose="1" aria-label="Close">×</button></span></div><div class="mb">${m.body}</div>`;$('#scrim').classList.add('on');md._src=lastEl;
+function modal(m){const md=$('#modal');mount(md,html`<span class="cd a"></span><span class="cd b"></span><span class="cd c"></span><span class="cd d"></span><div class="tb" style="cursor:default"><span class="nm">${m.title}</span>${m.ex?html`<span class="pill">${m.ex}</span>`:''}<span class="ctl"><button data-mclose="1" aria-label="Close">×</button></span></div><div class="mb"></div>`);
+ if(m.body instanceof Tpl)mount(md.querySelector('.mb'),m.body);else md.querySelector('.mb').innerHTML=m.body;
+ $('#scrim').classList.add('on');md._src=lastEl;
  reveal(md,lastEl,m.title);md.querySelector('[data-mclose]').focus()}
 function mclose(){const md=$('#modal');if(!$('#scrim').classList.contains('on'))return;const a=md.getBoundingClientRect(),src=md._src;$('#scrim').classList.remove('on');if(src&&src.isConnected)morph(a,src.getBoundingClientRect(),{dur:360})}
 function needModal(group,i){const map={"Decide":Q.decide,"Check it works":Q.check,"Ready to land":Q.land};const q=map[group][i];const land=group==="Ready to land";
  modal({title:group,ex:q[1],body:`<h2>${esc(q[0])}</h2><dl class="kv"><dt>where</dt><dd>${esc(q[1])}</dd><dt>waiting</dt><dd>${q[2]}</dd><dt>blocks</dt><dd>${land?'nothing; the branch is done':'the loop moves past it; its task waits'}</dd></dl><p>${land?'Read the diff, then land it. Tyson never merges on its own.':'Answer on the issue, then resume it. The loop picks it up within 10 seconds.'}</p><div class="acts">${land?'<button class="btn solid">Review the diff</button><button class="btn">Land</button>':'<a class="btn solid" href="https://github.com/" style="text-decoration:none">Open the issue</a><button class="btn">Resume</button>'}<button class="btn ghost" data-mclose="1">Later</button></div>`})}
 function propModal(i){const p=PROPS[i];modal({title:"Brain · "+p.k,ex:p.c,body:`<h2>${p.t}</h2><p style="color:var(--text)">${p.r}</p>${H('The steps behind it')}<div style="display:flex;flex-wrap:wrap;gap:6px">${p.ev.map(e=>`<span class="pill">${e}</span>`).join('')}</div>${H('The change')}<p style="color:var(--text)">${p.ch}</p><div class="acts"><button class="btn solid" data-act="approve">Approve · file the issue</button><button class="btn ghost" data-mclose="1">Not now</button></div>`})}
-function toast(t,p,acts,ok){const d=document.createElement('div');d.className='toast'+(ok?' ok':'');d.innerHTML=`<button class="x" aria-label="Dismiss">×</button><span class="pill ${ok?'':'r'}">${t}</span><p>${p}</p>${acts?`<div style="display:flex;gap:8px">${acts}</div>`:''}`;$('#toasts').appendChild(d);d.querySelector('.x').onclick=()=>d.remove();if(ok)setTimeout(()=>d.remove(),4000)}
+function toast(t,p,ok){const d=document.createElement('div');d.className='toast'+(ok?' ok':'');mount(d,html`<button class="x" aria-label="Dismiss">×</button><span class="pill ${ok?'':'r'}">${t}</span><p>${p}</p>`);$('#toasts').appendChild(d);d.querySelector('.x').onclick=()=>d.remove();if(ok)setTimeout(()=>d.remove(),4000)}
 /* film-style alert: the breaker */
 function alertHTML(compact){const p=n=>String(n).padStart(2,'0'),d=new Date(S.at);const ts=`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
  return `<div class="alrt ${compact?'cmp':''}" role="alert"><span class="hz"></span><span class="aswp"></span>
@@ -542,15 +564,13 @@ function alertHTML(compact){const p=n=>String(n).padStart(2,'0'),d=new Date(S.at
  <p class="abody">2 of the last 4 full gates failed on the same test, twemoji-looks on sparse fonts. Landings stay held until you resume or #845 lands.</p>
  ${compact?'':`<div class="adata"><span><b>2/4</b><i>full gates red</i></span><span><b>#845</b><i>the same test</i></span><span><b>4</b><i>landings held</i></span></div>`}
  <div class="aacts"><button class="abtn pri" data-act="resume">Resume</button><button class="abtn" data-act="runs">See the runs</button>${compact?'<button class="abtn x" aria-label="Dismiss">Dismiss</button>':''}</div></div>`}
-const breakerToast=()=>{const d=document.createElement('div');d.className='toast alrtw';d.innerHTML=alertHTML(true);$('#toasts').appendChild(d);d.querySelector('.abtn.x').onclick=()=>d.remove()};
-const breakerToastOld=()=>toast('Breaker','Shimmer landings are held: 2 of the last 4 full gates failed on the same test.','<button class="btn o" data-act="resume">Resume</button><button class="btn ghost" data-act="runs">See the runs</button>');
 
 /* ── events ── */
 document.addEventListener('click',e=>{
  if(e.target.closest('a[href]'))return;const t=e.target.closest('button,[data-lane],[data-loop],[data-build],[data-bcard],[data-iss],[data-learn],[data-sgo],#intro');if(!t)return;lastEl=t.closest('.q,.lrow,.brow,.irow,.lrn,.nl,.nb,.nv,.prop,.crit,.fd,.agentcard,.btn,button')||t;
  if(t.id==='intro')return hideIntro();
  if(t.dataset.dk){const k=t.dataset.dk;const el=document.getElementById('w-'+k);(el&&el.style.display!=='none')?focus(el):open(k)}
- else if(t.dataset.home){closeChat();mclose();if(state.mode==='tile')switchWs(1);else{const e=document.getElementById('w-brief');e&&e.style.display!=='none'?focus(e):open('brief')}}
+ else if(t.dataset.home){mclose();if(state.mode==='tile')switchWs(1);else{const e=document.getElementById('w-brief');e&&e.style.display!=='none'?focus(e):open('brief')}}
  else if(t.dataset.tile)arrange();
  else if(t.dataset.iso){isoView&&isoView(t.dataset.iso)}
  else if(t.dataset.repm)setRepm(t.dataset.repm);
@@ -566,7 +586,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.bst){BF.st=t.dataset.bst;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.brepo){BF.repo=t.dataset.brepo;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.iss!==undefined)selectIssue(+t.dataset.iss,t);
- else if(t.dataset.bmove){const x=BD[ISEL];if(x){const to=t.dataset.bmove;x.s=to;if(to==='Done')x.st='CLOSED';if(to!=='Backlog'&&!x.l.length)x.l=['sorted'];toast('Moved',`${esc(x.r)} #${x.n} → ${to}. On the real board this writes the Status field.`,null,1);ISEL=-1;ISELID=null;rerender('issues');refreshIssue();dock()}}
+ else if(t.dataset.bmove){const x=BD[ISEL];if(x){const to=t.dataset.bmove;x.s=to;if(to==='Done')x.st='CLOSED';if(to!=='Backlog'&&!x.l.length)x.l=['sorted'];toast('Moved',`${x.r} #${x.n} → ${to}. On the real board this writes the Status field.`,1);ISEL=-1;ISELID=null;rerender('issues');refreshIssue();dock()}}
  else if(t.dataset.mode){state.mode=t.dataset.mode;state.full=null;render()}
  else if(t.dataset.ws){const n=+t.dataset.ws;if(state.mode==='float'){state.wss[n].forEach(k=>state.apps[k].open=1);state.ws=n;render();focus(win(state.wss[n][0]))}else switchWs(n)}
  else if(t.dataset.lay){state.layout=t.dataset.lay;render()}
@@ -579,17 +599,13 @@ document.addEventListener('click',e=>{
  else if(t.dataset.loop!==undefined)selectLoop(+t.dataset.loop,t);
  else if(t.dataset.build!==undefined)selectBuild(+t.dataset.build,t);
  else if(t.dataset.bcard!==undefined){const i=+t.dataset.bcard;BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;switchWs(3,()=>selectBuild(i))}
- else if(t.dataset.act==='chat')openChat(t);
- else if(t.dataset.act==='closechat')closeChat();
- else if(t.dataset.ask)ask(t.dataset.ask);
+ else if(t.dataset.act==='chat')modal({title:'Tyson',body:html`<p>Chat comes with Measuring (#51).</p>`});
  else if(t.dataset.mclose)mclose();
- else if(t.dataset.act==='speak')voice();
- else if(t.dataset.act==='resume'){document.querySelectorAll('.toast').forEach(x=>x.remove());mclose();toast('Breaker reset','Shimmer landings resume. The next full gate runs on runner2.',null,1)}
- else if(t.dataset.act==='approve'){mclose();toast('Issue filed','tyson-loop#51 is on the board, labelled brain. Tyson builds it; the Brain measures it after.',null,1)}
- else if(t.dataset.act==='dismiss')toast('Dismissed','The Brain keeps watching the pattern and brings it back if it grows.',null,1);
+ else if(t.dataset.act==='resume'){document.querySelectorAll('.toast').forEach(x=>x.remove());mclose();toast('Breaker reset','Shimmer landings resume. The next full gate runs on runner2.',1)}
+ else if(t.dataset.act==='approve'){mclose();toast('Issue filed','tyson-loop#51 is on the board, labelled brain. Tyson builds it; the Brain measures it after.',1)}
+ else if(t.dataset.act==='dismiss')toast('Dismissed','The Brain keeps watching the pattern and brings it back if it grows.',1);
  else if(t.dataset.act==='runs')modal({title:"Breaker",ex:"shimmer landings",body:`<h2>2 of the last 4 full gates failed on the same test</h2><p>Both reds name twemoji-looks-sparse-fonts, which #845 tracks. Landings stay held until you resume or #845 lands.</p><div class="acts"><button class="btn o" data-act="resume">Resume anyway</button><button class="btn ghost" data-mclose="1">Keep held</button></div>`});
  else if(t.dataset.act==='replay')showIntro();
- else if(t.id==='bell')breakerToast();
 });
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')mclose()});
 document.addEventListener('keydown',e=>{
@@ -601,7 +617,7 @@ document.addEventListener('keydown',e=>{
  else if(e.key.toLowerCase()==='l'){e.preventDefault();const L=['dwindle','master','grid'];state.layout=L[(L.indexOf(state.layout)+1)%3];render()}
  else if(e.key.toLowerCase()==='f'&&focusK&&state.wss[state.ws].includes(focusK)){e.preventDefault();state.full=state.full===focusK?null:focusK;tile();save()}
 });
-function hideIntro(){const i=$('#intro');if(i&&!i.classList.contains('out')){i.classList.add('out');powerOnAll();setTimeout(breakerToast,1200)}}
+function hideIntro(){const i=$('#intro');if(i&&!i.classList.contains('out')){i.classList.add('out');powerOnAll()}}
 /* first load only: each visible pane switches on like a monitor, a bright line across its middle that opens to the full pane */
 let poweredOn=false;
 function powerOnAll(){if(poweredOn||RM||CALM())return;poweredOn=true;visible().map(k=>document.getElementById('w-'+k)).filter(e=>e&&e.style.display!=='none').forEach((e,i)=>powerOn(e,i*140))}
@@ -613,9 +629,9 @@ function powerOn(el,delay){const r=el.getBoundingClientRect();el.style.visibilit
 function showIntro(){const i=$('#intro');i.classList.remove('out');setTimeout(hideIntro,2600)}
 
 /* ── live ── */
-let secs=10*3600+19*60,li=0;
+let secs=37140,li=0; /* the tick counter keeps the prototype's cadence for the Loops and Builds tickers below */
 setInterval(()=>{secs++;const h=Math.floor(secs/3600)%24,m=Math.floor(secs/60)%60,s=secs%60,p=n=>String(n).padStart(2,'0');
- const fc=$('#fc');if(fc)fc.textContent=`${p(h)}:${p(m)}:${p(s)}`;
+ const fc=$('#fc');if(fc)fc.textContent=clockText(new Date());
  
  
  const mg=$('#mgt');if(mg)mg.textContent=fmt(LANES[0].t0);
@@ -629,7 +645,7 @@ setInterval(()=>{secs++;const h=Math.floor(secs/3600)%24,m=Math.floor(secs/60)%6
  if(state.mode==='tile'){state.ws=1;state.full=null}
  render();booted=true;const first=visible()[0];if(first)focus(win(first));
  let seen=false;try{seen=sessionStorage.getItem('tyson-intro4')==='1';sessionStorage.setItem('tyson-intro4','1')}catch(e){}
- if(seen||RM){$('#intro').classList.add('out');powerOnAll();setTimeout(breakerToast,800)}else setTimeout(hideIntro,2600);
+ if(seen||RM){$('#intro').classList.add('out');powerOnAll()}else setTimeout(hideIntro,2600);
 });
 
 
@@ -637,7 +653,7 @@ setInterval(()=>{secs++;const h=Math.floor(secs/3600)%24,m=Math.floor(secs/60)%6
 function morph(a,b,{dur=480,label=''}={}){
  if(RM||!a||!b||!a.width||!b.width)return;
  /* only the frame and its corner brackets travel from what you clicked to where the pane lands */
- const f=document.createElement('div');f.className='mframe';f.innerHTML='<i></i><i></i><i></i><i></i>'+(label?`<b>${esc(label)}</b>`:'');document.body.appendChild(f);
+ const f=document.createElement('div');f.className='mframe';mount(f,html`<i></i><i></i><i></i><i></i>${label?html`<b>${label}</b>`:''}`);document.body.appendChild(f);
  const kf=r=>({left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
  f.animate([{...kf(a),opacity:.4},{...kf(b),opacity:1}],{duration:dur,easing:'cubic-bezier(.65,0,.2,1)',fill:'forwards'});
  setTimeout(()=>f.animate([{opacity:1},{opacity:0}],{duration:Math.min(280,dur*.6),fill:'forwards'}),dur+60);
@@ -666,7 +682,7 @@ function countUp(root){
  });
 }
 /* radar on the desk: slow rotating rings */
-desk.insertAdjacentHTML('afterbegin',`<svg class="radar" viewBox="0 0 620 620" aria-hidden="true"><g fill="none" stroke="#a9c8d0"><circle cx="310" cy="310" r="300" stroke-opacity=".5"/><circle cx="310" cy="310" r="220" stroke-opacity=".35"/><circle cx="310" cy="310" r="140" stroke-opacity=".35"/><circle cx="310" cy="310" r="60" stroke-opacity=".5"/></g><g class="a"><circle cx="310" cy="310" r="260" fill="none" stroke="#a9c8d0" stroke-opacity=".6" stroke-dasharray="2 10"/></g><g class="b"><path d="M310 90a220 220 0 0 1 220 220" fill="none" stroke="#a8efdf" stroke-width="1.5"/><circle cx="530" cy="310" r="4" fill="#e3f1a6"/></g><g class="c"><path d="M310 310 310 10A300 300 0 0 1 522 98Z" fill="#a8efdf" fill-opacity=".08"/><line x1="310" y1="310" x2="310" y2="10" stroke="#a8efdf" stroke-opacity=".6"/></g></svg>`);
+mountAppend(desk,html`<svg class="radar" viewBox="0 0 620 620" aria-hidden="true"><g fill="none" stroke="#a9c8d0"><circle cx="310" cy="310" r="300" stroke-opacity=".5"/><circle cx="310" cy="310" r="220" stroke-opacity=".35"/><circle cx="310" cy="310" r="140" stroke-opacity=".35"/><circle cx="310" cy="310" r="60" stroke-opacity=".5"/></g><g class="a"><circle cx="310" cy="310" r="260" fill="none" stroke="#a9c8d0" stroke-opacity=".6" stroke-dasharray="2 10"/></g><g class="b"><path d="M310 90a220 220 0 0 1 220 220" fill="none" stroke="#a8efdf" stroke-width="1.5"/><circle cx="530" cy="310" r="4" fill="#e3f1a6"/></g><g class="c"><path d="M310 310 310 10A300 300 0 0 1 522 98Z" fill="#a8efdf" fill-opacity=".08"/><line x1="310" y1="310" x2="310" y2="10" stroke="#a8efdf" stroke-opacity=".6"/></g></svg>`,'afterbegin');
 
 
 /* ── the fleet as a 3D world, made honest (fleet-options.html A): every shape is a number ──
@@ -771,7 +787,7 @@ function switchWs(n,after){
  const outs=visible().map(k=>document.getElementById('w-'+k)).filter(Boolean);
  outs.forEach((e,i)=>e.animate([{clipPath:'inset(0 0 0 0)',opacity:1},{clipPath:'inset(50% 0 50% 0)',opacity:.2}],{duration:390,delay:i*52,easing:'cubic-bezier(.65,0,.35,1)',fill:'forwards'}));
  const ov=document.createElement('div');ov.className='wsx';
- ov.innerHTML=`<span class="sw"></span><span class="ln"></span>`;
+ mount(ov,html`<span class="sw"></span><span class="ln"></span>`);
  desk.appendChild(ov);
  setTimeout(()=>{
   outs.forEach(e=>e.getAnimations().forEach(a=>a.cancel()));
@@ -829,7 +845,7 @@ function redraw(kinds){
   if(k==='detail'||k==='bdetail'||k==='issue')retitle(e,k);
   if(!(PANE_KINDS[k]||[]).some(x=>ks.includes(x)))return;
   if(e.style.display==='none')STALE.add(k);else paneRefresh(k,e)});
- const nk=JSON.stringify(NAV);if(nk!==navKey){navKey=nk;dock()}}
+ const nk=JSON.stringify(NAV)+uplinkLink(live?live.status:'live')+uplinkRunners(S.builds.runners);if(nk!==navKey){navKey=nk;dock()}}
 if(live)setInterval(()=>redraw(null),60000);
 function rerender(k){const e=document.getElementById('w-'+k);if(!e)return null;const wb=e.querySelector('.wb');disposeIn(wb);wb.innerHTML=R[k]();return e}
 function retitle(e,k){e.querySelector('.tb .nm').textContent=titleOf(k);e.setAttribute('aria-label',titleOf(k))}
@@ -856,7 +872,7 @@ function selectBuild(i,src,fromSel){
  if(src)reveal(e,src,titleOf('bdetail'),1);
 }
 function buildModal(i){const b=BALL[i];if(!b)return;
- modal({title:'Build · '+esc(b.repo),ex:b.state==='ok'?'passed':b.state,body:`<h2>${esc(shortWf(b.title))}</h2>
+ modal({title:'Build · '+b.repo,ex:b.state==='ok'?'passed':b.state,body:`<h2>${esc(shortWf(b.title))}</h2>
  <dl class="kv"><dt>repo</dt><dd>${esc(b.org)}/${esc(b.repo)}</dd><dt>branch</dt><dd>${esc(b.branch)}</dd><dt>workflow</dt><dd>${esc(shortWf(b.workflow))}</dd><dt>trigger</dt><dd>${esc(b.event)}</dd><dt>runner</dt><dd>${esc(b.runner||'—')}</dd><dt>took</dt><dd>${dur(b.started,b.updated)} · finished ${ago(b.updated)} ago</dd><dt>result</dt><dd style="color:${BC[b.state]||'#ccc'}">${esc(b.conclusion||b.status)}</dd></dl>
  <div class="acts"><a class="btn solid" href="${esc(b.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a><button class="btn ghost" data-mclose="1">Close</button></div>`})}
 
@@ -896,35 +912,6 @@ function headSurface(th,y){
 }
 
 
-/* ── chat with tyson: full screen, opens out of the sidebar card ── */
-function chatAnswer(q){
- q=q.toLowerCase();
- if(/need|wait|me\b|block/.test(q))return `Thirteen things are waiting on you. The oldest is <b>pulsecheck#36</b>, a ruling, at 16 days. rcache's real-window loop is idle until you check <b>#336</b>'s live proof. Four branches are ready to land.`;
- if(/fail|red|gate|build/.test(q)){const f=BALL.filter(b=>b.state==='failed');return `${words(f.length)} of the last ${BALL.length} builds are red: ${f.slice(0,4).map(b=>`${b.repo} ${shortWf(b.workflow).split(' ').slice(0,2).join(' ')} (${ago(b.updated)} ago)`).join(', ')}. ${(S.builds.active||[]).length?`Right now ${S.builds.active[0].runner} is running ${S.builds.active[0].repo}'s ${shortWf(S.builds.active[0].workflow)}.`:''}`}
- if(/run|loop|doing|status/.test(q))return BRIEF_HTML;
- if(/learn|brain|improv/.test(q))return `The Brain has three proposals. The strongest: fix rounds run the full gate for one-line changes, <b>38 of 142</b> times, about twelve minutes each. Approving it files an issue for a loop to build.`;
- if(/cost|spend|money|\$/.test(q)){const top=[...S.loops].sort((a,b)=>(b.cost||0)-(a.cost||0)).slice(0,3);return `The costliest runs right now: ${top.map(l=>`${l.repo} ${scopeOf(l)} at <b>$${(l.cost||0).toFixed(2)}</b>`).join(', ')}.`}
- return `I can't answer that yet: this preview has a snapshot, not the hub. Once I'm wired to the hub's API I'll read the loops, builds, transcripts and the Brain to answer.`;
-}
-function openChat(src){
- let ov=document.getElementById('chat');
- if(!ov){ov=document.createElement('div');ov.id='chat';ov.innerHTML=`<div class="chat-in"><div class="chat-l"><div class="cl-top"><button class="btn ghost" data-act="closechat">Close · esc</button><span class="lab">// tyson · online</span></div><div class="bighead"><canvas id="bighead" aria-label="tyson, speaking"></canvas><svg class="ret" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g class="a"><circle cx="200" cy="190" r="170" fill="none" stroke="#dfe9ea" stroke-opacity=".25" stroke-dasharray="2 7"/></g><g class="b"><path d="M200 10a180 180 0 0 1 180 180" fill="none" stroke="#a8efdf" stroke-opacity=".5"/><path d="M200 370a180 180 0 0 1-180-180" fill="none" stroke="#a8efdf" stroke-opacity=".3"/></g></svg></div><div class="wave" id="wave">${'<i></i>'.repeat(96)}</div></div>
-  <div class="chat-r"><div class="msgs" id="msgs"></div><div class="sugg">${['What needs me?','Why are the builds red?','What are the loops doing?','What did the Brain learn?','Which run costs the most?'].map(s=>`<button class="pill" data-ask="${s}">${s}</button>`).join('')}</div><form id="askf" class="askf"><input id="askq" autocomplete="off" placeholder="Ask about any loop, build, repo or the Brain…" aria-label="Ask tyson"><button class="btn solid" type="submit">Ask</button></form></div></div>`;
-  document.body.appendChild(ov);
-  ov.querySelector('#askf').addEventListener('submit',e=>{e.preventDefault();const v=ov.querySelector('#askq').value.trim();if(v){ov.querySelector('#askq').value='';ask(v)}});
-  headScene(ov.querySelector('#bighead'));
-  say(`Hi. ${BRIEF_HTML}`);
- }
- ov.classList.add('on');
- if(src&&!RM){const a=src.getBoundingClientRect();ov.style.visibility='hidden';morph(a,{left:0,top:0,right:innerWidth,bottom:innerHeight,width:innerWidth,height:innerHeight},{dur:560,label:'tyson'});setTimeout(()=>{ov.style.visibility='visible';ov.animate([{clipPath:'inset(50% 0 50% 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'})},440)}
- setTimeout(()=>ov.querySelector('#askq').focus(),700);
-}
-function closeChat(){const ov=document.getElementById('chat');if(!ov||!ov.classList.contains('on'))return;const card=document.querySelector('.agentcard');
- ov.classList.remove('on');speechSynthesis&&speechSynthesis.cancel&&speechSynthesis.cancel();if(card&&!RM)morph({left:0,top:0,right:innerWidth,bottom:innerHeight,width:innerWidth,height:innerHeight},card.getBoundingClientRect(),{dur:420})}
-function addMsg(who,html){const m=document.getElementById('msgs');const d=document.createElement('div');d.className='msg '+who;d.innerHTML=`<span class="lab">${who==='you'?'you':'tyson'}</span><p></p>`;m.appendChild(d);m.scrollTop=m.scrollHeight;return d.querySelector('p')}
-function say(html){const p=addMsg('tyson','');const id='m'+Date.now();p.id=id;speaking=true;typeInto(id,html,16,()=>{speaking=false});}
-function ask(q){addMsg('you','').textContent=q;setTimeout(()=>say(chatAnswer(q)),350)}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeChat()});
 /* ── tyson's avatar: Spectrum (chosen 2026-11-17 from avatars.html, option E) ── */
 const headScene=(()=>{
 const TAU=Math.PI*2,RM=matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -207,8 +207,10 @@ export function createLive(deps) {
   let seen = { loops: store.state.loops, builds: store.state.builds, board: store.state.board, needs: store.state.needs, brain: store.state.brain };
   let seenStatus = store.status;
   const evIds = new Set();
+  let loaded = false; // true once the first loops or builds fetch has landed
 
   function onStore(state) {
+    if (state.loops.length || state.builds) loaded = true;
     if (state.loops !== seen.loops) {
       seen.loops = state.loops;
       const ids = new Set(state.loops.map((l) => l && l.id));
@@ -259,6 +261,7 @@ export function createLive(deps) {
     wantStep,
     wantJobs,
     get status() { return store.status; },
+    get loaded() { return loaded; },
     /** True when no fetch is in flight and no redraw or retry timer is pending. */
     settled() {
       return !changeTimer && detailBusy.size === 0 && Object.keys(detailTimer).length === 0 &&
