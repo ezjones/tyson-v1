@@ -33,6 +33,8 @@ const (
 	maxBackoff  = 5 * time.Minute
 	ghTimeout   = 20 * time.Second
 	runsPerRepo = 20
+	perWorkflow = 10  // completed runs kept per repo+workflow
+	archiveMax  = 200 // completed runs kept in all
 	errMaxLen   = 160
 )
 
@@ -68,6 +70,27 @@ type Run struct {
 	Created    int64  `json:"created"`
 	Started    int64  `json:"started"`
 	Updated    int64  `json:"updated"`
+}
+
+// Job is one job of a workflow run; times are RFC 3339 as GitHub sends them.
+type Job struct {
+	Name        string    `json:"name"`
+	Status      string    `json:"status"`
+	Conclusion  string    `json:"conclusion"`
+	StartedAt   string    `json:"startedAt"`
+	CompletedAt string    `json:"completedAt"`
+	Runner      string    `json:"runner"`
+	Steps       []JobStep `json:"steps"`
+}
+
+// JobStep is one step of a Job.
+type JobStep struct {
+	Number      int    `json:"number"`
+	Name        string `json:"name"`
+	Status      string `json:"status"`
+	Conclusion  string `json:"conclusion"`
+	StartedAt   string `json:"startedAt"`
+	CompletedAt string `json:"completedAt"`
 }
 
 // RunnerInfo is one self-hosted runner of an org.
@@ -133,6 +156,8 @@ type Poller struct {
 	repos    map[string]orgRepos
 	names    map[int64]string // runner name by run id
 	final    map[int64]bool   // run ids whose runner name is settled
+	jobs     map[int64][]Job  // jobs by run id, fetched while running and once on completion
+	archive  map[int64]Run    // completed runs kept per repo+workflow (perWorkflow, archiveMax)
 	fails    int
 	subs     map[int]chan struct{}
 	nextSub  int
@@ -144,6 +169,7 @@ func New(r Runner, now func() time.Time, orgs []string) *Poller {
 		r: r, now: now, orgs: orgs,
 		snap:  Snapshot{Active: []Run{}, History: []Run{}, Runners: []RunnerInfo{}},
 		repos: map[string]orgRepos{}, names: map[int64]string{}, final: map[int64]bool{},
+		jobs: map[int64][]Job{}, archive: map[int64]Run{},
 		subs: map[int]chan struct{}{}, wake: make(chan struct{}, 1),
 	}
 	pl.lastSent = clone(pl.snap)
@@ -393,22 +419,129 @@ func (p *Poller) repoNames(ctx context.Context, org string) ([]string, error) {
 	return names, nil
 }
 
-// runnerName returns the runner of the first job that has one.
-func (p *Poller) runnerName(ctx context.Context, org, repo string, id int64) (string, error) {
-	var jobs struct {
+// fetchJobs reads the jobs of a run.
+func (p *Poller) fetchJobs(ctx context.Context, org, repo string, id int64) ([]Job, error) {
+	var resp struct {
 		Jobs []struct {
-			RunnerName string `json:"runner_name"`
+			Name        string `json:"name"`
+			Status      string `json:"status"`
+			Conclusion  string `json:"conclusion"`
+			StartedAt   string `json:"started_at"`
+			CompletedAt string `json:"completed_at"`
+			RunnerName  string `json:"runner_name"`
+			Steps       []struct {
+				Number      int    `json:"number"`
+				Name        string `json:"name"`
+				Status      string `json:"status"`
+				Conclusion  string `json:"conclusion"`
+				StartedAt   string `json:"started_at"`
+				CompletedAt string `json:"completed_at"`
+			} `json:"steps"`
 		} `json:"jobs"`
 	}
-	if err := p.get(ctx, fmt.Sprintf("repos/%s/%s/actions/runs/%d/jobs", org, repo, id), &jobs); err != nil {
-		return "", err
+	if err := p.get(ctx, fmt.Sprintf("repos/%s/%s/actions/runs/%d/jobs", org, repo, id), &resp); err != nil {
+		return nil, err
 	}
-	for _, j := range jobs.Jobs {
-		if j.RunnerName != "" {
-			return j.RunnerName, nil
+	out := make([]Job, 0, len(resp.Jobs))
+	for _, j := range resp.Jobs {
+		job := Job{Name: j.Name, Status: j.Status, Conclusion: j.Conclusion, StartedAt: j.StartedAt,
+			CompletedAt: j.CompletedAt, Runner: j.RunnerName, Steps: make([]JobStep, 0, len(j.Steps))}
+		for _, s := range j.Steps {
+			job.Steps = append(job.Steps, JobStep{Number: s.Number, Name: s.Name, Status: s.Status,
+				Conclusion: s.Conclusion, StartedAt: s.StartedAt, CompletedAt: s.CompletedAt})
+		}
+		out = append(out, job)
+	}
+	return out, nil
+}
+
+func firstRunner(jobs []Job) string {
+	for _, j := range jobs {
+		if j.Runner != "" {
+			return j.Runner
 		}
 	}
-	return "", nil
+	return ""
+}
+
+// Jobs returns the jobs last read for run id. ok is false when the run is
+// unknown; a known run that has no jobs read yet (queued) gives an empty list.
+func (p *Poller) Jobs(id int64) ([]Job, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	known := false
+	if _, ok := p.archive[id]; ok {
+		known = true
+	}
+	for _, list := range [][]Run{p.snap.Active, p.snap.History} {
+		for _, r := range list {
+			if r.ID == id {
+				known = true
+			}
+		}
+	}
+	if !known {
+		return nil, false
+	}
+	out := make([]Job, 0, len(p.jobs[id]))
+	for _, j := range p.jobs[id] {
+		j.Steps = append([]JobStep{}, j.Steps...)
+		out = append(out, j)
+	}
+	return out, true
+}
+
+// Runs returns the runs of one repo+workflow: the active ones and the kept
+// completed ones (last 10), newest created first.
+func (p *Poller) Runs(repo, workflow string) []Run {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := []Run{}
+	for _, r := range p.snap.Active {
+		if r.Repo == repo && r.Workflow == workflow {
+			out = append(out, r)
+		}
+	}
+	for _, r := range p.archive {
+		if r.Repo == repo && r.Workflow == workflow {
+			out = append(out, r)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Created != out[j].Created {
+			return out[i].Created > out[j].Created
+		}
+		return out[i].ID > out[j].ID
+	})
+	return out
+}
+
+// keepArchive merges done into the archive and applies both caps. Caller holds p.mu.
+func (p *Poller) keepArchive(done []Run) {
+	for _, r := range done {
+		p.archive[r.ID] = r
+	}
+	all := make([]Run, 0, len(p.archive))
+	for _, r := range p.archive {
+		all = append(all, r)
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].Updated != all[j].Updated {
+			return all[i].Updated > all[j].Updated
+		}
+		return all[i].ID > all[j].ID
+	})
+	per := map[string]int{}
+	kept := 0
+	for _, r := range all {
+		k := r.Org + "/" + r.Repo + "\x00" + r.Workflow
+		if per[k] >= perWorkflow || kept >= archiveMax {
+			delete(p.archive, r.ID)
+			continue
+		}
+		per[k]++
+		kept++
+	}
 }
 
 func (p *Poller) runnersOf(ctx context.Context, org string) ([]RunnerInfo, error) {
@@ -475,6 +608,7 @@ func (p *Poller) fetch(ctx context.Context) (Snapshot, error) {
 	sort.SliceStable(snap.Runners, func(i, j int) bool { return snap.Runners[i].Name < snap.Runners[j].Name })
 	sort.SliceStable(snap.Active, func(i, j int) bool { return snap.Active[i].Created > snap.Active[j].Created })
 	sort.SliceStable(done, func(i, j int) bool { return done[i].Updated > done[j].Updated })
+	allDone := done
 	if len(done) > historyMax {
 		done = done[:historyMax]
 	}
@@ -489,14 +623,15 @@ func (p *Poller) fetch(ctx context.Context) (Snapshot, error) {
 			p.mu.Unlock()
 			switch {
 			case r.State == StateRunning || (r.State != StateQueued && !settled):
-				n, err := p.runnerName(ctx, r.Org, r.Repo, r.ID)
+				js, err := p.fetchJobs(ctx, r.Org, r.Repo, r.ID)
 				if err != nil {
 					return Snapshot{}, err
 				}
-				if n != "" {
+				if n := firstRunner(js); n != "" {
 					name = n
 				}
 				p.mu.Lock()
+				p.jobs[r.ID] = js
 				p.names[r.ID] = name
 				p.final[r.ID] = r.State != StateRunning
 				p.mu.Unlock()
@@ -504,6 +639,28 @@ func (p *Poller) fetch(ctx context.Context) (Snapshot, error) {
 			r.Runner = name
 		}
 	}
+	p.mu.Lock()
+	for i := range allDone {
+		allDone[i].Runner = p.names[allDone[i].ID]
+	}
+	p.keepArchive(allDone)
+	live := map[int64]bool{}
+	for _, list := range [][]Run{snap.Active, snap.History} {
+		for _, r := range list {
+			live[r.ID] = true
+		}
+	}
+	for id := range p.archive {
+		live[id] = true
+	}
+	for id := range p.names {
+		if !live[id] {
+			delete(p.names, id)
+			delete(p.final, id)
+			delete(p.jobs, id)
+		}
+	}
+	p.mu.Unlock()
 	snap.At = p.now().UnixMilli()
 	return snap, nil
 }

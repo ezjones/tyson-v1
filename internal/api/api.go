@@ -32,6 +32,13 @@ type BuildsSource interface {
 	Subscribe() (<-chan struct{}, func())
 }
 
+// jobsSource is what a builds source offers beyond BuildsSource for the run
+// detail routes; *builds.Poller implements it.
+type jobsSource interface {
+	Jobs(id int64) ([]builds.Job, bool)
+	Runs(repo, workflow string) []builds.Run
+}
+
 // pingEvery is the SSE keep-alive interval.
 var pingEvery = 15 * time.Second
 
@@ -168,6 +175,33 @@ func HandlerFull(src Source, bs BuildsSource, rc RunnerControl, hosts *HostSet, 
 		})
 	}
 	mux.HandleFunc("/api/builds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, buildsSnap(bs)) })
+	mux.HandleFunc("GET /api/builds/runs", func(w http.ResponseWriter, r *http.Request) {
+		out := []builds.Run{}
+		if js, ok := bs.(jobsSource); ok && bs != nil {
+			q := r.URL.Query()
+			if got := js.Runs(q.Get("repo"), q.Get("workflow")); got != nil {
+				out = got
+			}
+		}
+		writeJSON(w, out)
+	})
+	mux.HandleFunc("GET /api/builds/{id}/jobs", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		js, ok := bs.(jobsSource)
+		if err != nil || !ok || bs == nil {
+			http.NotFound(w, r)
+			return
+		}
+		jobs, known := js.Jobs(id)
+		if !known {
+			http.NotFound(w, r)
+			return
+		}
+		if jobs == nil {
+			jobs = []builds.Job{}
+		}
+		writeJSON(w, jobs)
+	})
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) { serveSSE(w, r, src, bs) })
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		loops := src.Snapshot()
