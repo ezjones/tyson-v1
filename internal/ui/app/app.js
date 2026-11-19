@@ -596,7 +596,7 @@ function setLog(on){if(LOGV===on)return;LOGV=on;const e=document.getElementById(
 function route(first){
  const t=deepLink(location.hash,{loops:S.loops,builds:BALL,items:BD});
  const apply=()=>{
-  if(t.ws===3)setLog(t.log);
+  if(t.ws===3){setLog(t.log);if(t.log)open('loops')}
   if(t.loop>=0){selectLoop(t.loop);if(t.step!=null)goStep(t.step)}
   if(t.build>=0)selectBuild(t.build);
   if(t.item>=0){const x=BD[t.item];BF.st=stOf(x);BF.repo='all';BF.q='';ISEL=t.item;ISELID=bdId(x);rerender('issues');selectIssue(t.item)}
