@@ -103,6 +103,74 @@ export function moveTargets(statuses, boardId, own) {
   return list.filter((n, i) => typeof n === "string" && n !== own && n !== "Triage" && list.indexOf(n) === i).sort((a, b) => bstRank(a) - bstRank(b));
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-10-20" -> "Oct 20"; anything else -> "". */
+export function dayLabel(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day));
+  return m && +m[2] >= 1 && +m[2] <= 12 ? MONTHS[+m[2] - 1] + " " + +m[3] : "";
+}
+
+/** Dollars for the Learning page: $0, $50, $12.50, $1,234. */
+export function money(v) {
+  const n = Number.isFinite(v) ? v : 0;
+  if (Number.isInteger(n) || n >= 100) return "$" + Math.round(n).toLocaleString("en-US");
+  return "$" + n.toFixed(2);
+}
+
+const BRAIN_COLORS = ["#a8efdf", "#88d3f2", "#c678dd", "#e3f1a6", "#ee8a4c", "#4fc1e9"];
+const PROBLEMS_EMPTY = "Problems comes with Measuring (#51).";
+const cell = (v) => (typeof v === "number" ? v : NaN);
+const count = (v) => { const n = cell(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+
+/** A tidy column max (the biggest cell rounded up) and the ticks below it. No data: max 10, no ticks. */
+function scaleOf(m) {
+  if (!(m > 0)) return { max: 10, ticks: [] };
+  const raw = m / 2, e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e;
+  const step = (f >= 5 ? 5 : f >= 2 ? 2 : 1) * e, unit = step / 10;
+  const r = (x) => Number(x.toFixed(6));
+  const max = r(Math.ceil(m / unit - 1e-9) * unit), ticks = [];
+  for (let k = 1; r(k * step) < max; k++) ticks.push(r(k * step));
+  return { max, ticks };
+}
+
+/** One chart set from {repos:[{repo, days:[{day, key}]}]}: the last `want` days of the union, one series per repo. */
+function chartSet(src, key, want, name, by, unit) {
+  const repos = arr(obj(src).repos).filter((r) => r && typeof r === "object");
+  const seen = new Set();
+  for (const r of repos) for (const d of arr(r.days)) if (d && dayLabel(d.day)) seen.add(String(d.day).slice(0, 10));
+  const n = Number.isInteger(obj(src).days) && src.days > 0 ? src.days : want;
+  const days = [...seen].sort().slice(-n);
+  const rows = [], series = [];
+  let total = 0, peak = 0, peakDay = "", biggest = 0;
+  repos.forEach((r, k) => {
+    const by_day = {};
+    for (const d of arr(r.days)) if (d && typeof d === "object") by_day[String(d.day).slice(0, 10)] = count(d[key]);
+    rows.push([String(r.repo == null ? "" : r.repo), BRAIN_COLORS[k % BRAIN_COLORS.length]]);
+    series.push(days.map((day) => by_day[day] || 0));
+  });
+  days.forEach((day, i) => {
+    let sum = 0;
+    series.forEach((s) => { sum += s[i]; total += s[i]; biggest = Math.max(biggest, s[i]); });
+    if (sum > peak) { peak = sum; peakDay = day; }
+  });
+  total = Number(total.toFixed(6));
+  const sc = scaleOf(biggest);
+  return { name, by: by.replace("{n}", n), unit, days, rows, series, total, peak, peakDay, max: sc.max, ticks: sc.ticks };
+}
+
+/** /api/brain -> the Learning page's three chart sets. Problems is an empty frame until Measuring (#51). */
+export function brainSets(brain) {
+  const b = obj(brain);
+  const spend = chartSet(b.spend, "cost", 7, "Spend", "by repo · last {n} days", "$");
+  spend.totalText = money(spend.total);
+  spend.sub = spend.peak > 0 ? `peak ${money(spend.peak)} · ${dayLabel(spend.peakDay)}` : "";
+  const commits = chartSet(b.commits, "n", 30, "Commits", "by repo · last {n} days", "");
+  commits.totalText = commits.total.toLocaleString("en-US");
+  commits.sub = `${commits.rows.length} repo${commits.rows.length === 1 ? "" : "s"} · all branches`;
+  const problems = { name: "Problems", by: "by kind", unit: "", days: [], rows: [], series: [], total: 0, totalText: "—", sub: PROBLEMS_EMPTY, empty: PROBLEMS_EMPTY, max: 10, ticks: [] };
+  return { spend, commits, problems };
+}
+
 /** /api/builds/{id}/jobs -> the prototype's job list (snake_case times, step n). */
 export function jobsFromAPI(jobs) {
   return arr(jobs).filter((j) => j && typeof j === "object").map((j) => ({

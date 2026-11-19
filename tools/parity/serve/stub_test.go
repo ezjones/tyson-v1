@@ -26,7 +26,7 @@ const (
 		`{"r":"r2","n":6,"t":"Six","u":"https://github.com/o/r2/issues/6","s":"Done","st":"CLOSED","l":[],"cm":0,"cr":1793409980000,"up":1793409980000,"b":""}]};`
 	stubSteps = `window.STEPS={"r1/alpha":{"1":{"agents":[{"who":"implementer","model":"sonnet","state":"done","doing":"step one","mins":0,"cost":0,"tools":9}],"feed":[["09:00:00","implementer","Edit","a.go"]]}}};`
 	stubJobs  = `window.JOBS={"777":[{"completed_at":"2026-11-17T16:06:40Z","conclusion":"success","name":"linux","started_at":"2026-11-17T15:56:34Z","status":"completed","steps":[{"completed_at":"2026-11-17T15:56:38Z","conclusion":"success","n":1,"name":"Set up job","started_at":"2026-11-17T15:56:35Z","status":"completed"}]}]};`
-	stubApp   = "// proto\nconst COMMITS={\"r1\":[1,0,2],\"r2\":[0,0,3]};\n"
+	stubApp   = "// proto\nconst COMMITS={\"r2\":[0,0,3],\"r1\":[1,0,2]};\n"
 )
 
 func writeDir(t *testing.T) (data, proto string) {
@@ -194,7 +194,11 @@ func TestStubBoardAndBrain(t *testing.T) {
 	if c != 200 || len(repos) != 2 {
 		t.Fatalf("brain = %d %v", c, got)
 	}
-	r2 := repos[1].(map[string]any)
+	// Task 11: repos come in the prototype's COMMITS order (r2 is listed first), not sorted: the page draws them in API order.
+	if repos[1].(map[string]any)["repo"] != "r1" {
+		t.Errorf("repos = %v, want source order r2, r1", repos)
+	}
+	r2 := repos[0].(map[string]any)
 	if r2["repo"] != "r2" || len(r2["days"].([]any)) != 3 || r2["days"].([]any)[2].(map[string]any)["n"] != float64(3) {
 		t.Errorf("commits r2 = %v", r2)
 	}

@@ -213,7 +213,11 @@ func newStub(dataDir, appJS string, empty bool) (*stub, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, repo := range sortedKeys(cm) {
+	order, err := keyOrder(m[1])
+	if err != nil {
+		return nil, fmt.Errorf("COMMITS: %w", err)
+	}
+	for _, repo := range order {
 		rd := commits.RepoDays{Repo: repo, Days: []commits.Day{}}
 		for i, n := range cm[repo] {
 			rd.Days = append(rd.Days, commits.Day{Day: t0.AddDate(0, 0, i).Format("2006-01-02"), N: n})
@@ -223,19 +227,26 @@ func newStub(dataDir, appJS string, empty bool) (*stub, error) {
 	return s, nil
 }
 
-// sortedKeys keeps the repos in the order the fixture has them: the order of COMMITS' keys is lost by the map, so
-// sort by name (the page orders repos itself).
-func sortedKeys(m map[string][]int) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
+// keyOrder returns the keys of a JSON object in source order (a map loses it): the page draws repos in API order, so the
+// stub must serve them as the prototype's COMMITS lists them for the live leg to match fixture mode.
+func keyOrder(src string) ([]string, error) {
+	dec := json.NewDecoder(strings.NewReader(src))
+	if _, err := dec.Token(); err != nil {
+		return nil, err
 	}
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j] < out[j-1]; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
+	var out []string
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, k.(string))
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return nil, err
 		}
 	}
-	return out
+	return out, nil
 }
 
 // ---- api.Source ----

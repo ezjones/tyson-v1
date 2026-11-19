@@ -1,6 +1,6 @@
 import * as THREE from "./vendor/three/three.module.min.js";
 import { newRenderer, track, disposeIn } from "./gl.js";
-import { reselect, needsGroups, stepMark, emptyDetail, emptyBuild, logRows, boardTabs, moveTargets } from "./live.js";
+import { reselect, needsGroups, stepMark, emptyDetail, emptyBuild, logRows, boardTabs, moveTargets, brainSets, dayLabel, money } from "./live.js";
 import { parse } from "./router.js";
 import { html, mount, mountAppend, attrURL, Tpl } from "./html.js";
 import { runnerState, postRunner, moveItem } from "./actions.js";
@@ -19,7 +19,7 @@ export const olderText = (n) => `${n} older than 5 days`;
 export const clockText = (d) => [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 
 export function start(data, live) {
-const SNAP = data.SNAP, BOARD = data.BOARD, STEPS = data.STEPS, JOBS = data.JOBS, BRAIN = data.BRAIN, NEEDS = data.NEEDS;
+const SNAP = data.SNAP, BOARD = data.BOARD, STEPS = data.STEPS, JOBS = data.JOBS, NEEDS = data.NEEDS;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -71,17 +71,11 @@ let SELID=null,BSELID=null,ISELID=null;
 const bdId=x=>x?(x.bd||'')+'/'+(x.id!==undefined?x.id:x.r+'#'+x.n):null;
 const issueUrl=ref=>{const m=(ref||'').match(/^([\w.-]+)#(\d+)$/);return m&&ORG[m[1]]?`https://github.com/${ORG[m[1]]}/${m[1]}/issues/${m[2]}`:''};
 const ghLink=(ref,cls='iss')=>{const u=issueUrl(ref);return u?html`<a class="${cls}" href="${attrURL(u)}" target="_blank" rel="noopener" title="Open on GitHub">${ref} ↗</a>`:html`<span class="${cls}">${ref}</span>`};
-const H=(label,n)=>`<div class="h"><span class="lab">${label}</span>${n?`<span class="n">${n}</span>`:''}<span class="e"></span></div>`;
 const Hh=(label,n)=>html`<div class="h"><span class="lab">${label}</span>${n?html`<span class="n">${n}</span>`:''}<span class="e"></span></div>`;
 
 /* ── data ── */
 const STN=[["build","var(--sky)"],["gate","var(--mint)"],["review","var(--orange)"],["land","var(--lime)"]];
 const POS=[6,35.3,64.6,94];
-const PROPS=[
- {k:"Gate",c:"high · 142 fix rounds",t:"Fix rounds should run the quick gate, not the full one",r:"In <b>38 of 142</b> fix rounds the coordinator ran <b>gate.sh --full</b> (11 min on average) for a change the quick tier covers. Those steps took a median <b>31 min</b> against 19. Nothing in the step prompt says which tier a fix round uses.",eff:[["−12 min","per fix round"],["$40","a week"]],ch:"Step prompt: a fix round runs the quick tier; --full only at a plan's last task.",ev:["rcache 1115 #4","shimmer 1112 #9","betaweb 1105 #22","+35 more"]},
- {k:"Waits on you",c:"medium · 12 waits",t:"Put the linked plan section into the implementer's brief",r:"Seven of twelve betaweb waits asked a question the plan already settles: <b>#412</b> asked which locale file to use, and plan §3 names it.",eff:[["−7","waits a month"],["2 h","of your time"]],ch:"Engine: copy the linked plan section into every implementer brief.",ev:["betaweb #412","betaweb #418","+5 more"]},
- {k:"Review policy",c:"medium · 11 reviews",t:"Narrow noteapp's high-risk list to src/fs and src/sync",r:"Eleven branch reviews cost <b>$96</b>. Nine found minors only; both blocks were in <b>src/fs/</b>, where a bad write loses a file.",eff:[["−$70","a month"]],ch:"noteapp loop.conf: HIGH_RISK = src/fs src/sync.",ev:["noteapp 1104 #12","noteapp 1106 #31","+9 more"]},
-];
 
 /* ── renderers ── */
 const R={};
@@ -216,29 +210,23 @@ R.issue=()=>{const x=BD[ISEL];if(!x)return html`<p class="lnote">Pick an issue o
  <h2 class="ititle">${x.t}</h2>${x.l.length?html`<div class="chips">${x.l.map(l=>html`<span class="pill">${l}</span>`)}</div>`:''}
  ${Hh('Move it')}<div class="acts imove">${mv.map((m,j)=>html`<button class="btn ${j===0?'solid':''}" data-bmove="${m}">${m==='Ready'?'Send to Ready':m}</button>`)}${tg.includes('Done')?html`<button class="btn ghost" data-bmove="Done">Close</button>`:''}<a class="btn ghost" href="${attrURL(x.u)}" target="_blank" rel="noopener" style="text-decoration:none">GitHub ↗</a></div>${err?html`<p class="lnote" role="alert">${err}</p>`:''}
  ${Hh('The issue')}<div class="ibody">${x.b?ibody(x.b):html`<span class="lnote">No description.</span>`}${(x.b||'').length>=1490?html`<p class="lnote">… the rest is on GitHub.</p>`:''}</div>`};
-R.brain=()=>R.report().replace('</p></div></div>','</p><p class="lab" style="margin-top:8px">Opus · reads events, scores and transcripts · last pass 09:40 · next 13:40</p></div></div>')+`<div class="bcols"><div>${H('Proposals','yours to approve')}
-${PROPS.map((p,i)=>`<div class="prop"><div class="k"><span class="pill o">${p.k}</span><span>${p.c}</span></div><h4>${p.t}</h4><p class="why">${p.r}</p><div class="eff">${p.eff.map(e=>`<div><b>${e[0]}</b><span>${e[1]}</span></div>`).join('')}</div><div class="acts"><button class="btn solid" data-act="approve">Approve · file the issue</button><button class="btn ghost" data-pv="${i}">Show the steps</button><button class="btn ghost" data-act="dismiss">Dismiss</button></div></div>`).join('')}
-</div><div>${H('Thinking now','reading shimmer steps 1112–1116')}<div class="think" id="think"></div>
-${H('Patterns it is watching','7')}
-${[["Full gate in fix rounds","38 steps · 4 repos","proposed"],["Questions the plan answers","7 waits · betaweb","proposed"],["Reviews that only find minors","9 of 11 · noteapp","proposed"],["Snapshot tests only in the full tier","5 fix rounds · shimmer","gathering"],["Code written before the test","4 steps · rcache","gathering"],["Usage reset past MAX_HOURS","1 weekend","gathering"]].map(p=>`<div class="pat"><div><div class="t">${p[0]}</div><div class="s">${p[1]}</div></div><span class="pill ${p[2]==='proposed'?'o':''}">${p[2]}</span></div>`).join('')}
-${H('What it has learned','carried into every pass')}
-<ul class="mem"><li><b>#845 is a known red</b> on runner2 full gates; never blame a branch for it.</li><li><b>noteapp's src/fs</b> is where its reviews catch real bugs.</li><li><b>A quiet weekend</b> is usually the usage limit.</li></ul>
-${H('Judges','Haiku vs Opus · 312 steps')}
-${[["Tests first",91],["In scope",84],["Gate intact",97],["Done when done",79],["Needless wait",58]].map(([n,p])=>`<div class="jr"><span>${n}</span><span class="jb"><i class="${p<70?'lo':''}" style="width:${p}%"></i><b></b></span><span class="mono" style="color:${p<70?'var(--orange)':'var(--text)'}">${p}%</span></div>`).join('')}
-</div></div>`;
-R.report=()=>`<div class="grade"><div class="gwrap"><svg viewBox="0 0 110 110" aria-hidden="true"><g class="a"><circle cx="55" cy="55" r="52" fill="none" stroke="#a9c8d0" stroke-opacity=".45" stroke-dasharray="1 4"/></g><g class="b"><path d="M55 10a45 45 0 0 1 45 45" fill="none" stroke="#e3f1a6"/><path d="M55 100a45 45 0 0 1-45-45" fill="none" stroke="#ee8a4c" stroke-opacity=".7"/></g></svg><div class="gl">B+</div></div><div><h3>A fast week with costly reviews</h3><p>Graded on first-try gates, waits on you and spend per task. Up from B.</p></div></div>
-<div class="ctr rail"><span class="top"></span><div><span class="lab">Steps</span><div class="num">1,464</div><div class="d" style="color:var(--dim)">29 days</div></div><div><span class="lab">Spend</span><div class="num">$2,429</div><div class="d" style="color:var(--dim)">Nov 2.6× Oct</div></div><div><span class="lab">Per task</span><div class="num">$9.80</div><div class="d up">−14%</div></div><div><span class="lab">First try</span><div class="num">71%</div><div class="d up">+6 pts</div></div><div><span class="lab">Waits</span><div class="num">23</div><div class="d up">−9</div></div><div><span class="lab">Commits</span><div class="num">${DATASETS.commits.total}</div><div class="d" style="color:var(--dim)">6 repos</div></div><div><span class="lab">Problems</span><div class="num">${DATASETS.problems.total}</div><div class="d dn">sample</div></div><div><span class="lab">Opus share</span><div class="num">84%</div><div class="d dn">+3 pts</div></div></div>
-<div class="h"><span class="lab">Per day</span><span class="n" id="isoby">${DATASETS[REPM].by} · drag to turn · numbered marks are Brain findings</span><span class="e"></span></div><div class="isow"><div class="mrail" role="tablist" aria-label="What the chart shows">${Object.keys(DATASETS).map(k=>`<button role="tab" aria-selected="${k===REPM}" data-repm="${k}" class="mbtn ${k===REPM?'on':''}"><canvas class="mico" data-ico="${k}" aria-hidden="true"></canvas><span class="mn">${DATASETS[k].name}</span><span class="mt">${DATASETS[k].total}</span></button>`).join('')}</div><div class="iso" id="isof"><canvas id="iso" aria-label="3D per-day field; drag to rotate, scroll to zoom"></canvas>
+const GRADE_SVG=html`<svg viewBox="0 0 110 110" aria-hidden="true"><g class="a"><circle cx="55" cy="55" r="52" fill="none" stroke="#a9c8d0" stroke-opacity=".45" stroke-dasharray="1 4"/></g><g class="b"><path d="M55 10a45 45 0 0 1 45 45" fill="none" stroke="#e3f1a6"/><path d="M55 100a45 45 0 0 1-45-45" fill="none" stroke="#ee8a4c" stroke-opacity=".7"/></g></svg>`;
+const ISO_BTNS=html`<div class="isohud bl"><button class="btn ghost" data-iso="iso">Isometric</button><button class="btn ghost" data-iso="top">Top</button><button class="btn ghost" data-iso="side">Side</button></div><div class="isotip" id="isotip"></div><span class="hint">drag to rotate · scroll to zoom · hover a column</span>`;
+const ctr=(lab,num,d)=>html`<div><span class="lab">${lab}</span><div class="num">${num}</div><div class="d" style="color:var(--dim)">${d}</div></div>`;
+/* a frame whose data waits on Measuring (#51): header and place kept, the words say so */
+const frame=(label,n)=>html`${Hh(label,n)}<p class="lnote">Comes with Measuring (#51).</p>`;
+R.report=note=>{const D=DATASETS,none='—',later='#51';return html`<div class="grade"><div class="gwrap">${GRADE_SVG}<div class="gl">—</div></div><div><h3>No grade yet</h3><p>Grades come with Measuring (#51).</p>${note||''}</div></div>
+<div class="ctr rail"><span class="top"></span>${ctr('Steps',none,later)}${ctr('Spend',D.spend.totalText,'last 7 days')}${ctr('Per task',none,later)}${ctr('First try',none,later)}${ctr('Waits',none,later)}${ctr('Commits',D.commits.totalText,D.commits.rows.length+' repos')}${ctr('Problems',none,later)}${ctr('Opus share',none,later)}</div>
+<div class="h"><span class="lab">Per day</span><span class="n" id="isoby">${byText(REPM)}</span><span class="e"></span></div><div class="isow"><div class="mrail" role="tablist" aria-label="What the chart shows">${Object.keys(DATASETS).map(k=>html`<button role="tab" aria-selected="${k===REPM?'true':'false'}" data-repm="${k}" class="mbtn ${k===REPM?'on':''}"><canvas class="mico" data-ico="${k}" aria-hidden="true"></canvas><span class="mn">${DATASETS[k].name}</span><span class="mt">${DATASETS[k].totalText}</span></button>`)}</div><div class="iso" id="isof"><canvas id="iso" aria-label="3D per-day field; drag to rotate, scroll to zoom"></canvas>
 <div class="isohud tl" id="isotl">${isoTL()}</div>
 <div class="isohud tr" id="isotr">${isoTR()}</div>
-<div class="isohud bl"><button class="btn ghost" data-iso="iso">Isometric</button><button class="btn ghost" data-iso="top">Top</button><button class="btn ghost" data-iso="side">Side</button></div>
-<div class="isotip" id="isotip"></div><span class="hint">drag to rotate · scroll to zoom · hover a column</span></div></div>
-${H('From problems to changes','the Brain proposes, you decide, the next steps measure it')}
-<div class="lhead"><span></span><div class="ltrack">${LSTAGES.map(s=>`<span class="lab">${s}</span>`).join('')}</div></div>
-${LEARN.map(learnRow).join('')}
-<p class="lnote">Nothing changes without your review. Approving files an issue on tyson-loop; tyson builds it on a branch; you land it; the Brain compares the next 40 steps with the 40 before and says keep or roll back.</p>`;
-const isoTL=()=>{const d=DATASETS[REPM];return `<span class="lab">${d.name} · 29 days${d.real?' · real':''}</span><b>${d.total}</b><span class="mono">${esc(d.sub)}</span>`};
-const isoTR=()=>DATASETS[REPM].rows.map(r=>`<span><i style="background:${r[1]}"></i>${esc(r[0])}</span>`).join('');
+${ISO_BTNS}</div></div>
+${Hh('From problems to changes','it proposes, you decide, the next steps measure it')}
+<div class="lhead"><span></span><div class="ltrack">${LSTAGES.map(s=>html`<span class="lab">${s}</span>`)}</div></div>
+<p class="lnote">Comes with Measuring (#51).</p>`};
+R.brain=()=>html`${R.report(html`<p class="lab" style="margin-top:8px">Learning passes come with Measuring (#51).</p>`)}<div class="bcols"><div>${frame('Proposals','yours to approve')}</div><div>${frame('Thinking now')}${frame('Patterns it is watching')}${frame('What it has learned','carried into every pass')}${frame('Judges')}</div></div>`;
+const isoTL=()=>{const d=DATASETS[REPM];return d.empty?html`<span class="lab">${d.name}</span><b>${d.totalText}</b><span class="mono">${d.empty}</span>`:html`<span class="lab">${d.days.length?d.name+' · '+d.days.length+' days':d.name}</span><b>${d.totalText}</b><span class="mono">${d.sub}</span>`};
+const isoTR=()=>html`${DATASETS[REPM].rows.map(r=>html`<span><i style="background:${r[1]}"></i>${r[0]}</span>`)}`;
 /* the chart switcher: square buttons, each a small turning wireframe */
 const MICOC={spend:'#e3f1a6',commits:'#a8efdf',problems:'#ee8a4c'};
 function icoSegs(k){const S=[],B=(x,z,w,h,y0=0)=>{const p=[[x,z],[x+w,z],[x+w,z+w],[x,z+w]];for(let i=0;i<4;i++){const [a,c]=p[i],[d,e]=p[(i+1)%4];S.push([a,y0,c,d,y0,e],[a,y0+h,c,d,y0+h,e],[a,y0,c,a,y0+h,c])}};
@@ -260,42 +248,16 @@ let MICO=0,MICOT=0;
 function micons(){if(MICO)return;const step=now=>{const cs=[...document.querySelectorAll('canvas.mico')];if(!cs.length){MICO=0;MICOT=0;return}const dt=MICOT?Math.min(.05,(now-MICOT)/1000):0;MICOT=now;cs.forEach(cv=>drawIco(cv,dt));MICO=requestAnimationFrame(step)};MICO=requestAnimationFrame(step)}
 function setRepm(k){REPM=k;const f=document.getElementById('isof');if(!f)return;document.querySelectorAll('[data-repm]').forEach(b=>{b.classList.toggle('on',b.dataset.repm===k);b.setAttribute('aria-selected',b.dataset.repm===k)});
  const old=f.querySelector('canvas'),cv=document.createElement('canvas');disposeIn(old);cv.id='iso';cv.setAttribute('aria-label',old.getAttribute('aria-label'));old.replaceWith(cv);
- $('#isotl').innerHTML=isoTL();$('#isotr').innerHTML=isoTR();$('#isoby').textContent=DATASETS[k].by+' · drag to turn · numbered marks are Brain findings';isoScene(cv,DATASETS[k])}
-function learnModal(i){const l=LEARN[i];modal({title:'Learning',ex:LSTAGES[l.at],body:`<h2>${esc(l.t)}</h2><dl class="kv"><dt>measured</dt><dd>${esc(l.m)}</dd><dt>pattern</dt><dd>${esc(l.p)}</dd><dt>the change</dt><dd>${esc(l.c)}</dd><dt>expected</dt><dd>${esc(l.eff)}</dd>${l.res?`<dt>result</dt><dd style="color:${l.res==='kept'?'var(--lime)':'var(--orange)'}">${esc(l.res)}</dd>`:''}</dl>
- ${l.n?`<p>Finding ${l.n} on the Problems view marks where it shows up.</p>`:''}
- <div class="acts">${l.at===3?'<button class="btn solid" data-act="approve">Approve · file the issue</button><button class="btn">Edit the change</button><button class="btn ghost" data-act="dismiss">Reject</button>':l.at<3?'<button class="btn ghost" data-mclose="1">The Brain is still gathering</button>':l.res==='rolled back'?'<button class="btn ghost" data-mclose="1">Rolled back · kept in memory</button>':'<button class="btn ghost" data-mclose="1">Close</button>'}${l.n?`<button class="btn ghost" data-showp="1">Show on Problems</button>`:''}</div>`})}
-
-const REP_ROLES=[["Coordinator","#a8efdf"],["Implementer","#88d3f2"],["Reviewer","#ee8a4c"],["Gate","#e3f1a6"]];
-const REP_DAYS=[21,52,48,23,43,34,37,31,86,82,107,100,149,66,43,139,201,256,14,0,0,104,152,85,83,126,157,141,48];
-const REP_FIND=[[1,17,2,"Reviews on minors-only branches: $96 in 11 reviews"],[2,8,1,"Full gate in fix rounds: 38 steps"],[3,19,0,"Usage limit hit; loops idle all weekend"]];
-const repVal=(i,k)=>{const sh=[.3,.27,.35,.08];return Math.round(REP_DAYS[i]*((k==2&&(i==16||i==17))?.5:sh[k]*(1+(((i*7+k*3)%5)-2)*.06)))};
-const repDate=i=>{const d=new Date(2026,9,20+i);return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
+ mount($('#isotl'),isoTL());mount($('#isotr'),isoTR());$('#isoby').textContent=byText(k);isoScene(cv,DATASETS[k])}
 let isoView=null;
-/* commits: real, from the local clones (all branches), Oct 20 – Nov 17 */
-const COMMITS={"betaweb":[79,175,162,96,97,81,103,92,49,103,67,106,83,78,65,45,49,68,27,2,0,7,78,65,82,82,100,68,74],"mediakit":[53,123,58,135,73,88,32,217,120,83,172,79,89,81,55,74,76,254,3,0,0,0,0,0,0,4,201,207,125],"rcache":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,87,179,211,122,0,0,23,242,101,78,44,42,32,38],"shimmer":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,237,68,0,0,69,65,147,109,43,55,58,4],"noteapp":[0,0,0,0,0,14,0,12,133,105,129,71,100,23,31,103,40,28,1,0,0,0,0,0,0,0,0,0,0],"pulsecheck":[0,0,0,0,0,4,0,0,0,7,20,29,118,74,0,3,0,0,0,2,0,0,0,0,0,0,0,0,0]};
-const PRB=[["Gate red","#f05940"],["Fix rounds","#ee8a4c"],["Waits on you","#d7a658"],["Crashes","#ff7eb6"],["Review blocks","#88d3f2"]];
-const prbVal=(i,k)=>{const b=[3,6,1.5,.6,.8][k],wave=1+.5*Math.sin(i*.7+k*1.3),spike=(k===1&&i>=15&&i<=18?3.2:1)*(k===2&&(i===19||i===20)?4:1)*(k===0&&(i===17||i===26)?2.6:1);return Math.round(b*wave*spike*(REP_DAYS[i]?1:k===2?1:.1))};
-const DATASETS={
- spend:{name:'Spend',by:'by role',rows:REP_ROLES,val:repVal,max:130,ticks:[50,100],fmt:v=>'$'+v,total:'$2,429',sub:'peak $256 · Nov 6',finds:REP_FIND,real:0},
- commits:{name:'Commits',by:'by project · real',rows:Object.keys(COMMITS).map((r,k)=>[r,["#a8efdf","#88d3f2","#c678dd","#e3f1a6","#ee8a4c","#4fc1e9"][k]]),val:(i,k)=>Object.values(COMMITS)[k][i],max:260,ticks:[100,200],fmt:v=>String(v),
-  total:Object.values(COMMITS).flat().reduce((a,b)=>a+b,0).toLocaleString('en-US'),sub:'6 repos · all branches',finds:[],real:1},
- problems:{name:'Problems',by:'by kind · sample until measuring lands',rows:PRB,val:prbVal,max:22,ticks:[5,10,15],fmt:v=>String(v),total:'',sub:'',finds:[],real:0}};
-{const P=DATASETS.problems;let tot=0;for(let i=0;i<29;i++)PRB.forEach((_,k)=>tot+=prbVal(i,k));P.total=String(tot);P.sub='gate reds, fix rounds, waits, crashes, blocks'}
-let REPM='spend';
-/* the learning track: problem → pattern → proposal → your review → built → measured after */
-const LEARN=[
- {t:"Fix rounds run the full gate",m:"38 of 142 fix rounds ran gate --full (11 min each)",p:"Gate · 4 repos",c:"Step prompt: a fix round runs the quick tier; --full only at a plan's last task.",at:3,eff:"−12 min a fix round · $40 a week",n:1},
- {t:"Weekend waits are the usage limit",m:"9 waits on Nov 8–9, all past MAX_HOURS",p:"Waits · all loops",c:"Loop: when the 5h limit is near, park the run and say so on the board, not as a wait on you.",at:3,eff:"−9 false waits a month",n:2},
- {t:"A known red blocks landings",m:"#845 failed 2 of 4 full gates on shimmer",p:"Gate red · shimmer",c:"Gate: list known reds per repo; a known red alone does not trip the breaker.",at:2,eff:"fewer held landings",n:3},
- {t:"No polling inside a step",m:"steps idled 17–52 min polling a run",p:"Waits · 3 repos",c:"Step prompt: wait on the run with gh run watch, never a sleep loop.",at:5,eff:"idle in a poll 17–52 min → 0",res:"kept",n:0},
- {t:"Shorter brief template",m:"briefs averaged 2.1k words",p:"Cost · all repos",c:"Brief template cut to the plan section and acceptance bullets.",at:5,eff:"first try 74 → 66%",res:"rolled back",n:0}];
+let REPM='spend',DATASETS=brainSets(null);
+const byText=k=>DATASETS[k].by+' · drag to turn · numbered marks are Learning findings';
 const LSTAGES=["Measured","Pattern","Proposal","Your review","Built","Measured after"];
-function learnRow(l,i){return `<div role="button" tabindex="0" class="lrn ${l.at===3?'you':''}" data-learn="${i}"><div class="lt2"><b>${l.n?`<i>${l.n}</i>`:''}${esc(l.t)}</b><span>${esc(l.m)}</span></div><div class="ltrack">${LSTAGES.map((st,k)=>`<span class="ls ${k<l.at?'done':k===l.at?'now':''} ${k===5&&l.res==='rolled back'?'bad':''}">${k===l.at&&k===3?'waiting on you':k===5&&l.res?esc(l.res):k<l.at?'✓':''}</span>`).join('')}</div></div>`}
 function isoScene(canvas,ds){
- if(!HAS3||!canvas)return;const wrap=canvas.parentElement,tip=wrap.querySelector('#isotip');
+ if(!HAS3||!canvas)return;const tipOf=()=>canvas.parentElement.querySelector('#isotip'),fv=v=>ds.unit==='$'?money(v):String(v),val=(i,k)=>(ds.series[k]||[])[i]||0;SK.set(canvas,JSON.stringify(ds));
  const r=track(canvas,newRenderer(THREE,canvas));
  const sc=new THREE.Scene(),cam=new THREE.OrthographicCamera(-1,1,1,-1,-100,100);
- const ROWS=ds.rows,N=29,DX=.5,DZ=ROWS.length>4?.8:1.0,X0=-(N-1)*DX/2,Z0=-(ROWS.length-1)*DZ/2,HS=4.2/ds.max;
+ const ROWS=ds.rows,N=ds.days.length||7,DX=.5,DZ=ROWS.length>4?.8:1.0,X0=-(N-1)*DX/2,Z0=-(ROWS.length-1)*DZ/2,HS=4.2/ds.max;
  const LM=(c,o=1)=>new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o});
  const line=(pts,c,o)=>new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(...p))),LM(c,o));
  const label=(text,color,size=1)=>{const cv=document.createElement('canvas');cv.width=512;cv.height=64;const x=cv.getContext('2d');x.font='600 30px "Titillium Web"';x.fillStyle=color;x.textAlign='center';x.letterSpacing='5px';x.fillText(text.toUpperCase(),256,42);
@@ -306,24 +268,19 @@ function isoScene(canvas,ds){
  floor.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W,.001,D)),LM(0xa9c8d0,.55)));
  for(let i=0;i<N;i++)floor.add(line([[X0+i*DX,0,-D/2],[X0+i*DX,0,D/2]],0xa9c8d0,i%7===0?.35:.08));
  ROWS.forEach((ro,k)=>{floor.add(line([[-W/2,0,Z0+k*DZ],[W/2,0,Z0+k*DZ]],0xa9c8d0,.1));const l=label(ro[0],ro[1],.9);l.position.set(W/2+2.4,.12,Z0+k*DZ);floor.add(l)});
- for(let i=0;i<N;i+=7){const l=label(repDate(i),'#a3b9be',.8);l.position.set(X0+i*DX,.1,D/2+.45);floor.add(l)}
- const lEnd=label(repDate(N-1),'#e3f1a6',.8);lEnd.position.set(X0+(N-1)*DX,.1,D/2+.45);floor.add(lEnd);
+ if(ds.days.length)for(let i=0;i<N;i+=7){const l=label(dayLabel(ds.days[i]),'#a3b9be',.8);l.position.set(X0+i*DX,.1,D/2+.45);floor.add(l)}
+ if(ds.days.length){const lEnd=label(dayLabel(ds.days[N-1]),'#e3f1a6',.8);lEnd.position.set(X0+(N-1)*DX,.1,D/2+.45);floor.add(lEnd)}
  /* height scale: rings at $50 and $100 on a back wall */
- ds.ticks.forEach(v=>{const y=v*HS;floor.add(line([[-W/2,y,-D/2],[W/2,y,-D/2]],0xa9c8d0,.18));const l=label(ds.fmt(v),'#718d95',.7);l.position.set(-W/2-.7,y,-D/2);floor.add(l)});
+ ds.ticks.forEach(v=>{const y=v*HS;floor.add(line([[-W/2,y,-D/2],[W/2,y,-D/2]],0xa9c8d0,.18));const l=label(fv(v),'#718d95',.7);l.position.set(-W/2-.7,y,-D/2);floor.add(l)});
  /* columns */
  const cols=[],faces=[];
- for(let i=0;i<N;i++)ROWS.forEach((ro,k)=>{const v=ds.val(i,k);if(!v)return;const h=Math.max(.02,v*HS),c=new THREE.Color(ro[1]);
+ for(let i=0;i<N;i++)ROWS.forEach((ro,k)=>{const v=val(i,k);if(!v)return;const h=Math.max(.02,v*HS),c=new THREE.Color(ro[1]);
   const g=new THREE.Group();g.position.set(X0+i*DX,0,Z0+k*DZ);
   const geo=new THREE.BoxGeometry(.34,h,.62);geo.translate(0,h/2,0);
   const face=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.16,depthWrite:false}));
   const edge=new THREE.LineSegments(new THREE.EdgesGeometry(geo),LM(c,.9));
   const cap=new THREE.Mesh(new THREE.PlaneGeometry(.34,.62),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.55,side:THREE.DoubleSide}));cap.rotation.x=-Math.PI/2;cap.position.y=h;
   g.add(face,edge,cap);g.scale.y=.001;sc.add(g);face.userData={i,k,v};faces.push(face);cols.push({g,edge,face,cap,delay:i*28+k*60,base:.16})});
- /* Brain findings: orange markers floating over their day */
- const marks=ds.finds.map(([n,i,k])=>{const h=ds.val(i,k)*HS,m=new THREE.Group();m.position.set(X0+i*DX,h+.9,Z0+k*DZ);
-  const o=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(.22)),LM(0xee8a4c,1));m.add(o);
-  const l=label(String(n),'#ee8a4c',.7);l.position.y=.5;m.add(l);sc.add(m);
-  const drop=line([[0,0,0],[0,-.9,0]],0xee8a4c,.6);m.add(drop);return {m,o,y:h+.9}});
  /* a scan plane sweeps across the days */
  const scan=new THREE.Mesh(new THREE.PlaneGeometry(D,4.6),new THREE.MeshBasicMaterial({color:0xa8efdf,transparent:true,opacity:.05,side:THREE.DoubleSide,depthWrite:false}));scan.rotation.y=Math.PI/2;scan.position.y=2.3;sc.add(scan);
  /* camera: isometric orthographic, drag to turn, wheel to zoom */
@@ -339,34 +296,24 @@ function isoScene(canvas,ds){
  canvas.addEventListener('pointerup',()=>{drag=null;idleAt=performance.now()});
  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.6,Math.min(3,zoom*(1-Math.sign(e.deltaY)*.08)));fit();idleAt=performance.now()},{passive:false});
  const ray=new THREE.Raycaster(),mp=new THREE.Vector2();
- canvas.addEventListener('pointermove',e=>{const b=canvas.getBoundingClientRect();
+ canvas.addEventListener('pointermove',e=>{const b=canvas.getBoundingClientRect(),tip=tipOf();
   if(drag){taz-=(e.clientX-drag.x)*.008;tel=Math.max(.04,Math.min(1.55,tel+(e.clientY-drag.y)*.006));az=taz;el=tel;drag={x:e.clientX,y:e.clientY};idleAt=performance.now();tip.style.opacity=0;return}
   mp.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);ray.setFromCamera(mp,cam);const hit=ray.intersectObjects(faces)[0];
   const f=hit&&hit.object;if(hover&&hover!==f){hover.material.opacity=.16;hover.parent.children[1].material.color.set(ROWS[hover.userData.k][1])}
   hover=f||null;
-  if(f){f.material.opacity=.45;f.parent.children[1].material.color.set(0xffffff);const d=f.userData,fd=ds.finds.find(x=>x[1]===d.i&&x[2]===d.k);
-   tip.innerHTML=`<span class="lab">${repDate(d.i)} · ${esc(ROWS[d.k][0])}</span><b style="color:${ROWS[d.k][1]}">${ds.fmt(d.v)}</b><span class="mono">day total ${ds.fmt(ROWS.reduce((a,_,k)=>a+ds.val(d.i,k),0))}</span>${fd?`<span class="fd"><i>${fd[0]}</i>${fd[3]}</span>`:''}`;
+  if(f){f.material.opacity=.45;f.parent.children[1].material.color.set(0xffffff);const d=f.userData;
+   mount(tip,html`<span class="lab">${dayLabel(ds.days[d.i])} · ${ROWS[d.k][0]}</span><b style="color:${ROWS[d.k][1]}">${fv(d.v)}</b><span class="mono">day total ${fv(ROWS.reduce((a,_,k)=>a+val(d.i,k),0))}</span>`);
    tip.style.left=(e.clientX-b.left+14)+'px';tip.style.top=(e.clientY-b.top+14)+'px';tip.style.opacity=1;canvas.style.cursor='crosshair'}
   else{tip.style.opacity=0;canvas.style.cursor='grab'}});
- canvas.addEventListener('pointerleave',()=>{tip.style.opacity=0});
+ canvas.addEventListener('pointerleave',()=>{tipOf().style.opacity=0});
  const t0=performance.now();
  (function loop(){if(!canvas.isConnected)return;const now=performance.now(),t=(now-t0)/1000,ms=now-t0;
   if(!drag&&now-idleAt>4000&&!RM)taz+=.0012;
   az+=(taz-az)*.12;el+=(tel-el)*.12;
   cam.position.set(Math.sin(az)*Math.cos(el)*30,Math.sin(el)*30,Math.cos(az)*Math.cos(el)*30);cam.lookAt(0,2.3*Math.cos(el),0);fit();
   cols.forEach(c=>{const p=RM?1:Math.min(1,Math.max(0,(ms-c.delay)/700));c.g.scale.y=Math.max(.001,1-Math.pow(1-p,3))});
-  marks.forEach((k,j)=>{k.o.rotation.y=t*1.4;k.m.position.y=k.y+Math.sin(t*2+j)*.08});
   scan.position.x=X0+((t*3)%(N*DX+2))-1;
   r.render(sc,cam);requestAnimationFrame(loop)})();
-}
-function chart(){
- const c=[21,52,48,23,43,34,37,31,86,82,107,100,149,66,43,139,201,256,14,0,0,104,152,85,83,126,157,141,48];
- const W=560,Hh=160,L=8,B=16,mx=270,bw=(W-L)/c.length,cols=["#a8efdf","#88d3f2","#ee8a4c","#e3f1a6"],sh=[.3,.27,.35,.08];
- let s='';
- c.forEach((v,i)=>{let y=Hh-B;const x=L+i*bw+2;cols.forEach((col,k)=>{const q=(k==2&&(i==16||i==17))?.5:sh[k]*(1+(((i*7+k*3)%5)-2)*.06);const h=v*q/mx*(Hh-B-16);y-=h;s+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${Math.max(0,h-1).toFixed(1)}" fill="${col}" opacity=".85"/>`});});
- [[1,17,256],[2,8,86],[3,19,22]].forEach(([n,i,v])=>{const x=L+i*bw+bw/2,y=Hh-B-v/mx*(Hh-B-16)-12;s+=`<circle cx="${x}" cy="${y}" r="7.5" fill="#ee8a4c"/><text x="${x}" y="${y+3.5}" text-anchor="middle" font-family="Titillium Web" font-weight="600" font-size="10" fill="#1c0e05">${n}</text>`});
- s+=`<line x1="${L}" x2="${W}" y1="${Hh-B}" y2="${Hh-B}" stroke="rgba(160,196,204,.4)"/><circle cx="${L}" cy="${Hh-B}" r="2.2" fill="#a9c8d0"/><circle cx="${W-2}" cy="${Hh-B}" r="2.2" fill="#a9c8d0"/><text x="${L}" y="${Hh-2}" font-family="JetBrains Mono" font-size="9" fill="#718d95">Oct 20</text><text x="${W}" y="${Hh-2}" text-anchor="end" font-family="JetBrains Mono" font-size="9" fill="#718d95">Nov 17</text>`;
- return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Spend per day by role, three Brain findings marked">${s}</svg>`;
 }
 const fmt=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 let bp=74;
@@ -403,6 +350,7 @@ const APPS={
 const ORDER=["brief","work","needs","loops","detail","builds","bdetail","issues","issue","brain"];
 /* everything the prototype computed once at load, from the current data; start() and every redraw call it */
 function derive(){
+ DATASETS=brainSets(data.BRAIN);
  RUN=S.loops.filter(l=>l.state==='running');IDLE=S.loops.filter(l=>l.state==='waiting');LAND=S.loops.filter(l=>l.state==='done');STOP=S.loops.filter(l=>l.state==='stopped');
  BALL=[...(S.builds.active||[]),...(S.builds.history||[])];
  ORG={};BALL.forEach(b=>{ORG[b.repo]=b.org});Object.values(S.details).forEach(d=>{const m=d.issue&&d.issue.url&&d.issue.url.match(/github\.com\/([^/]+)\/([^/]+)\//);if(m)ORG[m[2]]=m[1]});
@@ -453,8 +401,7 @@ function win(k){
  if(k==='brief'){worldScene(e.querySelector('#world'))}
  if(k==='work'){gyroScene(e.querySelector('.hcore'));towersScene(e.querySelector('.hrig'))}
  if(k==='loops')gyroScene(e.querySelector('#core'));if(k==='detail')orbScene(e.querySelector('#orb'),colorOf(S.loops[SEL]||{}));if(k==='builds')towersScene(e.querySelector('#rig'));
- if(k==='brain'||k==='report'){isoScene(e.querySelector('#iso'),DATASETS[REPM]);micons()}
- if(k==='brain')type('think',"Two of shimmer's fix rounds share a cause: its snapshot tests only run in the full tier, so the quick gate passes and the full one fails an hour later. That is the fourth repo with this shape; I'll fold it into the <b>gate</b> proposal.");
+ if(k==='brain'){isoScene(e.querySelector('#iso'),DATASETS[REPM]);micons()}
  return e;
 }
 function render(){
@@ -530,12 +477,7 @@ gut.addEventListener('pointerdown',ev=>{gut.setPointerCapture(ev.pointerId);desk
 function arrange(){if(state.mode==='tile'){state.ratio=.5;state.full=null}else{const d=floatDefaults();ORDER.forEach(k=>{state.apps[k]={...d[k],open:state.apps[k].open}})}render()}
 addEventListener('resize',()=>{if(state.mode==='tile')tile()});
 
-/* ── speech: typed, waveform, optional voice ── */
-function typeInto(id,html,ms,onEnd){const parts=html.split(/(<[^>]+>)/);let out='',pi=0,ci=0;
- const tick=()=>{const s=document.getElementById(id);if(!s){onEnd&&onEnd();return}if(pi>=parts.length){s.innerHTML=out+'<span class="cur"></span>';onEnd&&onEnd();return}
-  const p=parts[pi];if(p.startsWith('<')){out+=p;pi++}else{out+=p[ci++]||'';if(ci>=p.length){pi++;ci=0}}
-  s.innerHTML=out+'<span class="cur"></span>';setTimeout(tick,RM?0:ms)};setTimeout(tick,RM?0:800)}
-function type(id,msg){typeInto(id,msg,22)}
+
 
 
 /* ── modal + toasts ── */
@@ -550,11 +492,10 @@ function needModal(group,i){
  const q=gr.items.concat(gr.rest)[i],ref=gr.refs[i];if(!q||!ref)return;
  if(ref.kind==='loop'){const j=S.loops.findIndex(l=>l.id===ref.id);if(j>=0)selectLoop(j,lastEl);return}
  modal({title:group,ex:q[1],body:html`<h2>${q[0]}</h2><dl class="kv"><dt>where</dt><dd>${q[1]}</dd><dt>waiting</dt><dd>${q[2]}</dd></dl><div class="acts"><a class="btn solid" href="${attrURL(ref.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a><button class="btn ghost" data-mclose="1">Close</button></div>`})}
-function propModal(i){const p=PROPS[i];modal({title:"Brain · "+p.k,ex:p.c,body:`<h2>${p.t}</h2><p style="color:var(--text)">${p.r}</p>${H('The steps behind it')}<div style="display:flex;flex-wrap:wrap;gap:6px">${p.ev.map(e=>`<span class="pill">${e}</span>`).join('')}</div>${H('The change')}<p style="color:var(--text)">${p.ch}</p><div class="acts"><button class="btn solid" data-act="approve">Approve · file the issue</button><button class="btn ghost" data-mclose="1">Not now</button></div>`})}
 function toast(t,p,ok){const d=document.createElement('div');d.className='toast'+(ok?' ok':'');mount(d,html`<button class="x" aria-label="Dismiss">×</button><span class="pill ${ok?'':'r'}">${t}</span><p>${p}</p>`);$('#toasts').appendChild(d);d.querySelector('.x').onclick=()=>d.remove();if(ok)setTimeout(()=>d.remove(),4000)}
 /* ── events ── */
 document.addEventListener('click',e=>{
- if(e.target.closest('a[href]'))return;const t=e.target.closest('button,[data-lane],[data-loop],[data-build],[data-bcard],[data-iss],[data-learn],[data-sgo],#intro');if(!t)return;lastEl=t.closest('.q,.lrow,.brow,.irow,.lrn,.nl,.nb,.nv,.prop,.crit,.fd,.agentcard,.btn,button')||t;
+ if(e.target.closest('a[href]'))return;const t=e.target.closest('button,[data-lane],[data-loop],[data-build],[data-bcard],[data-iss],[data-sgo],#intro');if(!t)return;lastEl=t.closest('.q,.lrow,.brow,.irow,.lrn,.nl,.nb,.nv,.prop,.crit,.fd,.agentcard,.btn,button')||t;
  if(t.id==='intro')return hideIntro();
  if(t.dataset.dk){const k=t.dataset.dk;const el=document.getElementById('w-'+k);(el&&el.style.display!=='none')?focus(el):open(k)}
  else if(t.dataset.home){mclose();if(state.mode==='tile')switchWs(1);else{const e=document.getElementById('w-brief');e&&e.style.display!=='none'?focus(e):open('brief')}}
@@ -568,8 +509,6 @@ document.addEventListener('click',e=>{
  else if(t.dataset.runner){runnerClick(t.dataset.runner,t.dataset.action)}
  else if(t.dataset.fdir){const d=+t.dataset.fdir;if(t.dataset.fk==='loop')stepBy(d);else buildBy(d)}
  else if(t.dataset.step){const v=t.dataset.step,n=v==='live'?null:+v;STEPSEL=STEPSEL===n?null:n;const e=document.getElementById('w-detail');if(e){const sc=e.querySelector('.wb').scrollTop;rerender('detail');orbScene(e.querySelector('#orb'),colorOf(S.loops[SEL]));const wb=e.querySelector('.wb'),ch=e.querySelector('.chip.stp'),row=ch&&ch.parentElement;if(row)row.scrollLeft=ch.offsetLeft-row.offsetLeft-12;const h=[...e.querySelectorAll('.h')].find(x=>/Inside|Replay|Live/.test(x.textContent));if(h)wb.scrollTo({top:wb.scrollTop+h.getBoundingClientRect().top-wb.getBoundingClientRect().top-120,behavior:RM?'auto':'smooth'})}}
- else if(t.dataset.learn!==undefined)learnModal(+t.dataset.learn);
- else if(t.dataset.showp){mclose();setRepm('problems')}
  else if(t.dataset.bst){BF.st=t.dataset.bst;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.brepo){BF.repo=t.dataset.brepo;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.iss!==undefined)selectIssue(+t.dataset.iss,t);
@@ -582,15 +521,12 @@ document.addEventListener('click',e=>{
  else if(t.dataset.close)close(t.dataset.close);
  else if(t.dataset.min)close(t.dataset.min);
  else if(t.dataset.q){const [gr,i]=t.dataset.q.split('|');needModal(gr,+i)}
- else if(t.dataset.pv)propModal(+t.dataset.pv);
  else if(t.dataset.lane){const l=LANES[+t.dataset.lane];if(l.task)open('task');else modal({title:l.n,ex:l.s,body:`<h2>${l.n} · ${l.s}</h2><dl class="kv"><dt>state</dt><dd>${l.lbl||'stopped'}</dd><dt>this run</dt><dd>${l.cost} · ${l.sub}</dd></dl><div class="acts"><button class="btn solid">Attach</button><button class="btn">Stop after this step</button><button class="btn ghost" data-mclose="1">Close</button></div>`})}
  else if(t.dataset.loop!==undefined)selectLoop(+t.dataset.loop,t);
  else if(t.dataset.build!==undefined)selectBuild(+t.dataset.build,t);
  else if(t.dataset.bcard!==undefined){const i=+t.dataset.bcard;BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;switchWs(3,()=>selectBuild(i))}
  else if(t.dataset.act==='chat')modal({title:'Tyson',body:html`<p>Chat comes with Measuring (#51).</p>`});
  else if(t.dataset.mclose)mclose();
- else if(t.dataset.act==='approve'){mclose();toast('Issue filed','tyson-loop#51 is on the board, labelled brain. Tyson builds it; the Brain measures it after.',1)}
- else if(t.dataset.act==='dismiss')toast('Dismissed','The Brain keeps watching the pattern and brings it back if it grows.',1);
  else if(t.dataset.act==='replay')showIntro();
  else if(t.dataset.act==='log')location.hash='#/log';
  else if(t.dataset.act==='loops')location.hash='#/loops';
@@ -599,7 +535,7 @@ $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')mclose()});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){hideIntro();return mclose()}
  if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!e.altKey&&!/INPUT|TEXTAREA/.test((e.target.tagName||''))&&!$('#scrim').classList.contains('on')){const d=document.getElementById('w-detail');if(d&&d.style.display!=='none'){e.preventDefault();return stepBy(e.key==='ArrowLeft'?-1:1)}}
- const l=e.target.closest?.('[data-lane],[data-loop],[data-build],[data-bcard],[data-iss],[data-learn]');if(l&&(e.key==='Enter'||e.key===' ')){e.preventDefault();return l.click()}
+ const l=e.target.closest?.('[data-lane],[data-loop],[data-build],[data-bcard],[data-iss]');if(l&&(e.key==='Enter'||e.key===' ')){e.preventDefault();return l.click()}
  if(!e.altKey||state.mode!=='tile')return;
  if(['1','2','3','4','5'].includes(e.key)){e.preventDefault();switchWs(+e.key)}
  else if(e.key.toLowerCase()==='l'){e.preventDefault();const L=['dwindle','master','grid'];state.layout=L[(L.indexOf(state.layout)+1)%3];render()}
@@ -803,9 +739,10 @@ const SC={
  work:[['.hcore',lanesKey,gyroScene],['.hrig',runnersKey,towersScene]],
  loops:[['#core',lanesKey,gyroScene]],
  builds:[['#rig',runnersKey,towersScene]],
+ brain:[['#iso',()=>JSON.stringify(DATASETS[REPM]),c=>isoScene(c,DATASETS[REPM])]],
  detail:[['#orb',()=>colorOf(S.loops[SEL]||{}),c=>orbScene(c,colorOf(S.loops[SEL]||{}))]]};
-const ALLK=['loops','builds','steps','jobs','board','needs','log'];
-const PANE_KINDS={brief:ALLK,work:['loops','builds'],needs:['needs'],loops:['loops','builds','log'],detail:['loops','steps'],builds:['builds'],bdetail:['builds','jobs'],issues:['board'],issue:['board']};
+const ALLK=['loops','builds','steps','jobs','board','needs','log','brain'];
+const PANE_KINDS={brief:ALLK,work:['loops','builds'],needs:['needs'],loops:['loops','builds','log'],detail:['loops','steps'],builds:['builds'],bdetail:['builds','jobs'],issues:['board'],issue:['board'],brain:['brain']};
 const STALE=new Set(); /* panes that changed while hidden: refreshed when shown */
 let wantedL=null,wantedB=null,navKey='';
 function wantSel(){if(!live)return;const l=S.loops[SEL],b=BALL[BSEL];
