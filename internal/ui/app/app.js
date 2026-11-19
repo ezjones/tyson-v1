@@ -1,9 +1,9 @@
 import * as THREE from "./vendor/three/three.module.min.js";
 import { newRenderer, track, disposeIn } from "./gl.js";
-import { reselect, needsGroups, stepMark, emptyDetail, emptyBuild, logRows } from "./live.js";
+import { reselect, needsGroups, stepMark, emptyDetail, emptyBuild, logRows, boardTabs, moveTargets } from "./live.js";
 import { parse } from "./router.js";
 import { html, mount, mountAppend, attrURL, Tpl } from "./html.js";
-import { runnerState, postRunner } from "./actions.js";
+import { runnerState, postRunner, moveItem } from "./actions.js";
 
 export const STORAGE_KEY = "tysonos10";
 export const WSN = { 1: "Home", 2: "Work", 3: "Loops", 4: "Builds", 5: "Learning" };
@@ -187,27 +187,35 @@ R.bdetail=()=>{const b=BALL[BSEL];if(!b)return html`<p class="lnote">${emptyBuil
  <div class="acts"><a class="btn solid" href="${attrURL(b.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a></div>`;
 };
 
-/* ── backlog: the Everything board (#10), snapshot ── */
-const BST=["Triage","Ready","In progress","Waiting on you","In review","Backlog","Parked","Done"];
+/* ── work: the Everything board (#10) ── */
 const BSTC={"Triage":"#ee8a4c","Ready":"#e3f1a6","In progress":"#e59039","Waiting on you":"#f05940","In review":"#ff7eb6","Backlog":"#a9c8d0","Parked":"#8a8d93","Done":"#7fd6a2"};
-const stOf=x=>x.s==='Backlog'&&!x.l.length&&x.st==='OPEN'?'Triage':x.s;
+const stOf=x=>x.s;
+const bClr=st=>BSTC[st]||'#8a8d93';
 const bAge=ms=>{const d=Math.max(0,Math.round(((typeof BOARD!=='undefined'?BOARD.at:Date.now())-ms)/864e5));return d<1?'today':d<60?d+'d':Math.round(d/30)+'mo'};
-const BF={st:'Triage',repo:'all',q:''};
-const bList=()=>BD.map((x,i)=>[x,i]).filter(([x])=>stOf(x)===BF.st&&(BF.repo==='all'||x.r===BF.repo)&&(!BF.q||(x.t+' '+x.r+'#'+x.n).toLowerCase().includes(BF.q))).sort((a,b)=>BF.st==='Triage'?b[0].cr-a[0].cr:b[0].up-a[0].up);
-const bCount=st=>BD.filter(x=>stOf(x)===st&&(BF.repo==='all'||x.r===BF.repo)).length;
-R.issues=()=>{if(!BD.length)return '<p class="lnote">No board snapshot in this build.</p>';
+const BF={st:'Ready',repo:'all',q:''};
+const bTabs=()=>boardTabs(BOARD.statuses);
+const bList=()=>BF.st==='Triage'?[]:BD.map((x,i)=>[x,i]).filter(([x])=>stOf(x)===BF.st&&(BF.repo==='all'||x.r===BF.repo)&&(!BF.q||(x.t+' '+x.r+'#'+x.n).toLowerCase().includes(BF.q))).sort((a,b)=>b[0].up-a[0].up);
+const bCount=st=>st==='Triage'?'—':BD.filter(x=>stOf(x)===st&&(BF.repo==='all'||x.r===BF.repo)).length;
+/* the tab in view is one the boards have (Ready by default); the selected issue is one of its rows */
+function bPick(){const T=bTabs();if(!T.includes(BF.st))BF.st=T.includes('Ready')?'Ready':(T.find(t=>t!=='Triage')||'Triage');
+ const L=bList();if(ISEL<0||!L.some(([,i])=>i===ISEL))ISEL=L.length?L[0][1]:-1;ISELID=BD[ISEL]?bdId(BD[ISEL]):null;return L}
+const ilist=L=>html`${BF.st==='Triage'?html`<p class="lnote">Triage comes with Pipeline (#52).</p>`:L.slice(0,200).map(([x,i])=>html`<div role="button" tabindex="0" class="irow ${i===ISEL?'sel':''}" data-iss="${i}"><span class="idot" style="background:${bClr(stOf(x))}"></span><span class="ir"><b>${x.r}</b><span class="mono">#${x.n}</span></span><span class="it">${x.t}${x.l.slice(0,3).map(l=>html`<span class="pill">${l}</span>`)}</span><span class="ia">${bAge(x.up)}${x.cm?` · ${x.cm} notes`:""}</span></div>`)}${BF.st!=='Triage'&&!L.length?html`<p class="lnote">Nothing here.</p>`:''}${L.length>200?html`<p class="lnote">${L.length-200} more; narrow by repo or search.</p>`:''}`;
+R.issues=()=>{
  const repos=[...new Set(BD.filter(x=>x.st==='OPEN').map(x=>x.r))].sort((a,b)=>BD.filter(x=>x.r===b&&x.st==='OPEN').length-BD.filter(x=>x.r===a&&x.st==='OPEN').length);
- const L=bList();if(ISEL<0||!L.some(([,i])=>i===ISEL))ISEL=L.length?L[0][1]:-1;ISELID=BD[ISEL]?bdId(BD[ISEL]):null;
- return `<div class="bst">${BST.map(st=>`<button class="${st===BF.st?'on':''}" data-bst="${st}" style="--c:${BSTC[st]}"><b>${bCount(st)}</b><span>${st}</span></button>`).join('')}</div>
- <div class="bfil"><input id="bq" placeholder="Search titles" value="${esc(BF.q)}" aria-label="Search issues"><span class="segc">${['all',...repos.slice(0,9)].map(r=>`<button class="${r===BF.repo?'on':''}" data-brepo="${r}">${r}</button>`).join('')}</span></div>
- ${BF.st==='Triage'?`<p class="lnote">New issues nobody has sorted: open, on the Backlog, no label yet. Pick one, then send it to Ready, keep it in the Backlog, park it or close it.</p>`:''}
- <div class="ilist">${L.slice(0,200).map(([x,i])=>`<div role="button" tabindex="0" class="irow ${i===ISEL?'sel':''}" data-iss="${i}"><span class="idot" style="background:${BSTC[stOf(x)]}"></span><span class="ir"><b>${esc(x.r)}</b><span class="mono">#${x.n}</span></span><span class="it">${esc(x.t)}${x.l.slice(0,3).map(l=>`<span class="pill">${esc(l)}</span>`).join('')}</span><span class="ia">${bAge(BF.st==='Triage'?x.cr:x.up)}${x.cm?` · ${x.cm} notes`:""}</span></div>`).join('')||'<p class="lnote">Nothing here.</p>'}${L.length>200?`<p class="lnote">${L.length-200} more; narrow by repo or search.</p>`:''}</div>`};
-R.issue=()=>{const x=BD[ISEL];if(!x)return '<p class="lnote">Pick an issue on the left.</p>';const st=stOf(x),c=BSTC[st];
- const body=esc(x.b||'').replace(/^#+ (.*)$/gm,'<b class="bh">$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
- return `<div class="dh"><span class="dic">${g(st==='Done'?'check':st==='Waiting on you'?'hourglass':st==='In progress'?'orbit':'drift',c,40)}</span><div><div class="dnm"><b>${esc(x.r)}</b> · #${x.n}</div><div class="dm">opened ${bAge(x.cr)} ago · updated ${bAge(x.up)} ago · ${x.cm} comments</div></div><span class="pill" style="background:${c};color:#111;margin-left:auto">${esc(st)}</span></div>
- <h2 class="ititle">${esc(x.t)}</h2>${x.l.length?`<div class="chips">${x.l.map(l=>`<span class="pill">${esc(l)}</span>`).join('')}</div>`:''}
- ${H(st==='Triage'?'Sort it':'Move it')}<div class="acts imove">${(st==='Triage'?['Ready','Backlog','Parked']:['Ready','In progress','Waiting on you','Backlog','Parked']).filter(m=>m!==st).map((m,j)=>`<button class="btn ${j===0?'solid':''}" data-bmove="${m}">${m==='Ready'?'Send to Ready':m==='Backlog'&&st==='Triage'?'Keep in Backlog':m}</button>`).join('')}<button class="btn ghost" data-bmove="Done">Close</button><a class="btn ghost" href="${esc(x.u)}" target="_blank" rel="noopener" style="text-decoration:none">GitHub ↗</a></div>
- ${H('The issue')}<div class="ibody">${body||'<span class="lnote">No description.</span>'}${(x.b||'').length>=1490?'<p class="lnote">… the rest is on GitHub.</p>':''}</div>`};
+ const L=bPick();
+ return html`<div class="bst">${bTabs().map(st=>html`<button class="${st===BF.st?'on':''}" data-bst="${st}" style="--c:${bClr(st)}"><b>${bCount(st)}</b><span>${st}</span></button>`)}</div>
+ <div class="bfil"><input id="bq" placeholder="Search titles" value="${BF.q}" aria-label="Search issues"><span class="segc">${['all',...repos.slice(0,9)].map(r=>html`<button class="${r===BF.repo?'on':''}" data-brepo="${r}">${r}</button>`)}</span></div>
+ <div class="ilist">${ilist(L)}</div>`};
+/* an issue body: lines starting # are headings, `code` is code, the rest is text */
+const inlineCode=t=>t.split(/`([^`]+)`/).map((p,i)=>i%2?html`<code>${p}</code>`:p);
+const ibody=b=>String(b||'').split('\n').map((ln,i)=>{const h=/^#+ (.*)$/.exec(ln);return html`${i?'\n':''}${h?html`<b class="bh">${inlineCode(h[1])}</b>`:inlineCode(ln)}`});
+const MERR={}; /* a refused move: the error, in place, for the item it was about (by id) */
+R.issue=()=>{const x=BD[ISEL];if(!x)return html`<p class="lnote">Pick an issue on the left.</p>`;const st=stOf(x),c=bClr(st);
+ const tg=moveTargets(BOARD.statuses,x.bd,st),mv=tg.filter(m=>m!=='Done'),err=MERR[bdId(x)];
+ return html`<div class="dh"><span class="dic">${g(st==='Done'?'check':st==='Waiting on you'?'hourglass':st==='In progress'?'orbit':'drift',c,40)}</span><div><div class="dnm"><b>${x.r}</b> · #${x.n}</div><div class="dm">opened ${bAge(x.cr)} ago · updated ${bAge(x.up)} ago · ${x.cm} comments</div></div><span class="pill" style="background:${c};color:#111;margin-left:auto">${st}</span></div>
+ <h2 class="ititle">${x.t}</h2>${x.l.length?html`<div class="chips">${x.l.map(l=>html`<span class="pill">${l}</span>`)}</div>`:''}
+ ${Hh('Move it')}<div class="acts imove">${mv.map((m,j)=>html`<button class="btn ${j===0?'solid':''}" data-bmove="${m}">${m==='Ready'?'Send to Ready':m}</button>`)}${tg.includes('Done')?html`<button class="btn ghost" data-bmove="Done">Close</button>`:''}<a class="btn ghost" href="${attrURL(x.u)}" target="_blank" rel="noopener" style="text-decoration:none">GitHub ↗</a></div>${err?html`<p class="lnote" role="alert">${err}</p>`:''}
+ ${Hh('The issue')}<div class="ibody">${x.b?ibody(x.b):html`<span class="lnote">No description.</span>`}${(x.b||'').length>=1490?html`<p class="lnote">… the rest is on GitHub.</p>`:''}</div>`};
 R.brain=()=>R.report().replace('</p></div></div>','</p><p class="lab" style="margin-top:8px">Opus · reads events, scores and transcripts · last pass 09:40 · next 13:40</p></div></div>')+`<div class="bcols"><div>${H('Proposals','yours to approve')}
 ${PROPS.map((p,i)=>`<div class="prop"><div class="k"><span class="pill o">${p.k}</span><span>${p.c}</span></div><h4>${p.t}</h4><p class="why">${p.r}</p><div class="eff">${p.eff.map(e=>`<div><b>${e[0]}</b><span>${e[1]}</span></div>`).join('')}</div><div class="acts"><button class="btn solid" data-act="approve">Approve · file the issue</button><button class="btn ghost" data-pv="${i}">Show the steps</button><button class="btn ghost" data-act="dismiss">Dismiss</button></div></div>`).join('')}
 </div><div>${H('Thinking now','reading shimmer steps 1112–1116')}<div class="think" id="think"></div>
@@ -536,7 +544,7 @@ function modal(m){const md=$('#modal');mount(md,html`<span class="cd a"></span><
  if(m.body instanceof Tpl)mount(md.querySelector('.mb'),m.body);else md.querySelector('.mb').innerHTML=m.body;
  $('#scrim').classList.add('on');md._src=lastEl;
  reveal(md,lastEl,m.title);md.querySelector('[data-mclose]').focus()}
-function mclose(){const md=$('#modal');if(!$('#scrim').classList.contains('on'))return;const a=md.getBoundingClientRect(),src=md._src;$('#scrim').classList.remove('on');if(src&&src.isConnected)morph(a,src.getBoundingClientRect(),{dur:360})}
+function mclose(){const md=$('#modal');if(!$('#scrim').classList.contains('on'))return;if(CONFIRM){const c=CONFIRM;CONFIRM=null;c(false)}const a=md.getBoundingClientRect(),src=md._src;$('#scrim').classList.remove('on');if(src&&src.isConnected)morph(a,src.getBoundingClientRect(),{dur:360})}
 function needModal(group,i){
  const gr=needsGroups(NEEDS,S.loops,S.at).find(x=>x.title===group);if(!gr)return;
  const q=gr.items.concat(gr.rest)[i],ref=gr.refs[i];if(!q||!ref)return;
@@ -565,7 +573,8 @@ document.addEventListener('click',e=>{
  else if(t.dataset.bst){BF.st=t.dataset.bst;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.brepo){BF.repo=t.dataset.brepo;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.iss!==undefined)selectIssue(+t.dataset.iss,t);
- else if(t.dataset.bmove){const x=BD[ISEL];if(x){const to=t.dataset.bmove;x.s=to;if(to==='Done')x.st='CLOSED';if(to!=='Backlog'&&!x.l.length)x.l=['sorted'];toast('Moved',`${x.r} #${x.n} → ${to}. On the real board this writes the Status field.`,1);ISEL=-1;ISELID=null;rerender('issues');refreshIssue();dock()}}
+ else if(t.dataset.bmove){moveClick(t.dataset.bmove)}
+ else if(t.dataset.mgo){const c=CONFIRM;CONFIRM=null;mclose();c&&c(true)}
  else if(t.dataset.mode){state.mode=t.dataset.mode;state.full=null;render()}
  else if(t.dataset.ws){const n=+t.dataset.ws;if(state.mode==='float'){state.wss[n].forEach(k=>state.apps[k].open=1);state.ws=n;render();focus(win(state.wss[n][0]))}else switchWs(n)}
  else if(t.dataset.lay){state.layout=t.dataset.lay;render()}
@@ -843,13 +852,25 @@ function selectLoop(i,src){
  if(src)reveal(e,src,titleOf('detail'),1);
 }
 function refreshIssue(){const e=document.getElementById('w-issue');if(e){rerender('issue');retitle(e,'issue')}}
+/* a move: optimistic, rolled back with the error in place; a loop on the item asks first. Fixture mode never posts. */
+let CONFIRM=null;
+const askMove=msg=>new Promise(res=>{if(CONFIRM)CONFIRM(false);CONFIRM=res;modal({title:'Move anyway?',body:html`<p style="color:var(--text)">${msg}</p><div class="acts"><button class="btn solid" data-mgo="1">Move anyway</button><button class="btn ghost" data-mclose="1">Keep it</button></div>`})});
+function issuesAgain(){const e=document.getElementById('w-issues');if(e)rerender('issues');refreshIssue();dock()}
+async function moveClick(to){
+ const x=BD[ISEL];if(!x)return;
+ if(!live){toast('Not moved','Fixture: moves are off.');return}
+ const id=bdId(x);delete MERR[id];
+ const item={board:x.bd,id:x.id,get status(){return x.s},set status(v){x.s=v}};
+ const r=await moveItem({fetch:(...a)=>fetch(...a),confirm:askMove,item,status:to,redraw:issuesAgain});
+ if(!r.ok&&r.err){MERR[id]=r.err}
+ if(!r.ok){const k=BD.findIndex(y=>bdId(y)===id);if(k>=0){ISEL=k;ISELID=id}issuesAgain()}}
 function selectIssue(i,src){
  ISEL=i;ISELID=bdId(BD[i]);document.querySelectorAll('.irow').forEach(r=>r.classList.toggle('sel',+r.dataset.iss===i));
  const e=document.getElementById('w-issue');refreshIssue();
  if(!e||e.style.display==='none'){open('issue');return}
  if(src)reveal(e,src,titleOf('issue'),1);
 }
-document.addEventListener('input',e=>{if(e.target.id==='bq'){BF.q=e.target.value.toLowerCase();ISEL=-1;ISELID=null;const w=document.getElementById('w-issues');if(!w)return;const L=bList();w.querySelector('.ilist').outerHTML=new DOMParser().parseFromString(R.issues(),'text/html').querySelector('.ilist').outerHTML;refreshIssue()}});
+document.addEventListener('input',e=>{if(e.target.id==='bq'){BF.q=e.target.value.toLowerCase();ISEL=-1;ISELID=null;const w=document.getElementById('w-issues');if(!w)return;const L=bPick();mount(w.querySelector('.ilist'),ilist(L));refreshIssue()}});
 function selectBuild(i,src,fromSel){
  BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;wantSel();document.querySelectorAll('.brow').forEach(r=>r.classList.toggle('sel',+r.dataset.build===i));
  const e=document.getElementById('w-bdetail');

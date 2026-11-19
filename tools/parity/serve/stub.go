@@ -189,7 +189,17 @@ func newStub(dataDir, appJS string, empty bool) (*stub, error) {
 	for _, n := range statuses {
 		opts = append(opts, board.StatusOption{ID: n, Name: n})
 	}
-	s.board.Boards = []board.BoardInfo{{ID: stubBoardID, Owner: "fixture", Number: 1, Title: "Fixture", Options: opts, Statuses: statuses, At: bd.At}}
+	// A second board with no items and the default Status options, In review among them: the page's tabs are the union
+	// over the boards (the prototype's tab row has In review at 0), while an item's moves are its own board's statuses.
+	other := []string{"Backlog", "Ready", "In progress", "In review", "Done"}
+	otherOpts := []board.StatusOption{}
+	for _, n := range other {
+		otherOpts = append(otherOpts, board.StatusOption{ID: n, Name: n})
+	}
+	s.board.Boards = []board.BoardInfo{
+		{ID: stubBoardID, Owner: "fixture", Number: 1, Title: "Fixture", Options: opts, Statuses: statuses, At: bd.At},
+		{ID: "fx2", Owner: "fixture", Number: 2, Title: "Fixture 2", Options: otherOpts, Statuses: other, At: bd.At},
+	}
 	// The brain: COMMITS from the prototype's app.js, oldest day first from commitsStart.
 	m := regexp.MustCompile(`(?s)const COMMITS=(\{.*?\});`).FindStringSubmatch(appJS)
 	if m == nil {

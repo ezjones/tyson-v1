@@ -83,6 +83,26 @@ export function boardFromAPI(board) {
   return { at, items, statuses };
 }
 
+/** The Work page's status tabs, in the prototype's order. */
+export const BST = ["Triage", "Ready", "In progress", "Waiting on you", "In review", "Backlog", "Parked", "Done"];
+const PROTO_MOVES = ["Ready", "In progress", "Waiting on you", "Backlog", "Parked", "Done"];
+const bstRank = (n) => { const i = BST.indexOf(n); return i < 0 ? BST.length : i; };
+
+/** The tab names: BST filtered to the statuses on the boards (statuses = boardFromAPI's {boardId: [names]}). Triage stays, empty, always. No statuses at all keeps the whole row. */
+export function boardTabs(statuses) {
+  const have = new Set();
+  for (const k of Object.keys(obj(statuses))) for (const n of arr(statuses[k])) have.add(n);
+  if (have.size === 0) return BST.slice();
+  return BST.filter((n) => n === "Triage" || have.has(n));
+}
+
+/** The statuses an item can move to: its own board's statuses (the prototype's list when the board is unknown, as in fixture mode), minus its own and Triage, in tab order. */
+export function moveTargets(statuses, boardId, own) {
+  const mine = arr(obj(statuses)[boardId]);
+  const list = mine.length ? mine : PROTO_MOVES;
+  return list.filter((n, i) => typeof n === "string" && n !== own && n !== "Triage" && list.indexOf(n) === i).sort((a, b) => bstRank(a) - bstRank(b));
+}
+
 /** /api/builds/{id}/jobs -> the prototype's job list (snake_case times, step n). */
 export function jobsFromAPI(jobs) {
   return arr(jobs).filter((j) => j && typeof j === "object").map((j) => ({

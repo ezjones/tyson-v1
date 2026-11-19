@@ -184,8 +184,9 @@ func TestStubBoardAndBrain(t *testing.T) {
 	if it["number"] != float64(5) || it["status"] != "Backlog" || it["title"] != "Five" || it["body"] != "body" || it["board"] == "" || it["id"] == "" {
 		t.Errorf("item 0 = %v", it)
 	}
-	if bs := b["boards"].([]any); len(bs) != 1 || len(bs[0].(map[string]any)["statuses"].([]any)) != 2 {
-		t.Errorf("boards = %v, want one board with the statuses seen on items", b["boards"])
+	// Task 10: the items' board lists the statuses seen on items; a second, itemless board brings In review (tabs are the union).
+	if bs := b["boards"].([]any); len(bs) != 2 || len(bs[0].(map[string]any)["statuses"].([]any)) != 2 || len(bs[1].(map[string]any)["statuses"].([]any)) != 5 {
+		t.Errorf("boards = %v, want the items' board with the statuses seen on items, then an empty board with In review", b["boards"])
 	}
 	c, got = getJSON(t, page+"/api/brain")
 	br, _ := got.(map[string]any)
