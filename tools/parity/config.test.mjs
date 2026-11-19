@@ -138,7 +138,8 @@ test("Task 11: learning and learning-commits are hostile and ported; learning ha
   }
   assert.equal(by.learning.cap, 0.7);
   assert.match(by.learning.why, /#51/);
-  assert.equal(by["learning-commits"].cap, undefined, "learning-commits keeps the default cap");
+  assert.equal(by["learning-commits"].cap, 0.7, "at 390 the masked frames are over half of the commits frame");
+  assert.match(by["learning-commits"].why, /390/);
 });
 
 test("Task 11: learning-frames masks the frames that wait on #51 on both Learning screens", () => {
@@ -160,5 +161,16 @@ test("Task 11: iso-spend masks the chart on learning only (by repo vs the protot
   assert.match(m.why, /by repo/);
   assert.match(m.why, /by role/);
   assert.equal(m.leg, undefined);
-  for (const x of masks) if (x.screens.includes("learning-commits")) assert.doesNotMatch(x.sel, /iso/, x.id + " must not mask the commits chart");
+  for (const x of masks) if (x.screens.includes("learning-commits")) assert.doesNotMatch(x.sel, /#isof/, x.id + " must not mask the commits chart");
+});
+
+test("Task 11: learning-text masks the hint and switcher totals; learning-crop ends the 390 window shot at the track", () => {
+  const t = masks.find((x) => x.id === "learning-text");
+  assert.equal(t.sel, "#isoby, .mrail .mt");
+  assert.deepEqual([...t.screens].sort(), ["learning", "learning-commits"]);
+  const c = masks.find((x) => x.id === "learning-crop");
+  assert.equal(c.sel, ".lhead");
+  assert.equal(c.cropBelow, true);
+  assert.deepEqual(c.viewports, [390]);
+  for (const x of [t, c]) { assert.equal(String(x.task), "11"); assert.ok(x.why.trim() !== ""); }
 });

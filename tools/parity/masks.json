@@ -195,5 +195,29 @@
     ],
     "why": "The Spend chart: the prototype draws sample spend by role; the port draws the last 7 days of real spend by repo (none in the fixture), so the columns, labels and legend differ on purpose",
     "task": 11
+  },
+  {
+    "id": "learning-text",
+    "sel": "#isoby, .mrail .mt",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "why": "Two small texts the port words on purpose: the chart hint says Learning, not Brain, and each switcher button shows its real 7-day or 30-day total (the prototype's samples)",
+    "task": 11
+  },
+  {
+    "id": "learning-crop",
+    "sel": ".lhead",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "viewports": [
+      390
+    ],
+    "cropBelow": true,
+    "why": "At 390 the window shot ends where the learning track starts: below it the prototype stacks five sample rows, the port one line saying it comes with Measuring (#51), so the two windows differ in height by design",
+    "task": 11
   }
 ]

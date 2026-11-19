@@ -203,7 +203,9 @@
     ],
     "ported": true,
     "hostile": true,
-    "asserts": []
+    "asserts": [],
+    "cap": 0.7,
+    "why": "at 390 px the masked frames (grade, counters, proposals, patterns) are over half of the frame; the chart itself is compared"
   },
   {
     "id": "settings",
