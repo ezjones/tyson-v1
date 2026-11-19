@@ -39,8 +39,8 @@ export function settingsBody(pref){
  <p>One layer over everything: glow, scanlines, a phosphor grain, darker corners and a slow rolling band.</p>
  <span class="lab">Scan line</span>${seg('sweep',[['on','On'],['off','Off']])}
  <p>The faint line that runs down each pane.</p>
- <span class="lab">Page change</span>${seg('pagex',[['off','Instant'],['on','Sweep']])}
- <p>Instant: the new page's panes open straight away. Sweep: the old panes fold first and a band wipes across.</p>
+ <span class="lab">Page change</span>${seg('pagex',[['off','Fade'],['focus','Focus'],['scan','Scan'],['trace','Trace'],['slide','Slide'],['on','Sweep']])}
+ <p>Fade: the page fades in, its parts rising into place. Focus: panes come into focus from a slight blur. Scan: a line runs down each pane, showing it. Trace: each pane's border draws itself, then its contents appear. Slide: the page slides in from the direction you moved. Sweep: the old panes fold, a band wipes across, the new panes open in turn (slowest).</p>
  <span class="lab">Background</span>${seg('texture',[['on','Dots and scanlines'],['off','Plain']])}
  <span class="lab">Motion</span>${seg('motion',[['full','Full'],['calm','Calm']])}
  <p>Calm: details and pages simply fade in. Nothing flies, cascades, sweeps or powers on, and looping animations stop.</p></div>`}
@@ -628,11 +628,32 @@ function reveal(el,src,label,fast){
  el.style.visibility='hidden';
  morph(a,b,{dur});
  /* frame and brackets land, then the pane fades in and its blocks cascade into place */
- setTimeout(()=>{el.style.visibility='visible';el.animate([{opacity:0},{opacity:1}],{duration:open*.7,easing:'cubic-bezier(.2,.8,.2,1)'});
-  const box=el.querySelector('.wb')||el.querySelector('.mb')||el,blocks=[...box.children].filter(k=>k.getBoundingClientRect().top<innerHeight);
-  blocks.slice(0,14).forEach((k,i)=>k.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:open*1.3,delay:open*.25+i*34,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'}));
-  countUp(el)},dur*.85);
+ setTimeout(()=>{el.style.visibility='visible';cascade(el,open)},dur*.85);
 }
+/* one pane of a new page appearing, in the Page change style kind; i is its order, dir 1 when moving down the sidebar */
+const EZ='cubic-bezier(.2,.8,.2,1)';
+function pageIn(el,i,kind,dir){
+ if(kind==='focus'){el.animate([{opacity:0,filter:'blur(6px)',transform:'scale(.98)'},{opacity:1,filter:'blur(0)',transform:'none'}],{duration:260,delay:i*40,easing:EZ,fill:'backwards'});setTimeout(()=>countUp(el),i*40);return}
+ if(kind==='slide'){el.animate([{opacity:0,transform:`translateY(${dir*10}px)`},{opacity:1,transform:'none'}],{duration:220,delay:i*30,easing:EZ,fill:'backwards'});setTimeout(()=>countUp(el),i*30);return}
+ if(kind==='scan'){const at=i*50,d=300,h=el.clientHeight;
+  el.animate([{clipPath:'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:d,delay:at,easing:EZ,fill:'backwards'});
+  const ln=document.createElement('span');ln.className='pxl';el.appendChild(ln);
+  ln.animate([{transform:'translateY(0)',opacity:1},{transform:`translateY(${h}px)`,opacity:1},{transform:`translateY(${h}px)`,opacity:0}],{duration:d+120,delay:at,easing:EZ,fill:'both'}).finished.then(()=>ln.remove(),()=>ln.remove());
+  setTimeout(()=>countUp(el),at);return}
+ if(kind==='trace'){const at=i*50,bc=getComputedStyle(el).borderTopColor,tr=document.createElement('span');tr.className='pxt';
+  mount(tr,html`<i class="t"></i><i class="r"></i><i class="b"></i><i class="l"></i>`);el.appendChild(tr);
+  el.animate([{borderColor:'transparent'},{borderColor:'transparent',offset:.8},{borderColor:bc}],{duration:340,delay:at,fill:'backwards'});
+  [...tr.children].forEach((x,j)=>x.animate([{transform:j%2?'scaleY(0)':'scaleX(0)'},{transform:'none'}],{duration:300,delay:at,easing:EZ,fill:'backwards'}));
+  tr.animate([{opacity:1},{opacity:1,offset:.7},{opacity:0}],{duration:560,delay:at,fill:'both'}).finished.then(()=>tr.remove(),()=>tr.remove());
+  const wb=el.querySelector('.wb');wb&&wb.animate([{opacity:0},{opacity:1}],{duration:180,delay:at+200,easing:'ease-out',fill:'backwards'});
+  setTimeout(()=>countUp(el),at+200);return}
+ cascade(el,221,i*60)}
+/* the pane fades in and its blocks rise into place one after another; at is an extra delay */
+function cascade(el,open,at=0){
+ el.animate([{opacity:0},{opacity:1}],{duration:open*.7,delay:at,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'});
+ const box=el.querySelector('.wb')||el.querySelector('.mb')||el,blocks=[...box.children].filter(k=>k.getBoundingClientRect().top<innerHeight);
+ blocks.slice(0,14).forEach((k,i)=>k.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:open*1.3,delay:at+open*.25+i*34,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'}));
+ setTimeout(()=>countUp(el),at)}
 /* numbers count up when a panel appears */
 function countUp(root){
  if(RM)return;
@@ -747,9 +768,9 @@ let switching=false;
 function switchWs(n,after){
  if(n===state.ws||switching){after&&after();return}
  if(RM||state.mode!=='tile'||CALM()){state.ws=n;state.full=null;render();syncHash();if(CALM()&&!RM)visible().forEach(k=>{const e=document.getElementById('w-'+k);e&&e.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})});after&&after();return}
- /* Instant: no fold and no band; the new panes still open in turn */
- if(PREF.pagex!=='on'){state.ws=n;state.full=null;render();syncHash();
-  visible().forEach((k,i)=>{const e=win(k);e.animate([{clipPath:'inset(50% 0 50% 0)',opacity:0,transform:'translateY(8px)'},{clipPath:'inset(0 0 0 0)',opacity:1,transform:'none'}],{duration:600,delay:i*143,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'});setTimeout(()=>countUp(e),26+i*143)});
+ /* Instant: no fold and no band; the new panes fade in and their blocks rise, as a build's details do */
+ if(PREF.pagex!=='on'){const from=state.ws;state.ws=n;state.full=null;render();syncHash();
+  visible().forEach((k,i)=>pageIn(win(k),i,PREF.pagex,n>from?1:-1));
   after&&after();return}
  switching=true;
  const outs=visible().map(k=>document.getElementById('w-'+k)).filter(Boolean);
