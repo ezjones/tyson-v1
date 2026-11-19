@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, maskApplies, applyPatch, coverage, brainFromCommits, parseCommits, rewriteBoard, frameVerdict, frameName, navLabel, fontsCSS, hostileData, HOSTILE, HOSTILE_URL, hostileFailures, emptyFailures, soakFailures, duplicates, withMaskLeg, actionMissNote, cropsWindows } from "./lib.mjs";
+import { parseArgs, maskApplies, applyPatch, coverage, brainFromCommits, parseCommits, rewriteBoard, frameVerdict, frameName, navLabel, fontsCSS, hostileData, HOSTILE, HOSTILE_URL, hostileFailures, emptyFailures, soakFailures, duplicates, withMaskLeg, actionMissNote, cropsWindows, viewportsFor } from "./lib.mjs";
 
 test("parseArgs: modes, out, only", () => {
   assert.deepEqual(parseArgs([]), { all: false, strict: false, out: null, only: [] });
@@ -198,4 +198,11 @@ test("actionMissNote: a missing action control fails, except on the prototype si
 test("cropsWindows: the 390 px element crops are skipped only for a protoLacks screen", () => {
   assert.equal(cropsWindows({ id: "loops" }), true);
   assert.equal(cropsWindows({ id: "log", protoLacks: true }), false);
+});
+
+test("viewportsFor: a screen runs at every viewport unless it names its widths", () => {
+  const all = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
+  assert.deepEqual(viewportsFor({ id: "a" }, all), all);
+  assert.deepEqual(viewportsFor({ id: "b", viewports: [1440] }, all), [all[0]]);
+  assert.deepEqual(viewportsFor({ id: "c", viewports: [390] }, all), [all[1]]);
 });

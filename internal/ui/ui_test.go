@@ -459,3 +459,31 @@ func TestUINoPrototypeFakes(t *testing.T) {
 		}
 	})
 }
+
+// TestUIRoutesThroughRouter: app.js reads routes through router.js, writes the hash with
+// history.replaceState (a pane switch is not a history entry), and the old route names are gone.
+func TestUIRoutesThroughRouter(t *testing.T) {
+	appFiles(t, func(rel string, b []byte) {
+		src := string(b)
+		switch rel {
+		case "app.js":
+			if !strings.Contains(src, "history.replaceState") {
+				t.Error("app.js never calls history.replaceState: a pane switch must update the hash")
+			}
+			if !strings.Contains(src, "selectionFor") && !strings.Contains(src, "deepLink") {
+				t.Error("app.js does not select by route through router.js")
+			}
+			for _, bad := range []string{"'#/backlog", "'#/brain", "\"#/backlog", "\"#/brain", "r.name==='backlog'", "r.name==='brain'"} {
+				if strings.Contains(src, bad) {
+					t.Errorf("app.js still names the old route %s", bad)
+				}
+			}
+		case "router.js":
+			for _, want := range []string{"\"work\"", "\"learning\"", "backlog", "flow", "brain"} {
+				if !strings.Contains(src, want) {
+					t.Errorf("router.js lacks %s", want)
+				}
+			}
+		}
+	})
+}

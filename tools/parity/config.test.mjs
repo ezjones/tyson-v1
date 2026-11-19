@@ -11,7 +11,7 @@ const patches = load("./patches.json");
 const unique = (xs) => new Set(xs).size === xs.length;
 
 test("screens: the plan's ten plus the Log (Task 8), unique ids, well-formed", () => {
-  assert.deepEqual(screens.map((s) => s.id), ["home", "loops", "loop-step", "log", "builds", "build-other", "work", "work-item", "learning", "learning-commits", "settings"]);
+  assert.deepEqual(screens.map((s) => s.id), ["home", "loops", "loop-step", "log", "builds", "build-other", "work", "work-item", "learning", "learning-commits", "settings", "deeplink"]);
   assert.ok(unique(screens.map((s) => s.id)));
   for (const s of screens) {
     assert.equal(typeof s.ported, "boolean", s.id);
@@ -197,7 +197,17 @@ test("Task 12a: settings is hostile and ported; phone-nav masks #pnav at 390 onl
   assert.ok(m, "mask phone-nav");
   assert.equal(m.sel, "#pnav");
   assert.deepEqual(m.viewports, [390]);
-  assert.deepEqual([...m.screens].sort(), screens.map((s) => s.id).sort());
+  assert.deepEqual([...m.screens].sort(), screens.filter((s) => !s.viewports || s.viewports.includes(390)).map((s) => s.id).sort());
   assert.equal(String(m.task), "12");
   assert.match(m.why, /prototype has no phone nav/i);
+});
+
+test("Task 12b: deeplink is ported, 1440 only; the page opens by hash, the prototype clicks the same loop", () => {
+  const d = screens.find((x) => x.id === "deeplink");
+  assert.ok(d, "screen deeplink");
+  assert.equal(d.ported, true);
+  assert.deepEqual(d.viewports, [1440]);
+  assert.equal(d.hash, "#/loops/rcache%2Ffast-gate");
+  assert.deepEqual(d.actions, [{ sel: '.lrow[data-loop="1"]' }], "the prototype side clicks the loop the hash names");
+  assert.equal(d.nav, "Loops");
 });

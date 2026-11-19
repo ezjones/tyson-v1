@@ -96,3 +96,13 @@ test("settingsBody escapes a hostile preference (localStorage is not trusted)", 
   assert.ok(!s.includes("<img"), s);
   assert.ok(!s.includes("<script"), s);
 });
+
+test("deepLink: #/loops/<id> selects that loop by id (fixture or live), #/backlog lands on Work, #/brain on Learning", () => {
+  need("deepLink");
+  const data = { loops: [{ id: "betaweb/site-chat" }, { id: "rcache/fast-gate" }], builds: [], items: [] };
+  assert.deepEqual(m.deepLink("#/loops/rcache%2Ffast-gate", data), { ws: 3, log: false, loop: 1, step: null });
+  assert.equal(m.deepLink("#/backlog", data).ws, 2);
+  assert.equal(m.deepLink("#/brain", data).ws, 5);
+  assert.equal(m.deepLink("#/log", data).log, true);
+  assert.equal(m.deepLink("#/garbage", data).ws, 1);
+});
