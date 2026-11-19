@@ -225,5 +225,26 @@
     "asserts": [],
     "cap": 0.7,
     "why": "at 390 px the prototype breaker toast (Task 6 toasts mask, about 30% of the frame) plus the Needs section (about 22%) are masked on both pages"
+  },
+  {
+    "id": "deeplink",
+    "nav": "Loops",
+    "hash": "#/loops/rcache%2Ffast-gate",
+    "viewports": [
+      1440
+    ],
+    "actions": [
+      {
+        "sel": ".lrow[data-loop=\"1\"]"
+      }
+    ],
+    "times": [
+      1000,
+      3000,
+      7000
+    ],
+    "ported": true,
+    "hostile": false,
+    "asserts": []
   }
 ]

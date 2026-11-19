@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { LIMITS, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, assertFailures, actionMissNote, cropsWindows, maskApplies, navLabel, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
+import { LIMITS, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, assertFailures, actionMissNote, cropsWindows, maskApplies, navLabel, viewportsFor, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
@@ -242,12 +242,17 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     }
   };
   const times = screen.times;
-  if (screen.nav || screen.actions.length) {
+  if (screen.nav || screen.actions.length || screen.hash) {
     await run(3000);
     const target = side === "page" && screen.sidePatch ? screen.sidePatch : screen;
     if (screen.nav) for (const m of await page.evaluate(click, { side, nav: screen.nav, actions: [] })) out.notes.push("not found: " + m);
     await run(800);
-    for (const a of screen.actions) {
+    // A screen with a hash: the page opens it by hash (the route under test), the prototype, which has no routes, clicks.
+    if (screen.hash && side === "page") {
+      await page.evaluate((h) => { location.hash = h; }, screen.hash);
+      await run(800);
+    }
+    for (const a of screen.hash && side === "page" ? [] : screen.actions) {
       let ok = await page.evaluate(clickSel, a);
       if (!ok && side === "page" && a.sel === '[data-act="settings"]') ok = await page.evaluate(clickSel, { sel: '[data-nav="settings"]' });
       if (!ok && side === "proto" && screen.protoLacks && a.protoFocus) await page.evaluate((s) => { const e = document.querySelector(s); if (e) e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); }, a.protoFocus);
@@ -488,7 +493,7 @@ async function main() {
     if (strictFail.length) { failed = true; lines.push("FAIL  strict: screens not ported: " + strictFail.join(", ")); }
     const run = screens.filter((s) => !args.only.length || args.only.includes(s.id));
     const jobs = [];
-    for (const s of run) for (const vp of VIEWPORTS) jobs.push({ s, vp });
+    for (const s of run) for (const vp of viewportsFor(s, VIEWPORTS)) jobs.push({ s, vp });
     const cmp = await makeComparer(browser);
     const write = (name, files) => {
       const d = path.join(outDir, name);

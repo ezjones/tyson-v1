@@ -187,3 +187,8 @@ export const actionMissNote = (side, screen, sel) => (side === "proto" && screen
 
 // The 390 px element crops compare each window's size and pixels; a protoLacks screen's views differ in size, so only its viewport frames compare.
 export const cropsWindows = (screen) => screen.protoLacks !== true;
+
+// The viewports a screen runs at: all of them, or the widths its `viewports` names.
+export function viewportsFor(screen, all) {
+  return Array.isArray(screen.viewports) ? all.filter((v) => screen.viewports.includes(v.width)) : all;
+}

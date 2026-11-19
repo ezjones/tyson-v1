@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three/three.module.min.js";
 import { newRenderer, track, disposeIn } from "./gl.js";
 import { reselect, needsGroups, stepMark, emptyDetail, emptyBuild, logRows, boardTabs, moveTargets, brainSets, dayLabel, money } from "./live.js";
-import { parse } from "./router.js";
+import { parse, selectionFor, hashFor } from "./router.js";
 import { html, mount, mountAppend, attrURL, Tpl } from "./html.js";
 import { runnerState, postRunner, moveItem } from "./actions.js";
 
@@ -16,6 +16,8 @@ export function uplinkRunners(runners) {
 export const introSub = (c) => (c ? `ONLINE · ${c.running} LOOPS · ${c.need} NEED YOU` : "ONLINE");
 export const needText = (n) => `${n} need you`;
 export const olderText = (n) => `${n} older than 5 days`;
+/* the route a hash names, as a selection by id in this data: {ws, log, loop?, step?, build?, item?} (router.js) */
+export const deepLink = (hash, data) => selectionFor(parse(hash), data);
 export const clockText = (d) => [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 
 /* fonts: every face is vendored in fonts/fonts.css, so picking one loads nothing */
@@ -156,7 +158,7 @@ function film(tiles,sel,kind){const page=stripOff(sel,tiles.length);
 const endCls=e=>e==='ok'?'e-ok':e==='live'||e==='running'?'e-live':e==='waits'||e==='sidelined'||e==='wait'?'e-wait':e==='stopped'||e==='skip'?'e-stop':'e-fail';
 function slideStrip(root,fromSel){const st=root&&root.querySelector('.fstrip');if(!st||fromSel==null||RM||CALM())return;const np=+st.dataset.page,op=stripOff(fromSel,st.children.length);if(np===op)return;
  st.style.transition='none';st.style.transform=`translateX(calc(${-op} * (100% + 6px) / 8))`;st.offsetWidth;st.style.transition='';st.style.transform=`translateX(calc(${-np} * (100% + 6px) / 8))`}
-function goStep(n,fromFi){const l=S.loops[SEL];if(!l)return;STEPSEL=(n==null||n===l.step)?null:n;const e=document.getElementById('w-detail');if(!e)return;
+function goStep(n,fromFi){const l=S.loops[SEL];if(!l)return;STEPSEL=(n==null||n===l.step)?null:n;syncHash();const e=document.getElementById('w-detail');if(!e)return;
  const wb=e.querySelector('.wb'),sc=wb.scrollTop;rerender('detail');wb.scrollTop=sc;orbScene(e.querySelector('#orb'),colorOf(l));
  slideStrip(e.querySelector('.fs[data-fk="loop"]'),fromFi);
  const fill=e.querySelector('.sline .sfill');if(fill&&fromFi!=null&&!RM&&!CALM()){const w=fill.style.width;fill.style.transition='none';const N=S.loops[SEL].steps.length;fill.style.width=(N>1?fromFi/(N-1)*100:100)+'%';fill.offsetWidth;fill.style.transition='';fill.style.width=w}
@@ -531,14 +533,14 @@ document.addEventListener('click',e=>{
  else if(t.dataset.sgo){const dk=document.querySelector('#w-detail .fs[data-fk="loop"]');goStep(+t.dataset.sgo,dk?+dk.dataset.sel:null)}
  else if(t.dataset.runner){runnerClick(t.dataset.runner,t.dataset.action)}
  else if(t.dataset.fdir){const d=+t.dataset.fdir;if(t.dataset.fk==='loop')stepBy(d);else buildBy(d)}
- else if(t.dataset.step){const v=t.dataset.step,n=v==='live'?null:+v;STEPSEL=STEPSEL===n?null:n;const e=document.getElementById('w-detail');if(e){const sc=e.querySelector('.wb').scrollTop;rerender('detail');orbScene(e.querySelector('#orb'),colorOf(S.loops[SEL]));const wb=e.querySelector('.wb'),ch=e.querySelector('.chip.stp'),row=ch&&ch.parentElement;if(row)row.scrollLeft=ch.offsetLeft-row.offsetLeft-12;const h=[...e.querySelectorAll('.h')].find(x=>/Inside|Replay|Live/.test(x.textContent));if(h)wb.scrollTo({top:wb.scrollTop+h.getBoundingClientRect().top-wb.getBoundingClientRect().top-120,behavior:RM?'auto':'smooth'})}}
+ else if(t.dataset.step){const v=t.dataset.step,n=v==='live'?null:+v;STEPSEL=STEPSEL===n?null:n;syncHash();const e=document.getElementById('w-detail');if(e){const sc=e.querySelector('.wb').scrollTop;rerender('detail');orbScene(e.querySelector('#orb'),colorOf(S.loops[SEL]));const wb=e.querySelector('.wb'),ch=e.querySelector('.chip.stp'),row=ch&&ch.parentElement;if(row)row.scrollLeft=ch.offsetLeft-row.offsetLeft-12;const h=[...e.querySelectorAll('.h')].find(x=>/Inside|Replay|Live/.test(x.textContent));if(h)wb.scrollTo({top:wb.scrollTop+h.getBoundingClientRect().top-wb.getBoundingClientRect().top-120,behavior:RM?'auto':'smooth'})}}
  else if(t.dataset.bst){BF.st=t.dataset.bst;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.brepo){BF.repo=t.dataset.brepo;ISEL=-1;ISELID=null;rerender('issues');refreshIssue()}
  else if(t.dataset.iss!==undefined)selectIssue(+t.dataset.iss,t);
  else if(t.dataset.bmove){moveClick(t.dataset.bmove)}
  else if(t.dataset.mgo){const c=CONFIRM;CONFIRM=null;mclose();c&&c(true)}
  else if(t.dataset.mode){state.mode=t.dataset.mode;state.full=null;render()}
- else if(t.dataset.ws){const n=+t.dataset.ws;if(state.mode==='float'){state.wss[n].forEach(k=>state.apps[k].open=1);state.ws=n;render();focus(win(state.wss[n][0]))}else switchWs(n)}
+ else if(t.dataset.ws)goWs(+t.dataset.ws)
  else if(t.dataset.lay){state.layout=t.dataset.lay;render()}
  else if(t.dataset.max){const k=t.dataset.max;state.full=state.full===k?null:k;tile();save();focus(win(k))}
  else if(t.dataset.close)close(t.dataset.close);
@@ -589,13 +591,23 @@ setInterval(()=>{secs++;const h=Math.floor(secs/3600)%24,m=Math.floor(secs/60)%6
 (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>{
  
  if(state.mode==='tile'){state.ws=1;state.full=null}
- /* hash routes this window knows: the Log view and a loop; the rest of the routes come with the router task */
+ /* hash routes (router.js): a hash picks a pane and selects by id; a pane switch or a selection writes the hash back with replaceState */
 function setLog(on){if(LOGV===on)return;LOGV=on;const e=document.getElementById('w-loops');if(e)refresh('loops',e)}
-function route(){const r=parse(location.hash);
- if(r.name==='log'){setLog(true);open('loops')}
- else if(r.name==='loops'||r.name==='loop'||r.name==='step'){setLog(false);if(r.params.id){const i=S.loops.findIndex(l=>l.id===r.params.id);if(i>=0)selectLoop(i)}}}
-window.addEventListener('hashchange',route);
-render();booted=true;if(/^#\/(log|loops)/.test(location.hash))route();const first=visible()[0];if(first)focus(win(first));
+function goWs(n,after){
+ if(state.mode==='float'){state.wss[n].forEach(k=>state.apps[k].open=1);state.ws=n;render();focus(win(state.wss[n][0]));after&&after();syncHash();return}
+ switchWs(n,after)}
+function route(first){
+ const t=deepLink(location.hash,{loops:S.loops,builds:BALL,items:BD});
+ const apply=()=>{
+  if(t.ws===3)setLog(t.log);
+  if(t.loop>=0){selectLoop(t.loop);if(t.step!=null)goStep(t.step)}
+  if(t.build>=0)selectBuild(t.build);
+  if(t.item>=0){const x=BD[t.item];BF.st=stOf(x);BF.repo='all';BF.q='';ISEL=t.item;ISELID=bdId(x);rerender('issues');selectIssue(t.item)}
+  syncHash()};
+ if(first&&state.mode==='tile'){state.ws=t.ws;state.full=null;render();apply()}
+ else goWs(t.ws,apply)}
+window.addEventListener('hashchange',()=>route());
+render();booted=true;if(location.hash&&location.hash!=='#'&&location.hash!=='#/')route(true);else syncHash();const first=visible()[0];if(first)focus(win(first));
  let seen=false;try{seen=sessionStorage.getItem('tyson-intro4')==='1';sessionStorage.setItem('tyson-intro4','1')}catch(e){}
  if(seen||RM){$('#intro').classList.add('out');powerOnAll()}else setTimeout(hideIntro,2600);
 });
@@ -734,7 +746,7 @@ function worldScene(canvas){
 let switching=false;
 function switchWs(n,after){
  if(n===state.ws||switching){after&&after();return}
- if(RM||state.mode!=='tile'||CALM()){state.ws=n;state.full=null;render();if(CALM()&&!RM)visible().forEach(k=>{const e=document.getElementById('w-'+k);e&&e.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})});after&&after();return}
+ if(RM||state.mode!=='tile'||CALM()){state.ws=n;state.full=null;render();syncHash();if(CALM()&&!RM)visible().forEach(k=>{const e=document.getElementById('w-'+k);e&&e.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})});after&&after();return}
  switching=true;
  const outs=visible().map(k=>document.getElementById('w-'+k)).filter(Boolean);
  outs.forEach((e,i)=>e.animate([{clipPath:'inset(0 0 0 0)',opacity:1},{clipPath:'inset(50% 0 50% 0)',opacity:.2}],{duration:390,delay:i*52,easing:'cubic-bezier(.65,0,.35,1)',fill:'forwards'}));
@@ -743,9 +755,9 @@ function switchWs(n,after){
  desk.appendChild(ov);
  setTimeout(()=>{
   outs.forEach(e=>e.getAnimations().forEach(a=>a.cancel()));
-  state.ws=n;state.full=null;render();
+  state.ws=n;state.full=null;render();syncHash();
   visible().forEach((k,i)=>{const e=win(k);e.animate([{clipPath:'inset(50% 0 50% 0)',opacity:0,transform:'translateY(8px)'},{clipPath:'inset(0 0 0 0)',opacity:1,transform:'none'}],{duration:600,delay:234+i*143,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'});setTimeout(()=>countUp(e),260+i*143)});
-  setTimeout(()=>{ov.remove();switching=false;after&&after()},1040);
+  setTimeout(()=>{ov.remove();switching=false;after&&after();syncHash()},1040);
  },416);
 }
 
@@ -804,8 +816,17 @@ if(live)setInterval(()=>redraw(null),60000);
 function put(el,v){if(v instanceof Tpl)mount(el,v);else el.innerHTML=v}
 function rerender(k){const e=document.getElementById('w-'+k);if(!e)return null;const wb=e.querySelector('.wb');disposeIn(wb);put(wb,R[k]());return e}
 function retitle(e,k){e.querySelector('.tb .nm').textContent=titleOf(k);e.setAttribute('aria-label',titleOf(k))}
+function curSel(){
+ if(state.ws===2){const x=BD[ISEL];return x&&x.bd!=null?{board:x.bd,number:x.n}:{}}
+ if(state.ws===3)return SELID!=null?{id:SELID,step:STEPSEL}:{};
+ if(state.ws===4)return BSELID!=null?{id:BSELID}:{};
+ return {}}
+function syncHash(){
+ if(!booted)return;
+ const h=LOGV&&state.ws===3?'#/log':hashFor(state.ws,curSel());
+ if(location.hash!==h)history.replaceState(null,'',h)}
 function selectLoop(i,src){
- if(i!==SEL)STEPSEL=null;SEL=i;SELID=S.loops[i]?S.loops[i].id:null;wantSel();document.querySelectorAll('.lrow').forEach(r=>r.classList.toggle('sel',+r.dataset.loop===i));
+ if(i!==SEL)STEPSEL=null;SEL=i;SELID=S.loops[i]?S.loops[i].id:null;wantSel();syncHash();document.querySelectorAll('.lrow').forEach(r=>r.classList.toggle('sel',+r.dataset.loop===i));
  const e=document.getElementById('w-detail');
  if(e){rerender('detail');retitle(e,'detail');orbScene(e.querySelector('#orb'),colorOf(S.loops[SEL]))}
  if(!e||e.style.display==='none'){open('detail');return}
@@ -825,14 +846,14 @@ async function moveClick(to){
  if(!r.ok&&r.err){MERR[id]=r.err}
  if(!r.ok){const k=BD.findIndex(y=>bdId(y)===id);if(k>=0){ISEL=k;ISELID=id}issuesAgain()}}
 function selectIssue(i,src){
- ISEL=i;ISELID=bdId(BD[i]);document.querySelectorAll('.irow').forEach(r=>r.classList.toggle('sel',+r.dataset.iss===i));
+ ISEL=i;ISELID=bdId(BD[i]);syncHash();document.querySelectorAll('.irow').forEach(r=>r.classList.toggle('sel',+r.dataset.iss===i));
  const e=document.getElementById('w-issue');refreshIssue();
  if(!e||e.style.display==='none'){open('issue');return}
  if(src)reveal(e,src,titleOf('issue'),1);
 }
 document.addEventListener('input',e=>{if(e.target.id==='bq'){BF.q=e.target.value.toLowerCase();ISEL=-1;ISELID=null;const w=document.getElementById('w-issues');if(!w)return;const L=bPick();mount(w.querySelector('.ilist'),ilist(L));refreshIssue()}});
 function selectBuild(i,src,fromSel){
- BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;wantSel();document.querySelectorAll('.brow').forEach(r=>r.classList.toggle('sel',+r.dataset.build===i));
+ BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;wantSel();syncHash();document.querySelectorAll('.brow').forEach(r=>r.classList.toggle('sel',+r.dataset.build===i));
  const e=document.getElementById('w-bdetail');
  if(e){rerender('bdetail');retitle(e,'bdetail');slideStrip(e.querySelector('.fs[data-fk="build"]'),fromSel)}
  if(!e||e.style.display==='none'){open('bdetail');return}

@@ -13,7 +13,8 @@
       "work-item",
       "learning",
       "learning-commits",
-      "settings"
+      "settings",
+      "deeplink"
     ],
     "why": "Fleet clock: the prototype counts from 10:19:00, the page shows local time",
     "task": 6
@@ -32,7 +33,8 @@
       "work-item",
       "learning",
       "learning-commits",
-      "settings"
+      "settings",
+      "deeplink"
     ],
     "why": "Intro line: the prototype's literal counts vs the real counts (ONLINE before the first load). On the 390 px frame at 3000 ms the intro is still fading out, so the line is still visible then",
     "task": 6,
@@ -55,7 +57,8 @@
       "work-item",
       "learning",
       "learning-commits",
-      "settings"
+      "settings",
+      "deeplink"
     ],
     "why": "The prototype pops a breaker toast after the intro; no breaker exists, so none is shown. The mask includes the toast's drop shadow (pad 32 px of its 0 20px 60px black shadow), which darkens what lies under it",
     "pad": 32,
@@ -75,7 +78,8 @@
       "work-item",
       "learning",
       "learning-commits",
-      "settings"
+      "settings",
+      "deeplink"
     ],
     "why": "Declared deviation (the user, 2026-11-18): sidebar is Home, Work, Loops, Builds, Learning with Work = Backlog and Learning = Brain",
     "task": 6,
@@ -117,7 +121,8 @@
       "work-item",
       "learning",
       "learning-commits",
-      "settings"
+      "settings",
+      "deeplink"
     ],
     "why": "Honest data: agent card says chat comes with #51; uplink shows the real stream state and runners",
     "task": 6
