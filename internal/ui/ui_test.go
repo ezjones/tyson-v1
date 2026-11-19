@@ -35,15 +35,8 @@ func appFiles(t *testing.T, fn func(rel string, data []byte)) {
 	}
 }
 
-// budget is the number of each markup-rule violation a file may still carry
-// while it is being ported. Every other file has budget zero.
+// budget counts markup-rule violations; every file must have zero.
 type budget struct{ sinks, untagged, quoted, esc, href int }
-
-// portBudget lists files with a nonzero allowance. Each port task lowers it;
-// the test fails when a count is above or below its budget.
-var portBudget = map[string]budget{
-	"app.js": {3, 14, 1, 8, 0}, // the prototype verbatim; Tasks 6-12 drive this to zero
-}
 
 func TestUIMarkupThroughHelper(t *testing.T) {
 	seenHelper := false
@@ -59,7 +52,7 @@ func TestUIMarkupThroughHelper(t *testing.T) {
 			return
 		}
 		got := scanMarkup(string(b))
-		if want := portBudget[rel]; got != want {
+		if want := (budget{}); got != want {
 			t.Errorf("%s markup violations %+v, budget %+v (sinks, untagged, quoted, esc, href)", rel, got, want)
 		}
 	})
