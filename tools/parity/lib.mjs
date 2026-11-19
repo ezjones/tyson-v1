@@ -145,11 +145,10 @@ export function emptyFailures(p) {
 
 // ---- the soak ----
 // probe: {gl0, gl, canvases, errors, warnings, title0, title1}. gl0/gl: TYSON_GL_LIVE() before the events and after;
-// canvases: every canvas in the document (the windows the screen hides keep their scenes, as in the prototype, so a
-// hidden window's canvas counts; a renderer with no canvas in the page is a leak).
+// visible: the canvases on screen (a hidden pane frees its renderers and rebuilds them when shown).
 export function soakFailures(p) {
   const why = [];
-  if (p.gl > p.canvases) why.push(`${p.gl} WebGL renderers live for ${p.canvases} canvases in the page: renderers leaked`);
+  if (p.gl > p.visible) why.push(`${p.gl} WebGL renderers live for ${p.visible} visible canvases: renderers leaked`);
   if (p.gl > p.gl0) why.push(`renderers grew from ${p.gl0} to ${p.gl} over the events`);
   for (const e of p.errors) why.push("console error: " + e);
   for (const w of p.warnings) why.push("WebGL warning: " + w);

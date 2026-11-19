@@ -21,12 +21,20 @@ export function track(canvas, renderer) {
 
 /** Dispose and force-lose the context of every tracked canvas inside root (and only those). */
 export function disposeIn(root) {
+  let n = 0;
   for (const [canvas, r] of [...tracked]) {
     if (!root || !root.contains(canvas)) continue;
     tracked.delete(canvas);
+    n++;
     try { r.dispose(); } catch (e) { /* already gone */ }
     try { r.forceContextLoss(); } catch (e) { /* already gone */ }
   }
+  return n;
+}
+
+/** A scene's loop runs while its canvas is in the page and its renderer has not been freed. */
+export function isLive(canvas) {
+  return tracked.has(canvas);
 }
 
 export function liveCount() {

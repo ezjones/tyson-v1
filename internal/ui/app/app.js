@@ -1,5 +1,5 @@
 import * as THREE from "./vendor/three/three.module.min.js";
-import { newRenderer, track, disposeIn } from "./gl.js";
+import { newRenderer, track, disposeIn, isLive } from "./gl.js";
 import { reselect, needsGroups, stepMark, emptyDetail, emptyBuild, logRows, boardTabs, moveTargets, brainSets, dayLabel, money } from "./live.js";
 import { parse, selectionFor, hashFor } from "./router.js";
 import { html, mount, mountAppend, attrURL } from "./html.js";
@@ -432,6 +432,7 @@ function render(){
  ORDER.forEach(k=>{const e=document.getElementById('w-'+k);if(e&&!vis.includes(k))e.style.display='none'});
  if(state.mode==='tile')tile();
  else{gut.style.display='none';vis.forEach(k=>{const a=state.apps[k],e=win(k);Object.assign(e.style,{display:'flex',left:a.x+'px',top:a.y+'px',width:a.w+'px',height:a.h+'px'})})}
+ ORDER.forEach(k=>{const e=document.getElementById('w-'+k);if(e&&e.style.display==='none')sleepPane(k,e)});
  dock();bar();save();flushStale();
 }
 function rects(n,X,Y,W,Hh){
@@ -645,7 +646,7 @@ mountAppend(desk,html`<svg class="radar" viewBox="0 0 620 620" aria-hidden="true
 
 /* ── the fleet as a 3D world, made honest (fleet-options.html A): every shape is a number ──
    tower = backlog (one slab per 5 open issues) · orbs = working agents · amber diamond = waiting on you
-   red pad = last gate failed (pulsing ring = landings held) · blue diamond = ready to land
+   red pad = last gate failed (pulsing ring = 2 of the last 4 builds red) · blue diamond = ready to land
    middle = every runner; a busy one fills a cube per finished job step and sends packets to its repo */
 function fleetModel(){
  const DAY=864e5,R={},get=n=>R[n]||(R[n]={n,left:0,ready:0,you:0,done7:0,loops:[],idle:[],land:0,builds:[]});
@@ -662,9 +663,9 @@ function fleetModel(){
   return {name:x.name,online:x.online,on:runnerState(x)==="on",err:x.err,job:job?{repo:job.repo,done,total:total||10}:null}});
  const repos=Object.values(R),broke=[];
  repos.forEach(r=>{r.builds.sort((a,b)=>b.updated-a.updated);const fin=r.builds.filter(b=>b.state==='ok'||b.state==='failed');
-  r.lastFail=fin[0]&&fin[0].state==='failed'?fin[0]:null;r.held=!!r.lastFail&&fin.slice(0,4).filter(b=>b.state==='failed').length>=2;r.building=r.builds.some(b=>b.state==='running');
+  r.lastFail=fin[0]&&fin[0].state==='failed'?fin[0]:null;r.redN=fin.slice(0,4).filter(b=>b.state==='failed').length;r.redOf=Math.min(4,fin.length);r.held=!!r.lastFail&&r.redN>=2;r.building=r.builds.some(b=>b.state==='running');
   r.act=r.loops.length*1000+(r.building?600:0)+r.idle.length*400+(r.lastFail?200:0)+r.land*100+r.left;
-  if(r.lastFail)broke.push(r.n+(r.held?': landings held':': gate red'))});
+  if(r.lastFail)broke.push(r.n+': gate red '+r.redN+' of '+r.redOf)});
  loops.forEach(l=>{if(l.state!=='running'&&l.state!=='waiting')return;if(l.steps.slice(-6).some(s=>s.end==='sidelined'))broke.push(l.repo+': step sidelined');if(l.restarts)broke.push(l.repo+': restarted')});
  runners.forEach(x=>{if(!x.online)broke.push(x.name+': offline');else if(x.err)broke.push(x.name+': '+x.err)});
  const list=repos.sort((a,b)=>b.act-a.act),run=loops.filter(l=>l.state==='running');
@@ -712,7 +713,7 @@ function worldScene(canvas){
   rp.idle.forEach((l,k)=>{const dm=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(.17)),LM(CC.wait,.95));dm.position.set(-.55+k*.3,topY+.35,-.55);g.add(dm)});
   if(rp.land){const dm=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(.14)),LM(CC.blue,.95));dm.position.set(.6,.3,-.6);g.add(dm);live.push(t=>{dm.rotation.y=t})}
   if(rp.held){const rr=circ(1.0,CC.red,.8,64);rr.position.y=.03;g.add(rr);live.push(t=>{const u=t*.9%1;rr.scale.setScalar(1+u*.6);rr.material.opacity=.85*(1-u)})}
-  const l0=rp.loops[0],l1=run?`${l0.role} · ${l0.item.replace(rp.n,'')} · step ${l0.step}`:rp.idle.length?`waiting on you · ${rp.idle[0].item.replace(rp.n,'')}`:rp.held?'landings held':red?`gate red ${ago(rp.lastFail.updated)} ago`:rp.building?'building':rp.land?`${rp.land} ready to land`:'quiet';
+  const l0=rp.loops[0],l1=run?`${l0.role} · ${l0.item.replace(rp.n,'')} · step ${l0.step}`:rp.idle.length?`waiting on you · ${rp.idle[0].item.replace(rp.n,'')}`:rp.held?`gate red ${rp.redN} of ${rp.redOf}`:red?`gate red ${ago(rp.lastFail.updated)} ago`:rp.building?'building':rp.land?`${rp.land} ready to land`:'quiet';
   const lb=label([rp.n,l1,`${rp.left} left · ${rp.done7} done 7d`],css(col));lb.position.set(0,topY+1.45,0);g.add(lb)});
  M.runners.forEach((x,i)=>{const a=i/M.runners.length*Math.PI*2+Math.PI/2,rx=Math.cos(a)*1.25,rz=Math.sin(a)*1.25,g=new THREE.Group();g.position.set(rx,0,rz);sc.add(g);
   const col=!x.online?CC.red:x.job?CC.run:x.on?CC.lime:CC.dim;g.add(box(.8,.04,.8,col,x.online?.9:.5));
@@ -730,7 +731,7 @@ function worldScene(canvas){
  const fit=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
  new ResizeObserver(fit).observe(canvas);fit();
  const t0=performance.now();
- (function loop(){if(!canvas.isConnected){r.dispose();return}const now=performance.now(),t=(now-t0)/1000;
+ (function loop(){if(!canvas.isConnected||!isLive(canvas)){r.dispose();return}const now=performance.now(),t=(now-t0)/1000;
   if(anyLive&&!drag&&now-idleAt>3500&&!CALM())az+=.0012;
   CAMS.az=az;CAMS.el=el;CAMS.dist=dist;place();live.forEach(f=>f(t));r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})();
 }
@@ -796,6 +797,8 @@ function refreshBrief(e){
  if(cv&&SK.get(cv)!==fleetKey(fleetModel())){disposeIn(cv);const n=cv.cloneNode(false);cv.replaceWith(n);worldScene(n)}
  wb.scrollTop=sc}
 function paneRefresh(k,e){if(k==='brief')refreshBrief(e);else refresh(k,e)}
+/* a hidden pane frees its GPU contexts; shown again it rebuilds its scenes (the same path as a stale pane) */
+function sleepPane(k,e){const cvs=[...e.querySelectorAll('canvas')];if(disposeIn(e)){cvs.forEach(c=>SK.delete(c));STALE.add(k)}}
 function flushStale(){STALE.forEach(k=>{const e=document.getElementById('w-'+k);if(e&&e.style.display!=='none'){STALE.delete(k);paneRefresh(k,e)}})}
 function redraw(kinds){
  S.at=Date.now();derive();
@@ -874,7 +877,7 @@ function orbScene(canvas,css){if(!HAS3||!canvas)return;SK.set(canvas,css);const 
  const g1=new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(.55,1)),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:.75}));sc.add(g1);
  const ring=(rad,o)=>{const p=[];for(let i=0;i<=64;i++){const a=i/64*Math.PI*2;p.push(new THREE.Vector3(Math.cos(a)*rad,0,Math.sin(a)*rad))}return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o}))};
  const r1=ring(.9,.7),r2=ring(1.05,.35);r2.rotation.x=1.1;sc.add(r1,r2);const t0=performance.now();
- (function loop(){if(!canvas.isConnected)return;const t=(performance.now()-t0)/1000;g1.rotation.y=t*.7;g1.rotation.x=t*.3;r1.rotation.x=Math.sin(t*.5)*.6;r2.rotation.y=t*.9;r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})()}
+ (function loop(){if(!canvas.isConnected||!isLive(canvas))return;const t=(performance.now()-t0)/1000;g1.rotation.y=t*.7;g1.rotation.x=t*.3;r1.rotation.x=Math.sin(t*.5)*.6;r2.rotation.y=t*.9;r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})()}
 
 /* ── a human head, drawn as a 3D contour scan ── */
 function headSurface(th,y){
@@ -982,7 +985,7 @@ function E(c,w,h,t,v,sm){const cx=w/2,cy=h/2,R=Math.min(w,h)*(sm?.42:.38),N=sm?1
 
 
  return function(canvas,opt={}){if(!canvas)return;let v=0;const t0=performance.now(),seed=53;
-  (function frame(){if(!canvas.isConnected)return;const w=canvas.clientWidth,h=canvas.clientHeight;
+  (function frame(){if(!canvas.isConnected||!isLive(canvas))return;const w=canvas.clientWidth,h=canvas.clientHeight;
    if(w&&h){const sm=!!opt.small||w<260,d=Math.min(2,devicePixelRatio||1);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
     const t=RM?3.2:(performance.now()-t0)/1000,target=speaking?(.45+.55*Math.abs(Math.sin(t*8.3)*Math.sin(t*3.1+1)+.3*Math.sin(t*17))):0;v+=(Math.min(1,target)-v)*(target>v?.35:.12);
     const c=canvas.getContext('2d');c.setTransform(d,0,0,d,0,0);c.drawImage(blueprint(w,h,seed,sm),0,0,w,h);c.lineCap='round';E(c,w,h,t,v,sm)}
@@ -1011,7 +1014,7 @@ function gyroScene(canvas){if(!HAS3||!canvas)return;SK.set(canvas,lanesKey());co
   const bead=new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.SphereGeometry(.05,6,4)),LM(col,1));bead.position.set(1.35-i*.13,0,0);g.add(bead);root.add(w);return {w,g,ax:AX[i%3],sp:.5+i*.17}});
  IDLE.forEach((l,i)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.05,.16,.05),new THREE.MeshBasicMaterial({color:0xd7a658}));const a=-Math.PI/2+i*.3;m.position.set(Math.cos(a)*1.55,0,Math.sin(a)*1.55);root.add(m)});
  core.children.forEach(x=>x.material.opacity=run?.25+run*.06:.1);let last=performance.now();
- (function loop(now){if(!canvas.isConnected)return;const dt=Math.min(.05,(now-last)/1000);last=now;gims.forEach(o=>{o.w.rotation[o.ax]+=dt*o.sp;o.g.rotation.z+=dt*o.sp*1.6});core.rotation.y+=dt*(run?.4:0);r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})(last)}
+ (function loop(now){if(!canvas.isConnected||!isLive(canvas))return;const dt=Math.min(.05,(now-last)/1000);last=now;gims.forEach(o=>{o.w.rotation[o.ax]+=dt*o.sp;o.g.rotation.z+=dt*o.sp*1.6});core.rotation.y+=dt*(run?.4:0);r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})(last)}
 function towersScene(canvas){if(!HAS3||!canvas)return;SK.set(canvas,runnersKey());const {r,sc,cam}=miniRenderer(canvas,5.2);cam.position.set(0,2.4,5.2);cam.lookAt(0,0,0);
  const LM=(c,o)=>new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o}),edges=(geo,c,o)=>new THREE.LineSegments(new THREE.EdgesGeometry(geo),LM(c,o));
  const root=new THREE.Group();sc.add(root);const grid=new THREE.GridHelper(4,16,0x3a5a62,0x1e3036);grid.position.y=-.86;grid.material.depthWrite=false;grid.renderOrder=-1;root.add(grid);
@@ -1023,7 +1026,7 @@ function towersScene(canvas){if(!HAS3||!canvas)return;SK.set(canvas,runnersKey()
   const b=act.find(x=>x.runner===ru.name),past=b?(S.builds.history||[]).filter(h=>h.repo===b.repo&&h.workflow===b.workflow):[],typ=past.length?past.reduce((a,h)=>a+(h.updated-h.started),0)/past.length:20*60000;
   return {g,layers,scan,busy:!!ru.busy,b,typ,name:ru.name}});
  const t0=performance.now();let last=t0;
- (function loop(now){if(!canvas.isConnected)return;const dt=Math.min(.05,(now-last)/1000);last=now;const busyN=tw.filter(o=>o.busy).length;
+ (function loop(now){if(!canvas.isConnected||!isLive(canvas))return;const dt=Math.min(.05,(now-last)/1000);last=now;const busyN=tw.filter(o=>o.busy).length;
   tw.forEach(o=>{if(!o.busy)return;const el=(o.b?S.at-o.b.started:0)+(now-t0),p=Math.min(.97,el/o.typ),h=Math.floor(p*8);o.layers.forEach((l,k)=>l.visible=k<=h);o.scan.position.y=-.63+(p*8)*.16+Math.sin(now/300)*.03});
   root.rotation.y+=dt*(busyN?.15:0);r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})(t0)}
 return {redraw};

@@ -185,7 +185,7 @@ test("soakFailures: leaked renderers, growth, console, title", () => {
   assert.match(soakFailures({ ...ok, gl0: 6, gl: 6 })[0], /leaked/);
   assert.match(soakFailures({ ...ok, gl0: 4, gl: 4 })[0], /4 WebGL renderers live for 3 visible canvases/, "hidden canvases do not excuse a renderer");
   assert.deepEqual(soakFailures({ ...ok, visible: 3, canvases: 9 }), [], "equal to visible is fine");
-  assert.match(soakFailures({ ...ok, gl: 4 })[0], /grew from 3 to 4/);
+  assert.match(soakFailures({ ...ok, gl: 4, visible: 5 })[0], /grew from 3 to 4/);
   assert.match(soakFailures({ ...ok, errors: ["boom"] })[0], /boom/);
   assert.match(soakFailures({ ...ok, warnings: ["WebGL: lost"] })[0], /WebGL/);
   assert.match(soakFailures({ ...ok, title1: "B" })[0], /title/);
