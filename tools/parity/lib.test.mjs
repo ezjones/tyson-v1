@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, maskApplies, applyPatch, coverage, brainFromCommits, parseCommits, rewriteBoard, frameVerdict, frameName, navLabel, fontsCSS, hostileData, HOSTILE, HOSTILE_URL, hostileFailures, emptyFailures, soakFailures, duplicates, withMaskLeg, actionMissNote, cropsWindows, viewportsFor } from "./lib.mjs";
+import { missingLegs, REQUIRED_LEGS, parseArgs, maskApplies, applyPatch, coverage, brainFromCommits, parseCommits, rewriteBoard, frameVerdict, frameName, navLabel, fontsCSS, hostileData, HOSTILE, HOSTILE_URL, hostileFailures, emptyFailures, soakFailures, duplicates, withMaskLeg, actionMissNote, cropsWindows, viewportsFor } from "./lib.mjs";
 
 test("parseArgs: modes, out, only", () => {
   assert.deepEqual(parseArgs([]), { all: false, strict: false, out: null, only: [] });
@@ -157,7 +157,8 @@ test("emptyFailures: NaN, undefined, null, [object in the text; no chrome", () =
   assert.match(emptyFailures({ text: "[object Object]", wins: 3, emptyWb: [] })[0], /\[object/);
   assert.deepEqual(emptyFailures({ text: "annulled nullable", wins: 1, emptyWb: [] }), [], "whole words only");
   assert.match(emptyFailures({ text: "ok", wins: 0, emptyWb: [] })[0], /chrome|window/);
-  assert.deepEqual(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-x"] }), [], "a blank window body is a note, not a failure (yet)");
+  assert.equal(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-x"] }).length, 1, "any blank window body is a failure");
+  assert.match(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-x"] })[0], /w-x/);
   // Task 8 (#83, wtl ruling on #80): the loop detail window has honest empty text, so blank is a failure; w-bdetail waits for Task 9
   // Task 9 (#84): the build detail window has honest empty text too, so a blank w-bdetail fails as well
   const blankB = emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-bdetail"] });
@@ -167,7 +168,14 @@ test("emptyFailures: NaN, undefined, null, [object in the text; no chrome", () =
   assert.equal(blank.length, 1);
   assert.match(blank[0], /w-detail/);
   assert.equal(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-bdetail", "w-detail"] }).length, 2, "both detail windows fail");
-  assert.deepEqual(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-other"] }), [], "any other blank window stays a note");
+  assert.equal(emptyFailures({ text: "ok", wins: 2, emptyWb: ["w-other"] }).length, 1, "any other blank window fails too");
+});
+
+test("missingLegs: strict requires all six legs", () => {
+  assert.deepEqual(REQUIRED_LEGS, ["fixture", "live", "soak", "drop", "empty", "hostile"]);
+  assert.deepEqual(missingLegs(true, new Set(REQUIRED_LEGS)), []);
+  assert.deepEqual(missingLegs(true, new Set(["fixture", "live"])), ["soak", "drop", "empty", "hostile"]);
+  assert.deepEqual(missingLegs(false, new Set(["fixture"])), [], "not strict: any subset");
 });
 
 test("soakFailures: leaked renderers, growth, console, title", () => {
