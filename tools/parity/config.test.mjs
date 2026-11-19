@@ -108,3 +108,24 @@ test("Task 9: the runner-win-switchable patch sets the third runner's switch to 
   assert.match(p.why, /runner-win/);
   assert.match(p.why, /switched off/);
 });
+
+test("Task 10: work and work-item are hostile and ported; work-item asserts the move buttons", () => {
+  const by = Object.fromEntries(screens.map((x) => [x.id, x]));
+  for (const id of ["work", "work-item"]) {
+    assert.equal(by[id].hostile, true, id + " hostile");
+    assert.equal(by[id].ported, true, id + " ported");
+  }
+  const a = by["work-item"].asserts.find((x) => x.sel === ".imove button[data-bmove]");
+  assert.ok(a, "work-item asserts .imove button[data-bmove]");
+  assert.deepEqual(a.texts, ["In progress", "Waiting on you", "Backlog", "Parked", "Close"], "the item is Ready: the fixture's list minus its own (Done reads Close)");
+});
+
+test("Task 10: the triage-tab mask covers the Triage tab on work and work-item, with why and task", () => {
+  const m = masks.find((x) => x.id === "triage-tab");
+  assert.ok(m, "mask triage-tab");
+  assert.equal(m.sel, '[data-bst="Triage"]');
+  assert.deepEqual([...m.screens].sort(), ["work", "work-item"]);
+  assert.equal(String(m.task), "10");
+  assert.match(m.why, /Triage/);
+  assert.equal(m.leg, undefined, "applies on fixture and live");
+});

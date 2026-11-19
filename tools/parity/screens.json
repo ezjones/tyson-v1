@@ -138,7 +138,7 @@
       7000
     ],
     "ported": true,
-    "hostile": false,
+    "hostile": true,
     "asserts": []
   },
   {
@@ -159,8 +159,19 @@
       7000
     ],
     "ported": true,
-    "hostile": false,
-    "asserts": []
+    "hostile": true,
+    "asserts": [
+      {
+        "sel": ".imove button[data-bmove]",
+        "texts": [
+          "In progress",
+          "Waiting on you",
+          "Backlog",
+          "Parked",
+          "Close"
+        ]
+      }
+    ]
   },
   {
     "id": "learning",

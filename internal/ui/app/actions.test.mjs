@@ -99,3 +99,32 @@ test("postRunner: a 409 and a 502 resolve {ok:false, err} (shown in the row), ne
   assert.equal(bare.ok, false);
   assert.ok(bare.err, "an error text even with no body");
 });
+
+// ---- Task 10: Work (moves) ----
+test("Task 10: a 409 asks with the loop named, yes resends once with force:true and the move stays", async () => {
+  const it = mk({ status: "Ready" });
+  const sent = [];
+  const f = async (u, o) => { const b = JSON.parse(o.body); sent.push(b); return b.force ? res(200, { status: "In progress" }) : res(409, { err: "held", loop: "app · cv" }); };
+  const asked = [];
+  const r = await moveItem({ fetch: f, item: it, status: "In progress", redraw() {}, confirm: async (m) => { asked.push(m); return true; } });
+  assert.deepEqual(asked, ["loop app · cv is on this — move anyway?"]);
+  assert.deepEqual(sent.map((b) => !!b.force), [false, true]);
+  assert.deepEqual(r, { ok: true, err: "" });
+  assert.equal(it.status, "In progress");
+});
+
+test("Task 10: a declined 409 is rolled back and is not an error text", async () => {
+  const it = mk({ status: "Ready" });
+  const r = await moveItem({ fetch: async () => res(409, { loop: "app · cv" }), item: it, status: "Done", redraw() {}, confirm: async () => false });
+  assert.equal(it.status, "Ready");
+  assert.equal(r.ok, false);
+  assert.equal(r.err, "");
+  assert.equal(r.declined, true);
+});
+
+test("Task 10: a 502 is rolled back and its error text is kept for the page to show in place", async () => {
+  const it = mk({ status: "Ready" });
+  const r = await moveItem({ fetch: async () => res(502, { err: "gh: rate limited" }), item: it, status: "Parked", redraw() {}, confirm: async () => { throw new Error("502 must not ask"); } });
+  assert.equal(it.status, "Ready");
+  assert.deepEqual(r, { ok: false, err: "gh: rate limited" });
+});

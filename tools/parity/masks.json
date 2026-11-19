@@ -166,5 +166,15 @@
     ],
     "why": "The runner pill: the prototype draws on/off from the switch flag (the bug the port fixes); the page draws runnerState (on, off, draining, error) as a button when the runner is switchable, so the box differs on purpose; build-other shows the same Builds window at 1440, so its pill is covered too (the live leg draws runnerState from the stub runners, 0.387 block without the mask)",
     "task": 9
+  },
+  {
+    "id": "triage-tab",
+    "sel": "[data-bst=\"Triage\"]",
+    "screens": [
+      "work",
+      "work-item"
+    ],
+    "why": "The Triage tab: the prototype derives a list (open, on the Backlog, no label); the port keeps the tab empty (count —) until Pipeline (#52) brings real triage",
+    "task": 10
   }
 ]

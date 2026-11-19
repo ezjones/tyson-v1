@@ -360,6 +360,8 @@ func TestUINoPrototypeFakes(t *testing.T) {
 		"||'acme'",                        // Task 8: issueUrl guessed the org of a repo it could not find
 		"r.switch?'on':'off'", "on:x.switch", // Task 9: the runner pill read the switch flag, not runnerState
 		"function rigScene", // Task 9: the unused rotating-cube scene (towersScene draws #rig)
+		"No board snapshot in this build", "On the real board this writes the Status field", // Task 10: the fake move toast and the old empty text
+		"New issues nobody has sorted", "x.l=['sorted']", // Task 10: the derived Triage list and the label the fake move invented
 	}
 	appFiles(t, func(rel string, b []byte) {
 		if strings.HasSuffix(rel, ".test.mjs") || strings.HasPrefix(rel, "vendor/") {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snapFromAPI, boardFromAPI, jobsFromAPI, stepEntry, createLive, reselect } from "./live.js";
+import { snapFromAPI, boardFromAPI, jobsFromAPI, stepEntry, createLive, reselect, boardTabs, moveTargets, BST } from "./live.js";
 
 // Synthetic shapes only (docs/input-shapes.md and the hub's JSON keys); no network, no real timers.
 
@@ -412,4 +412,28 @@ test("emptyBuild: honest text, never blank", () => {
   assert.equal(emptyBuild([]), "No builds yet.");
   assert.equal(emptyBuild(undefined), "No builds yet.");
   assert.equal(emptyBuild([{ id: 1 }]), "Pick a build.");
+});
+
+// ---- Task 10: Work ----
+test("boardTabs: the BST order filtered to the statuses on the boards; Triage is always kept, first, as an empty tab", () => {
+  assert.deepEqual(BST, ["Triage", "Ready", "In progress", "Waiting on you", "In review", "Backlog", "Parked", "Done"]);
+  assert.deepEqual(boardTabs({ a: ["Done", "Ready", "Backlog"], b: ["Parked", "Ready"] }), ["Triage", "Ready", "Backlog", "Parked", "Done"]);
+  assert.deepEqual(boardTabs({ a: ["Weird", "Ready"] }), ["Triage", "Ready"], "a status that is not in BST gets no tab");
+});
+
+test("boardTabs: no board statuses at all (fixture, or nothing loaded) keeps the whole row of chrome", () => {
+  assert.deepEqual(boardTabs(undefined), BST);
+  assert.deepEqual(boardTabs({}), BST);
+  assert.deepEqual(boardTabs({ a: [] }), BST);
+});
+
+test("moveTargets: the item's own board's statuses minus its own, in BST order, never Triage", () => {
+  assert.deepEqual(moveTargets({ a: ["Done", "Ready", "In progress", "Backlog"] }, "a", "Ready"), ["In progress", "Backlog", "Done"]);
+  assert.deepEqual(moveTargets({ a: ["Ready", "Mine"], b: ["Ready", "Other", "Done"] }, "b", "Done"), ["Ready", "Other"], "another board's statuses do not count; an unknown status sorts last");
+  assert.deepEqual(moveTargets({ a: ["Triage", "Ready"] }, "a", "Backlog"), ["Ready"]);
+});
+
+test("moveTargets: fixture mode (no statuses for the board) offers the prototype's list", () => {
+  assert.deepEqual(moveTargets(undefined, undefined, "Ready"), ["In progress", "Waiting on you", "Backlog", "Parked", "Done"]);
+  assert.deepEqual(moveTargets({}, "fx", "Backlog"), ["Ready", "In progress", "Waiting on you", "Parked", "Done"]);
 });
