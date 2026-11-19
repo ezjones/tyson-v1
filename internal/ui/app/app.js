@@ -985,7 +985,7 @@ function E(c,w,h,t,v,sm){const cx=w/2,cy=h/2,R=Math.min(w,h)*(sm?.42:.38),N=sm?1
 
 
  return function(canvas,opt={}){if(!canvas)return;let v=0;const t0=performance.now(),seed=53;
-  (function frame(){if(!canvas.isConnected||!isLive(canvas))return;const w=canvas.clientWidth,h=canvas.clientHeight;
+  (function frame(){if(!canvas.isConnected)return;const w=canvas.clientWidth,h=canvas.clientHeight;
    if(w&&h){const sm=!!opt.small||w<260,d=Math.min(2,devicePixelRatio||1);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
     const t=RM?3.2:(performance.now()-t0)/1000,target=speaking?(.45+.55*Math.abs(Math.sin(t*8.3)*Math.sin(t*3.1+1)+.3*Math.sin(t*17))):0;v+=(Math.min(1,target)-v)*(target>v?.35:.12);
     const c=canvas.getContext('2d');c.setTransform(d,0,0,d,0,0);c.drawImage(blueprint(w,h,seed,sm),0,0,w,h);c.lineCap='round';E(c,w,h,t,v,sm)}
