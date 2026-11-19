@@ -358,6 +358,8 @@ func TestUINoPrototypeFakes(t *testing.T) {
 		"13 NEED YOU", "13 need you", "ask me anything", "runner2 · 1 runner on", "10*3600", "breakerToast",
 		"Ruling: a ‘not a card’", "ERR 845", "twemoji", "Q.decide",
 		"||'acme'", // Task 8: issueUrl guessed the org of a repo it could not find
+		"r.switch?'on':'off'", "on:x.switch", // Task 9: the runner pill read the switch flag, not runnerState
+		"function rigScene", // Task 9: the unused rotating-cube scene (towersScene draws #rig)
 	}
 	appFiles(t, func(rel string, b []byte) {
 		if strings.HasSuffix(rel, ".test.mjs") || strings.HasPrefix(rel, "vendor/") {

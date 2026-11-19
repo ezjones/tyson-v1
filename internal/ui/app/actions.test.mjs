@@ -80,3 +80,22 @@ test("a 409 answered no leaves the item where it was", async () => {
   assert.equal(it.status, "Backlog");
   assert.equal(r.ok, false);
 });
+
+// ---- Task 9: builds ----
+test("postRunner: POST /api/runners/fw/off with X-Tyson-Action, and a click-only write (one call)", async () => {
+  const calls = [];
+  const r = await postRunner(async (u, o) => { calls.push([u, o]); return res(200); }, "fw", "off");
+  assert.deepEqual(r, { ok: true, err: "" });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "/api/runners/fw/off");
+  assert.equal(calls[0][1].method, "POST");
+  assert.equal(calls[0][1].headers["X-Tyson-Action"], "1");
+});
+
+test("postRunner: a 409 and a 502 resolve {ok:false, err} (shown in the row), never throw", async () => {
+  assert.deepEqual(await postRunner(async () => res(409, { err: "a build is running" }), "fw", "off"), { ok: false, err: "a build is running" });
+  assert.deepEqual(await postRunner(async () => res(502, { err: "hc failed" }), "fw", "off"), { ok: false, err: "hc failed" });
+  const bare = await postRunner(async () => ({ ok: false, status: 502, statusText: "", json: async () => { throw new Error("no body"); } }), "fw", "off");
+  assert.equal(bare.ok, false);
+  assert.ok(bare.err, "an error text even with no body");
+});

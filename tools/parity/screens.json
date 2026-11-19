@@ -95,8 +95,17 @@
       7000
     ],
     "ported": true,
-    "hostile": false,
-    "asserts": []
+    "hostile": true,
+    "asserts": [
+      {
+        "sel": ".rn2 button[data-runner]",
+        "texts": [
+          "on",
+          "on",
+          "on"
+        ]
+      }
+    ]
   },
   {
     "id": "build-other",
@@ -112,7 +121,7 @@
       7000
     ],
     "ported": true,
-    "hostile": false,
+    "hostile": true,
     "asserts": []
   },
   {

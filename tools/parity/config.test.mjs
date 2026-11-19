@@ -76,3 +76,35 @@ test("Task 8: the log screen is the one protoLacks screen, with why, a 0.7 cap a
   assert.equal(log.actions[0].protoFocus, "#w-loops", "the click focuses the Loops window on the page; the prototype side focuses it the same way");
   for (const s of screens) if (s.protoLacks) assert.ok(typeof s.why === "string" && s.why.trim() !== "", s.id + " protoLacks needs why");
 });
+
+test("Task 9: builds and build-other are hostile and ported; builds asserts the runner buttons", () => {
+  const by = Object.fromEntries(screens.map((s) => [s.id, s]));
+  for (const id of ["builds", "build-other"]) {
+    assert.equal(by[id].hostile, true, id + " hostile");
+    assert.equal(by[id].ported, true, id + " ported");
+    assert.equal(by[id].nav, "Builds", id + " nav");
+  }
+  const a = by.builds.asserts.find((x) => x.sel === ".rn2 button[data-runner]");
+  assert.ok(a, "builds asserts .rn2 button[data-runner]");
+  assert.deepEqual(a.texts, ["on", "on", "on"], "fw, runner2 and the patched runner-win, all online");
+});
+
+test("Task 9: the runner-pill mask covers .rn2 .pill on the builds screen, with why and task", () => {
+  const m = masks.find((x) => x.id === "runner-pill");
+  assert.ok(m, "mask runner-pill");
+  assert.equal(m.sel, ".rn2 .pill");
+  assert.ok(m.screens.includes("builds"));
+  assert.equal(String(m.task), "9");
+  assert.ok(m.why.trim() !== "");
+  assert.equal(m.leg, undefined, "applies on fixture and live");
+});
+
+test("Task 9: the runner-win-switchable patch sets the third runner's switch to true", () => {
+  const p = patches.find((x) => x.id === "runner-win-switchable");
+  assert.ok(p, "patch runner-win-switchable");
+  assert.equal(p.path, "SNAP.builds.runners.2.switch");
+  assert.equal(p.value, true);
+  assert.equal(String(p.task), "9");
+  assert.match(p.why, /runner-win/);
+  assert.match(p.why, /switched off/);
+});

@@ -156,5 +156,14 @@
     ],
     "why": "The whole Log view: the prototype has no log screen, so its Loops window (same place on both pages) is covered on both sides",
     "task": 8
+  },
+  {
+    "id": "runner-pill",
+    "sel": ".rn2 .pill",
+    "screens": [
+      "builds"
+    ],
+    "why": "The runner pill: the prototype draws on/off from the switch flag (the bug the port fixes); the page draws runnerState (on, off, draining, error) as a button when the runner is switchable, so the box differs on purpose",
+    "task": 9
   }
 ]
