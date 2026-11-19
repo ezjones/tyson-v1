@@ -247,5 +247,27 @@
     "pinHeight": 57,
     "why": "At 390 the sections stack, so the chart hint's wrapped height (the port's longer Learning wording and by-repo prefix) would shift the compared chart and the window shot to different offsets on the two pages. Both pages pin the covered section to the same height (57 px) so what lies under it lines up",
     "task": 11
+  },
+  {
+    "id": "phone-nav",
+    "sel": "#pnav",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "log",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings"
+    ],
+    "viewports": [
+      390
+    ],
+    "why": "the prototype has no phone nav: the page shows a text nav (Home, Work, Loops, Builds, Learning, Settings) in the top bar at 390 px, where the prototype's dock is hidden",
+    "task": 12
   }
 ]

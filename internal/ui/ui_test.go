@@ -42,7 +42,7 @@ type budget struct{ sinks, untagged, quoted, esc, href int }
 // portBudget lists files with a nonzero allowance. Each port task lowers it;
 // the test fails when a count is above or below its budget.
 var portBudget = map[string]budget{
-	"app.js": {4, 17, 1, 8, 0}, // the prototype verbatim; Tasks 6-12 drive this to zero
+	"app.js": {3, 14, 1, 8, 0}, // the prototype verbatim; Tasks 6-12 drive this to zero
 }
 
 func TestUIMarkupThroughHelper(t *testing.T) {
@@ -108,7 +108,7 @@ func TestUINoOutsideURLs(t *testing.T) {
 		if strings.HasPrefix(rel, "vendor/") && strings.HasPrefix(base, "LICENSE") {
 			return
 		}
-		if strings.HasPrefix(rel, "fonts/") && base == "OFL.txt" {
+		if strings.HasPrefix(rel, "fonts/") && (base == "OFL.txt" || base == "LICENSE.txt") {
 			return // license text
 		}
 		if strings.HasPrefix(rel, "vendor/") && strings.HasSuffix(rel, ".js") {

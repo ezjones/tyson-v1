@@ -18,6 +18,29 @@ export const needText = (n) => `${n} need you`;
 export const olderText = (n) => `${n} older than 5 days`;
 export const clockText = (d) => [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 
+/* fonts: every face is vendored in fonts/fonts.css, so picking one loads nothing */
+export const FONTS={titillium:['Titillium Web',null,'Titillium'],jura:['Jura',null,'Jura'],michroma:['Michroma',null,'Michroma'],oxanium:['Oxanium',null,'Oxanium'],chakra:['Chakra Petch',null,'Chakra Petch'],tektur:['Tektur',null,'Tektur'],syncopate:['Syncopate',null,'Syncopate'],rajdhani:['Rajdhani',null,'Rajdhani'],iosevka:['Iosevka',null,'Iosevka']};
+export const MONOS={jetbrains:['JetBrains Mono',null,'JetBrains Mono'],iosevka:['Iosevka',null,'Iosevka'],sharetech:['Share Tech Mono',null,'Share Tech Mono']};
+export function loadFont(spec){/* nothing to load: the faces are in fonts.css */}
+/* the Settings modal's body; pref is the stored preferences (not trusted: html`` escapes what it prints) */
+export function settingsBody(pref){
+ const fseg=(k,L)=>html`<span class="segc fonts">${Object.entries(L).map(([v,f])=>html`<button data-set="${k}:${v}" class="${pref[k]===v?'on':''}" style="font-family:'${f[0]}'">${f[2]}</button>`)}</span>`;
+ const seg=(k,opts)=>html`<span class="segc">${opts.map(([v,l,sw])=>html`<button data-set="${k}:${v}" class="${pref[k]===v?'on':''}">${sw?html`<i class="sw" style="background:${sw}"></i>`:''}${l}</button>`)}</span>`;
+ return html`<h2>Settings</h2><div class="setg">
+ <span class="lab">Colours</span>${seg('pal',[['teal','Teal','#a8efdf'],['amber','Amber','#ee8a4c'],['graphite','Graphite','#b9c0c4'],['arc','Arc','#19b8e6'],['blueprint','Blueprint','#ff5468'],['nebula','Nebula','#6c5cff'],['void','Void','#9fd8db'],['glass','Glass','#4f8fd0']])}
+ <p>Lines, accents and text. Loop, build and role colours stay the same so they keep their meaning.</p>
+ <span class="lab">Font</span>${fseg('font',FONTS)}
+ <p>Titles, labels and big numbers.</p>
+ <span class="lab">Code font</span>${fseg('mono',MONOS)}
+ <p>Issue numbers, times, commands and small readouts.</p>
+ <span class="lab">Retro screen</span>${seg('retro',[['off','Off'],['on','Glow and scanlines']])}
+ <p>One layer over everything: glow, scanlines, a phosphor grain, darker corners and a slow rolling band.</p>
+ <span class="lab">Scan line</span>${seg('sweep',[['on','On'],['off','Off']])}
+ <p>The faint line that runs down each pane.</p>
+ <span class="lab">Background</span>${seg('texture',[['on','Dots and scanlines'],['off','Plain']])}
+ <span class="lab">Motion</span>${seg('motion',[['full','Full'],['calm','Calm']])}
+ <p>Calm: details and pages simply fade in. Nothing flies, cascades, sweeps or powers on, and looping animations stop.</p></div>`}
+
 export function start(data, live) {
 const SNAP = data.SNAP, BOARD = data.BOARD, STEPS = data.STEPS, JOBS = data.JOBS, NEEDS = data.NEEDS;
 const $=s=>document.querySelector(s);
@@ -949,11 +972,6 @@ function E(c,w,h,t,v,sm){const cx=w/2,cy=h/2,R=Math.min(w,h)*(sm?.42:.38),N=sm?1
 })();
 /* ── settings: palette, scan sweep, background texture, motion ── */
 const PREF={pal:'teal',sweep:'on',texture:'on',motion:'full',retro:'off',font:'titillium',mono:'jetbrains'};
-/* fonts: loaded only when picked (or when Settings opens, so each button shows its own face) */
-const FONTS={titillium:['Titillium Web',null,'Titillium'],jura:['Jura','Jura:wght@300;400;600','Jura'],michroma:['Michroma','Michroma','Michroma'],oxanium:['Oxanium','Oxanium:wght@200;300;400;600','Oxanium'],chakra:['Chakra Petch','Chakra+Petch:wght@300;400;600','Chakra Petch'],tektur:['Tektur','Tektur:wght@400;600','Tektur'],syncopate:['Syncopate','Syncopate:wght@400;700','Syncopate'],rajdhani:['Rajdhani','Rajdhani:wght@300;400;600','Rajdhani'],iosevka:['Iosevka','@iosevka','Iosevka']};
-const MONOS={jetbrains:['JetBrains Mono',null,'JetBrains Mono'],iosevka:['Iosevka','@iosevka','Iosevka'],sharetech:['Share Tech Mono','Share+Tech+Mono','Share Tech Mono']};
-function addCss(h){if(document.querySelector(`link[href="${h}"]`))return;const l=document.createElement('link');l.rel='stylesheet';l.href=h;document.head.appendChild(l)}
-function loadFont(spec){/* nothing remote: the faces are vendored in fonts.css; the four it lacks fall back until Task 12 */}
 function CALM(){return PREF.motion==='calm'}
 try{Object.assign(PREF,JSON.parse(localStorage.getItem('tyson-prefs')||'{}'))}catch(e){}
 function applyPrefs(){const b=document.body;['p-amber','p-graphite','p-arc','p-blueprint','p-nebula','p-void','p-glass'].forEach(c=>b.classList.remove(c));if(PREF.pal!=='teal')b.classList.add('p-'+PREF.pal);
@@ -962,22 +980,9 @@ function applyPrefs(){const b=document.body;['p-amber','p-graphite','p-arc','p-b
  document.documentElement.style.setProperty('--t',`"${F[0]}",system-ui,sans-serif`);document.documentElement.style.setProperty('--mono',`"${Mo[0]}",ui-monospace,monospace`);
  try{localStorage.setItem('tyson-prefs',JSON.stringify(PREF))}catch(e){}}
 applyPrefs();
-function settingsModal(keep){Object.values(FONTS).concat(Object.values(MONOS)).forEach(f=>loadFont(f[1]));const fseg=(k,L)=>`<span class="segc fonts">${Object.entries(L).map(([v,f])=>`<button data-set="${k}:${v}" class="${PREF[k]===v?'on':''}" style="font-family:'${f[0]}'">${f[2]}</button>`).join('')}</span>`;const seg=(k,opts)=>`<span class="segc">${opts.map(([v,l,sw])=>`<button data-set="${k}:${v}" class="${PREF[k]===v?'on':''}">${sw?`<i class="sw" style="background:${sw}"></i>`:''}${l}</button>`).join('')}</span>`;
- const body=`<h2>Settings</h2><div class="setg">
- <span class="lab">Colours</span>${seg('pal',[['teal','Teal','#a8efdf'],['amber','Amber','#ee8a4c'],['graphite','Graphite','#b9c0c4'],['arc','Arc','#19b8e6'],['blueprint','Blueprint','#ff5468'],['nebula','Nebula','#6c5cff'],['void','Void','#9fd8db'],['glass','Glass','#4f8fd0']])}
- <p>Lines, accents and text. Loop, build and role colours stay the same so they keep their meaning.</p>
- <span class="lab">Font</span>${fseg('font',FONTS)}
- <p>Titles, labels and big numbers.</p>
- <span class="lab">Code font</span>${fseg('mono',MONOS)}
- <p>Issue numbers, times, commands and small readouts.</p>
- <span class="lab">Retro screen</span>${seg('retro',[['off','Off'],['on','Glow and scanlines']])}
- <p>One layer over everything: glow, scanlines, a phosphor grain, darker corners and a slow rolling band.</p>
- <span class="lab">Scan line</span>${seg('sweep',[['on','On'],['off','Off']])}
- <p>The faint line that runs down each pane.</p>
- <span class="lab">Background</span>${seg('texture',[['on','Dots and scanlines'],['off','Plain']])}
- <span class="lab">Motion</span>${seg('motion',[['full','Full'],['calm','Calm']])}
- <p>Calm: details and pages simply fade in. Nothing flies, cascades, sweeps or powers on, and looping animations stop.</p></div>`;
- if(keep&&$('#scrim').classList.contains('on')){$('#modal .mb').innerHTML=body;return}
+function settingsModal(keep){
+ const body=settingsBody(PREF);
+ if(keep&&$('#scrim').classList.contains('on')){mount($('#modal .mb'),body);return}
  modal({title:'Settings',ex:'this browser',body})}
 /* ── the chosen heads (heads.html L4 and B2): driven by what is running ── */
 function gyroScene(canvas){if(!HAS3||!canvas)return;SK.set(canvas,lanesKey());const {r,sc,cam}=miniRenderer(canvas,4.4);cam.position.set(0,1.1,4.4);cam.lookAt(0,0,0);

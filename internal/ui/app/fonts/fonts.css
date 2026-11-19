@@ -138,3 +138,66 @@
   font-display: swap;
   src: url("share-tech-mono/share-tech-mono-latin-400-normal.woff2") format("woff2");
 }
+@font-face {
+  font-family: "Michroma";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("michroma/michroma-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Tektur";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("tektur/tektur-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Tektur";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("tektur/tektur-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Syncopate";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("syncopate/syncopate-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Syncopate";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("syncopate/syncopate-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Iosevka";
+  font-style: normal;
+  font-weight: 200;
+  font-display: swap;
+  src: url("iosevka/iosevka-latin-200-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Iosevka";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("iosevka/iosevka-latin-300-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Iosevka";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("iosevka/iosevka-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Iosevka";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("iosevka/iosevka-latin-600-normal.woff2") format("woff2");
+}
