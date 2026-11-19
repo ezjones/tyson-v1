@@ -114,6 +114,11 @@ export function emptyDetail(loops) {
   return Array.isArray(loops) && loops.length ? "Pick a loop." : "No loops yet.";
 }
 
+/** The honest text of the build detail when no build is shown. */
+export function emptyBuild(builds) {
+  return Array.isArray(builds) && builds.length ? "Pick a build." : "No builds yet.";
+}
+
 const two = (n) => String(n).padStart(2, "0");
 const clock = (ms) => {
   const d = new Date(ms);

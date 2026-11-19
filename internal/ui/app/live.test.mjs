@@ -331,7 +331,7 @@ test("needsGroups: missing input is the empty frame, never a throw", () => {
 
 // ---- Task 8: loops and loop detail ----
 import * as L8 from "./live.js";
-const stepMark = (...a) => L8.stepMark(...a), logRows = (...a) => L8.logRows(...a), emptyDetail = (...a) => L8.emptyDetail(...a);
+const stepMark = (...a) => L8.stepMark(...a), logRows = (...a) => L8.logRows(...a), emptyDetail = (...a) => L8.emptyDetail(...a), emptyBuild = (...a) => L8.emptyBuild(...a);
 import { attrURL } from "./html.js";
 
 // stepMark(ST, n, cur) -> "have" | "missing" | "pending"   (pure; the step card and the detail line draw the mark)
@@ -406,4 +406,10 @@ test("logRows: hostile text passes through unchanged (the renderer escapes) and 
   assert.deepEqual(r.row.slice(1), [H, H, H]);
   assert.ok(!/[<>"' `]/.test(r.href), "href is percent-encoded: " + r.href);
   assert.equal(attrURL(r.href), r.href);
+});
+
+test("emptyBuild: honest text, never blank", () => {
+  assert.equal(emptyBuild([]), "No builds yet.");
+  assert.equal(emptyBuild(undefined), "No builds yet.");
+  assert.equal(emptyBuild([{ id: 1 }]), "Pick a build.");
 });

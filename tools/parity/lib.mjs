@@ -140,8 +140,11 @@ export function emptyFailures(p) {
   const bad = [...new Set(p.text.match(BAD_WORDS) || [])];
   if (bad.length) why.push("page text has " + bad.join(", "));
   if (!p.wins) why.push("no visible window: the chrome is gone");
-  // Task 8: the loop detail window has honest empty text; w-bdetail waits for Task 9
-  for (const id of p.emptyWb || []) if (id === "w-detail") why.push("w-detail has a blank body: it must say No loops yet. or Pick a loop.");
+  // Tasks 8 and 9: the two detail windows have honest empty text, so a blank body is a failure
+  for (const id of p.emptyWb || []) {
+    if (id === "w-detail") why.push("w-detail has a blank body: it must say No loops yet. or Pick a loop.");
+    if (id === "w-bdetail") why.push("w-bdetail has a blank body: it must say No builds yet. or Pick a build.");
+  }
   return why;
 }
 

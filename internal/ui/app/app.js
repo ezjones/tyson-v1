@@ -1,9 +1,9 @@
 import * as THREE from "./vendor/three/three.module.min.js";
 import { newRenderer, track, disposeIn } from "./gl.js";
-import { reselect, needsGroups, stepMark, emptyDetail, logRows } from "./live.js";
+import { reselect, needsGroups, stepMark, emptyDetail, emptyBuild, logRows } from "./live.js";
 import { parse } from "./router.js";
 import { html, mount, mountAppend, attrURL, Tpl } from "./html.js";
-import { runnerState } from "./actions.js";
+import { runnerState, postRunner } from "./actions.js";
 
 export const STORAGE_KEY = "tysonos10";
 export const WSN = { 1: "Home", 2: "Work", 3: "Loops", 4: "Builds", 5: "Learning" };
@@ -156,30 +156,35 @@ R.detail=()=>{const l=S.loops[SEL];if(!l)return html`<p class="lnote">${emptyDet
  ${d.agents&&d.agents.length?html`${Hh('Inside this step')}${d.agents.map(a=>html`<div class="ag ${a.under?'under':''}">${g(a.state==='working'?(a.who==='reviewer'?'scan':a.who==='coordinator'?'nodes':'orbit'):'check',ROLEC[a.who]||'#8a8d93',20)}<b style="color:${ROLEC[a.who]||'#ccc'}">${a.who}</b><span class="mdl">${shortModel(a.model)}</span><span class="dg">${a.doing||''}</span><span class="st">${a.mins}m · ${a.tools} tools · $${(a.cost||0).toFixed(2)}</span></div>`)}`:''}
  ${d.feed&&d.feed.length?html`${Hh(pick?'Replay':'Live',`step ${pick||l.step}${item?' · '+item:''}`)}<div class="feed2">${d.feed.map(f=>feedRow(f))}</div>`:''}`;
 };
+/* runner switch: the pill is runnerState(r), a button when the hub can switch the runner; a refused click shows its error in the row */
+const RERR={},RBUSY=new Set();
+const RACT={on:'off',off:'on',draining:'cancel-drain',error:'on'};
+const runnerPill=r=>{const st=runnerState(r);if(!st)return html`<span></span>`;
+ return html`<button class="pill ${st==='on'?'l':''}" data-runner="${r.name}" data-action="${RACT[st]}" title="${RACT[st]==='on'?'Switch on':RACT[st]==='off'?'Switch off':'Cancel the drain'}" ${RBUSY.has(r.name)?'disabled':''}>${st}</button>`};
 R.builds=()=>{const cnt=s=>BALL.filter(b=>b.state===s).length;
- return `<div class="runners"><canvas id="rig" aria-label="Rotating wireframe: one cube per runner"></canvas><div class="rlist"><div class="rhd"><span></span><span class="lab">Runner</span><span class="lab">Now</span><span class="lab">Switch</span></div>${(S.builds.runners||[]).map(r=>`<span class="rn2 ${r.busy?'busy':''}">${g(r.busy?'stack':r.online?'drift':'stop',r.busy?BC.running:'#a3b9be',22)}<b>${esc(r.name)}</b><span>${!r.online?'offline':r.busy?'busy':'idle'}</span><span class="pill ${r.switch?'l':''}">${r.switch?'on':'off'}</span></span>`).join('')}</div></div>
- <div class="stats sm">${['running','failed','ok'].map(s=>`<div class="bigst"><span class="bg">${g(BG[s],BC[s],34)}</span><span class="num" style="color:${BC[s]}">${cnt(s)}</span><span class="lab">${s==='ok'?'passed':s}</span></div>`).join('')}</div>`
- +BALL.map((b,i)=>`<div role="button" tabindex="0" class="brow ${i===BSEL?'sel':''}" data-build="${i}"><span class="lic">${g(BG[b.state]||'drift',BC[b.state]||'#8a8d93',26)}</span><span class="lw"><b>${esc(b.repo)}</b><span class="sc">${esc(b.branch)}</span></span><span class="lt"><span class="l1"><a class="iss" href="${esc(b.url)}" target="_blank" rel="noopener" title="Open the run on GitHub">${esc(shortWf(b.workflow))} ↗</a></span><span class="ph">${esc(shortWf(b.title))}</span></span><span class="lag">${dur(b.started,b.updated)}<small>${ago(b.updated)} ago · ${esc(b.runner||'')}</small></span></div>`).join('');
+ return html`<div class="runners"><canvas id="rig" aria-label="Rotating wireframe: one cube per runner"></canvas><div class="rlist"><div class="rhd"><span></span><span class="lab">Runner</span><span class="lab">Now</span><span class="lab">Switch</span></div>${(S.builds.runners||[]).map(r=>html`<span class="rn2 ${r.busy?'busy':''}">${g(r.busy?'stack':r.online?'drift':'stop',r.busy?BC.running:'#a3b9be',22)}<b>${r.name}</b><span ${RERR[r.name]?html`title="${RERR[r.name]}"`:''}>${RERR[r.name]||(!r.online?'offline':r.busy?'busy':'idle')}</span>${runnerPill(r)}</span>`)}</div></div>
+ <div class="stats sm">${['running','failed','ok'].map(s=>html`<div class="bigst"><span class="bg">${g(BG[s],BC[s],34)}</span><span class="num" style="color:${BC[s]}">${cnt(s)}</span><span class="lab">${s==='ok'?'passed':s}</span></div>`)}</div>
+ ${BALL.map((b,i)=>html`<div role="button" tabindex="0" class="brow ${i===BSEL?'sel':''}" data-build="${i}"><span class="lic">${g(BG[b.state]||'drift',BC[b.state]||'#8a8d93',26)}</span><span class="lw"><b>${b.repo}</b><span class="sc">${b.branch}</span></span><span class="lt"><span class="l1"><a class="iss" href="${attrURL(b.url)}" target="_blank" rel="noopener" title="Open the run on GitHub">${shortWf(b.workflow)} ↗</a></span><span class="ph">${shortWf(b.title)}</span></span><span class="lag">${dur(b.started,b.updated)}<small>${ago(b.updated)} ago · ${b.runner||''}</small></span></div>`)}`;
 };
 const JST=x=>x.status==='in_progress'?'live':x.status==='queued'||x.status==='pending'||x.status==='waiting'?'wait':x.conclusion==='success'?'ok':x.conclusion==='skipped'?'skip':x.conclusion==='cancelled'?'stop':x.conclusion==='failure'||x.conclusion==='timed_out'?'fail':'wait';
 const JMARK={ok:'✓',live:'●',wait:'○',skip:'–',stop:'■',fail:'✗'};
 const stepSecs=(a,b)=>a&&b?Math.max(0,Math.round((Date.parse(b)-Date.parse(a))/1000)):null;
 const fmtS=s=>s==null?'':s<60?s+'s':Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s';
-function pipeline(b){const jobs=(JOBS||{})[String(b.id)];if(!jobs||!jobs.length)return '<p class="lnote">No step record for this run.</p>';
+function pipeline(b){const jobs=(JOBS||{})[String(b.id)];if(!jobs||!jobs.length)return html`<p class="lnote">No step record for this run.</p>`;
  const over=b.state!=='running',fix=x=>{const v=JST(x);return over&&(v==='live'||v==='wait')?(v==='live'?'stop':'skip'):v};
  const all=jobs.flatMap(j=>j.steps.map(st=>({...st,job:j.name,s:fix(st)}))),stopAt=all.find(x=>x.s==='stop'),done=all.filter(x=>x.s==='ok'||x.s==='skip').length,fail=all.find(x=>x.s==='fail'),live=all.find(x=>x.s==='live');
  const at=fail||live||stopAt,idx=at?all.indexOf(at)+1:all.length;
- const head=fail?`<span class="pk fail">Failed at step ${idx} of ${all.length}</span><span class="pt">${esc(fail.name)}</span>`:stopAt?`<span class="pk stop">Stopped at step ${idx} of ${all.length}</span><span class="pt">${esc(stopAt.name)}</span>`:live?`<span class="pk live">Step ${idx} of ${all.length}</span><span class="pt">${esc(live.name)} · ${fmtS(stepSecs(live.started_at,new Date(S.at).toISOString()))}</span>`:`<span class="pk ok">All ${all.length} steps done</span>`;
- return `<div class="psum">${head}<span class="pbar"><i style="width:${all.length?done/all.length*100:0}%"></i>${fail?`<b style="left:${(idx-.5)/all.length*100}%"></b>`:''}</span></div>`+jobs.map(j=>{const js=fix(j);return `<div class="pjob e-${js}"><div class="pjh"><span class="pm">${JMARK[js]}</span><b>${esc(j.name)}</b><span class="meta">${over&&!j.completed_at?'':fmtS(stepSecs(j.started_at,j.completed_at||new Date(S.at).toISOString()))}</span></div><div class="prail">${j.steps.map(st=>{const ss=fix(st);return `<div class="pst e-${ss}"><span class="nd">${JMARK[ss]}</span><span class="pn">${esc(st.name)}</span>${ss==='fail'?'<span class="ptag">failed here</span>':ss==='live'?'<span class="ptag l">running</span>':ss==='stop'?'<span class="ptag s">stopped here</span>':''}<span class="meta">${ss==='wait'||ss==='skip'||(ss==='stop'&&!st.completed_at)?'':fmtS(stepSecs(st.started_at,st.completed_at||new Date(S.at).toISOString()))}</span></div>`}).join('')}</div></div>`}).join('')}
+ const head=fail?html`<span class="pk fail">Failed at step ${idx} of ${all.length}</span><span class="pt">${fail.name}</span>`:stopAt?html`<span class="pk stop">Stopped at step ${idx} of ${all.length}</span><span class="pt">${stopAt.name}</span>`:live?html`<span class="pk live">Step ${idx} of ${all.length}</span><span class="pt">${live.name} · ${fmtS(stepSecs(live.started_at,new Date(S.at).toISOString()))}</span>`:html`<span class="pk ok">All ${all.length} steps done</span>`;
+ return html`<div class="psum">${head}<span class="pbar"><i style="width:${all.length?done/all.length*100:0}%"></i>${fail?html`<b style="left:${(idx-.5)/all.length*100}%"></b>`:''}</span></div>${jobs.map(j=>{const js=fix(j);return html`<div class="pjob e-${js}"><div class="pjh"><span class="pm">${JMARK[js]}</span><b>${j.name}</b><span class="meta">${over&&!j.completed_at?'':fmtS(stepSecs(j.started_at,j.completed_at||new Date(S.at).toISOString()))}</span></div><div class="prail">${j.steps.map(st=>{const ss=fix(st);return html`<div class="pst e-${ss}"><span class="nd">${JMARK[ss]}</span><span class="pn">${st.name}</span>${ss==='fail'?html`<span class="ptag">failed here</span>`:ss==='live'?html`<span class="ptag l">running</span>`:ss==='stop'?html`<span class="ptag s">stopped here</span>`:''}<span class="meta">${ss==='wait'||ss==='skip'||(ss==='stop'&&!st.completed_at)?'':fmtS(stepSecs(st.started_at,st.completed_at||new Date(S.at).toISOString()))}</span></div>`})}</div></div>`})}`}
 const sameRepo=b=>BALL.map((x,i)=>[x,i]).filter(([x])=>x.repo===b.repo).sort((p,q)=>p[0].started-q[0].started);
 function buildBy(d){const b=BALL[BSEL];if(!b)return;const L=sameRepo(b),k=L.findIndex(([,i])=>i===BSEL),n=Math.max(0,Math.min(L.length-1,k+d));if(n!==k)selectBuild(L[n][1],null,k)}
-R.bdetail=()=>{const b=BALL[BSEL];if(!b)return '';const c=BC[b.state]||'#8a8d93',live=b.state==='running';
+R.bdetail=()=>{const b=BALL[BSEL];if(!b)return html`<p class="lnote">${emptyBuild(BALL)}</p>`;const c=BC[b.state]||'#8a8d93',live=b.state==='running';
  const L=sameRepo(b),sel=L.findIndex(([,i])=>i===BSEL),hm=ms=>{const d=new Date(ms),p=x=>String(x).padStart(2,'0');return new Date(S.at).toDateString()===d.toDateString()?`${p(d.getHours())}:${p(d.getMinutes())}`:d.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
- return `<div class="dh"><span class="dic">${g(BG[b.state]||'drift',c,40)}</span><div><div class="dnm"><b>${esc(b.repo)}</b> · ${esc(b.branch)}</div><div class="dm">${esc(shortWf(b.workflow))} · ${live?'running '+dur(b.started,S.at):'took '+dur(b.started,b.updated)+' · '+ago(b.updated)+' ago'} · ${esc(b.runner||'')}</div></div><span class="pill" style="background:${c};color:#111;margin-left:auto">${b.state==='ok'?'passed':esc(b.state)}</span></div>
- ${H('Steps',live?'live':'')}${pipeline(b)}
- ${H('Runs on '+esc(b.repo),L.length)}${film(L.map(([x,i])=>({label:hm(x.started),meta:shortWf(x.workflow).slice(0,22),cls:endCls(x.state==='failed'?'fail':x.state),id:i})),sel,'build')}
- ${H('Run')}<dl class="kv"><dt>repo</dt><dd>${esc(b.org)}/${esc(b.repo)}</dd><dt>branch</dt><dd>${esc(b.branch)}</dd><dt>trigger</dt><dd>${esc(b.event)}</dd><dt>runner</dt><dd>${esc(b.runner||'—')}</dd><dt>result</dt><dd style="color:${c}">${esc(b.conclusion||b.status)}</dd></dl>
- <div class="acts"><a class="btn solid" href="${esc(b.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a></div>`;
+ return html`<div class="dh"><span class="dic">${g(BG[b.state]||'drift',c,40)}</span><div><div class="dnm"><b>${b.repo}</b> · ${b.branch}</div><div class="dm">${shortWf(b.workflow)} · ${live?'running '+dur(b.started,S.at):'took '+dur(b.started,b.updated)+' · '+ago(b.updated)+' ago'} · ${b.runner||''}</div></div><span class="pill" style="background:${c};color:#111;margin-left:auto">${b.state==='ok'?'passed':b.state}</span></div>
+ ${Hh('Steps',live?'live':'')}${pipeline(b)}
+ ${Hh('Runs on '+b.repo,L.length)}${film(L.map(([x,i])=>({label:hm(x.started),meta:shortWf(x.workflow).slice(0,22),cls:endCls(x.state==='failed'?'fail':x.state),id:i})),sel,'build')}
+ ${Hh('Run')}<dl class="kv"><dt>repo</dt><dd>${b.org}/${b.repo}</dd><dt>branch</dt><dd>${b.branch}</dd><dt>trigger</dt><dd>${b.event}</dd><dt>runner</dt><dd>${b.runner||'—'}</dd><dt>result</dt><dd style="color:${c}">${b.conclusion||b.status}</dd></dl>
+ <div class="acts"><a class="btn solid" href="${attrURL(b.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a></div>`;
 };
 
 /* ── backlog: the Everything board (#10), snapshot ── */
@@ -552,6 +557,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.set){const [k,v]=t.dataset.set.split(':');PREF[k]=v;applyPrefs();settingsModal(true)}
  else if(t.dataset.qmore){const r=document.querySelector(`[data-qrest="${t.dataset.qmore}"]`);if(r){r.hidden=!r.hidden;t.textContent=r.hidden?t.textContent.replace('Show fewer','+'+r.children.length+' more'):'Show fewer'}}
  else if(t.dataset.sgo){const dk=document.querySelector('#w-detail .fs[data-fk="loop"]');goStep(+t.dataset.sgo,dk?+dk.dataset.sel:null)}
+ else if(t.dataset.runner){runnerClick(t.dataset.runner,t.dataset.action)}
  else if(t.dataset.fdir){const d=+t.dataset.fdir;if(t.dataset.fk==='loop')stepBy(d);else buildBy(d)}
  else if(t.dataset.step){const v=t.dataset.step,n=v==='live'?null:+v;STEPSEL=STEPSEL===n?null:n;const e=document.getElementById('w-detail');if(e){const sc=e.querySelector('.wb').scrollTop;rerender('detail');orbScene(e.querySelector('#orb'),colorOf(S.loops[SEL]));const wb=e.querySelector('.wb'),ch=e.querySelector('.chip.stp'),row=ch&&ch.parentElement;if(row)row.scrollLeft=ch.offsetLeft-row.offsetLeft-12;const h=[...e.querySelectorAll('.h')].find(x=>/Inside|Replay|Live/.test(x.textContent));if(h)wb.scrollTo({top:wb.scrollTop+h.getBoundingClientRect().top-wb.getBoundingClientRect().top-120,behavior:RM?'auto':'smooth'})}}
  else if(t.dataset.learn!==undefined)learnModal(+t.dataset.learn);
@@ -679,7 +685,7 @@ function fleetModel(){
  const J=JOBS||{};
  const runners=(S.builds.runners||[]).map(x=>{const job=builds.find(b=>b.state==='running'&&b.runner===x.name);let done=0,total=0;
   if(job&&J[job.id])J[job.id].forEach(jb=>jb.steps.forEach(st=>{total++;if(st.status==='completed')done++}));
-  return {name:x.name,online:x.online,on:x.switch,err:x.err,job:job?{repo:job.repo,done,total:total||10}:null}});
+  return {name:x.name,online:x.online,on:runnerState(x)==="on",err:x.err,job:job?{repo:job.repo,done,total:total||10}:null}});
  const repos=Object.values(R),broke=[];
  repos.forEach(r=>{r.builds.sort((a,b)=>b.updated-a.updated);const fin=r.builds.filter(b=>b.state==='ok'||b.state==='failed');
   r.lastFail=fin[0]&&fin[0].state==='failed'?fin[0]:null;r.held=!!r.lastFail&&fin.slice(0,4).filter(b=>b.state==='failed').length>=2;r.building=r.builds.some(b=>b.state==='running');
@@ -780,7 +786,7 @@ function switchWs(n,after){
 /* ── live: redraw from fresh data ── */
 let booted=false;
 const lanesKey=()=>JSON.stringify([RUN.map(colorOf),IDLE.length]);
-const runnersKey=()=>JSON.stringify([(S.builds.runners||[]).map(r=>[r.name,!!r.busy]),(S.builds.active||[]).map(b=>[b.id,b.runner,b.started]),(S.builds.history||[]).length]);
+const runnersKey=()=>JSON.stringify([(S.builds.runners||[]).map(r=>[r.name,!!r.busy,runnerState(r)]),(S.builds.active||[]).map(b=>[b.id,b.runner,b.started]),(S.builds.history||[]).length]);
 /* what the world draws: the counts, labels and shapes of fleetModel, not its raw rows; the ago() text moves each minute */
 const fleetKey=M=>JSON.stringify(M,(k,v)=>k==='steps'&&Array.isArray(v)?v.length+':'+v.slice(-6).map(x=>x.end).join():v)+M.list.map(r=>r.lastFail?ago(r.lastFail.updated):'').join();
 /* the 3D scenes of each pane: [selector, input key now, build] */
@@ -851,10 +857,16 @@ function selectBuild(i,src,fromSel){
  if(!e||e.style.display==='none'){open('bdetail');return}
  if(src)reveal(e,src,titleOf('bdetail'),1);
 }
+async function runnerClick(name,action){
+ if(!live||RBUSY.has(name))return; /* fixture mode never posts */
+ RBUSY.add(name);delete RERR[name];refreshBuilds();
+ const r=await postRunner((...a)=>fetch(...a),name,action);
+ RBUSY.delete(name);if(!r.ok)RERR[name]=r.err;refreshBuilds()}
+function refreshBuilds(){const e=document.getElementById('w-builds');if(e)refresh('builds',e)}
 function buildModal(i){const b=BALL[i];if(!b)return;
- modal({title:'Build · '+b.repo,ex:b.state==='ok'?'passed':b.state,body:`<h2>${esc(shortWf(b.title))}</h2>
- <dl class="kv"><dt>repo</dt><dd>${esc(b.org)}/${esc(b.repo)}</dd><dt>branch</dt><dd>${esc(b.branch)}</dd><dt>workflow</dt><dd>${esc(shortWf(b.workflow))}</dd><dt>trigger</dt><dd>${esc(b.event)}</dd><dt>runner</dt><dd>${esc(b.runner||'—')}</dd><dt>took</dt><dd>${dur(b.started,b.updated)} · finished ${ago(b.updated)} ago</dd><dt>result</dt><dd style="color:${BC[b.state]||'#ccc'}">${esc(b.conclusion||b.status)}</dd></dl>
- <div class="acts"><a class="btn solid" href="${esc(b.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a><button class="btn ghost" data-mclose="1">Close</button></div>`})}
+ modal({title:'Build · '+b.repo,ex:b.state==='ok'?'passed':b.state,body:html`<h2>${shortWf(b.title)}</h2>
+ <dl class="kv"><dt>repo</dt><dd>${b.org}/${b.repo}</dd><dt>branch</dt><dd>${b.branch}</dd><dt>workflow</dt><dd>${shortWf(b.workflow)}</dd><dt>trigger</dt><dd>${b.event}</dd><dt>runner</dt><dd>${b.runner||'—'}</dd><dt>took</dt><dd>${dur(b.started,b.updated)} · finished ${ago(b.updated)} ago</dd><dt>result</dt><dd style="color:${BC[b.state]||'#ccc'}">${b.conclusion||b.status}</dd></dl>
+ <div class="acts"><a class="btn solid" href="${attrURL(b.url)}" target="_blank" rel="noopener" style="text-decoration:none">Open on GitHub</a><button class="btn ghost" data-mclose="1">Close</button></div>`})}
 
 /* ── 3D ornaments ── */
 function miniRenderer(canvas,camZ){const r=track(canvas,newRenderer(THREE,canvas));const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,50);cam.position.set(0,.6,camZ);cam.lookAt(0,0,0);
@@ -864,12 +876,6 @@ function orbScene(canvas,css){if(!HAS3||!canvas)return;SK.set(canvas,css);const 
  const ring=(rad,o)=>{const p=[];for(let i=0;i<=64;i++){const a=i/64*Math.PI*2;p.push(new THREE.Vector3(Math.cos(a)*rad,0,Math.sin(a)*rad))}return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:o}))};
  const r1=ring(.9,.7),r2=ring(1.05,.35);r2.rotation.x=1.1;sc.add(r1,r2);const t0=performance.now();
  (function loop(){if(!canvas.isConnected)return;const t=(performance.now()-t0)/1000;g1.rotation.y=t*.7;g1.rotation.x=t*.3;r1.rotation.x=Math.sin(t*.5)*.6;r2.rotation.y=t*.9;r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})()}
-function rigScene(canvas){if(!HAS3||!canvas)return;const {r,sc,cam}=miniRenderer(canvas,4.4);const rs=S.builds.runners||[];const items=[];
- rs.forEach((ru,i)=>{const x=(i-(rs.length-1)/2)*1.25;const c=ru.busy?0xe59039:ru.switch?0xa8efdf:0x5d7880;
-  const cube=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.6,.6,.6)),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:ru.online?.95:.3}));cube.position.x=x;sc.add(cube);
-  const p=[];for(let k=0;k<=48;k++){const a=k/48*Math.PI*2;p.push(new THREE.Vector3(Math.cos(a)*.55,0,Math.sin(a)*.55))}
-  const ring=new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:ru.busy?.8:.25}));ring.position.x=x;sc.add(ring);items.push({cube,ring,busy:ru.busy})});
- const t0=performance.now();(function loop(){if(!canvas.isConnected)return;const t=(performance.now()-t0)/1000;items.forEach((o,i)=>{o.cube.rotation.y=t*(o.busy?1.6:.3)+i;o.cube.rotation.x=o.busy?t*.8:.4;o.ring.rotation.x=o.busy?t*2:0;o.ring.position.y=o.busy?Math.sin(t*3)*.25:-.45});r.render(sc,cam);if(!RM)requestAnimationFrame(loop)})()}
 
 /* ── a human head, drawn as a 3D contour scan ── */
 function headSurface(th,y){

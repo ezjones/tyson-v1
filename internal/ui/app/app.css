@@ -771,3 +771,4 @@ body.calm .sc2,body.calm .sline .sfill{transition:none}
 .alrt.empty .a2{color:var(--muted);text-shadow:none}
 .alrt.empty .acode{color:var(--dim)}
 .alrt.empty .abody{color:var(--dim)}
+.rn2 button.pill{border:0;cursor:pointer;font:600 9px var(--t);letter-spacing:.18em;text-transform:uppercase}.rn2 button.pill:disabled{opacity:.5;cursor:default}
