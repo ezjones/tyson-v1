@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -237,12 +238,92 @@ func TestUIFontsCSSResolves(t *testing.T) {
 		dirs[filepath.Dir(m[1])] = true
 	}
 	for d := range dirs {
-		if _, err := os.Stat(filepath.Join("app/fonts", d, "OFL.txt")); err != nil {
-			t.Errorf("%s: %v", d, err)
+		_, e1 := os.Stat(filepath.Join("app/fonts", d, "OFL.txt"))
+		_, e2 := os.Stat(filepath.Join("app/fonts", d, "LICENSE.txt"))
+		if e1 != nil && e2 != nil {
+			t.Errorf("%s: no OFL.txt or LICENSE.txt", d)
 		}
 	}
 	if !strings.Contains(string(css), "font-display: swap") {
 		t.Error("fonts.css lacks font-display: swap")
+	}
+}
+
+// TestUIFontsVendored: the faces the settings offer (Task 12) are all vendored, weight by weight, latin woff2.
+func TestUIFontsVendored(t *testing.T) {
+	css, err := os.ReadFile("app/fonts/fonts.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"Michroma":  {"400"},
+		"Tektur":    {"400", "600"},
+		"Syncopate": {"400", "700"},
+		"Iosevka":   {"200", "300", "400", "600"},
+	}
+	for fam, ws := range want {
+		for _, w := range ws {
+			re := regexp.MustCompile(`font-family:\s*"` + fam + `";[^}]*font-weight:\s*` + w + `;[^}]*url\("([^"]+\.woff2)"\)`)
+			m := re.FindStringSubmatch(string(css))
+			if m == nil {
+				t.Errorf("fonts.css has no @font-face for %s %s", fam, w)
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join("app/fonts", m[1]))
+			if err != nil || len(b) < 1000 || string(b[:4]) != "wOF2" {
+				t.Errorf("%s %s: %s is not a woff2 file (%v)", fam, w, m[1], err)
+			}
+		}
+	}
+	js, err := os.ReadFile("app/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`function loadFont\(spec\)\{[^}]*\}`).Match(js) || strings.Contains(string(js), "createElement('link')") {
+		t.Error("loadFont must stay a no-op and no stylesheet link is created")
+	}
+}
+
+// TestUIPhoneNav: the text nav in #bar (Task 12): present in the markup, hidden above 860 px, shown at or below.
+func TestUIPhoneNav(t *testing.T) {
+	idx, err := os.ReadFile("app/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)<header id="bar">(.*?)</header>`).FindStringSubmatch(string(idx))
+	if m == nil {
+		t.Fatal("no header#bar")
+	}
+	nav := regexp.MustCompile(`(?s)<nav id="pnav"[^>]*>(.*?)</nav>`).FindStringSubmatch(m[1])
+	if nav == nil {
+		t.Fatal("no nav#pnav inside #bar")
+	}
+	btn := regexp.MustCompile(`<button ([^>]*)>([^<]*)</button>`).FindAllStringSubmatch(nav[1], -1)
+	var labels []string
+	for _, b := range btn {
+		labels = append(labels, b[2])
+	}
+	if strings.Join(labels, ",") != "Home,Work,Loops,Builds,Learning,Settings" {
+		t.Errorf("pnav entries %v", labels)
+	}
+	for i, b := range btn {
+		hook := fmt.Sprintf(`data-ws="%d"`, i+1)
+		if i == 5 {
+			hook = `data-act="settings"`
+		}
+		if !strings.Contains(b[1], hook) {
+			t.Errorf("pnav %s lacks %s", labels[i], hook)
+		}
+	}
+	css, err := os.ReadFile("app/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`#pnav\{[^}]*display:none`).Match(css) {
+		t.Error("#pnav must be display:none by default")
+	}
+	if !regexp.MustCompile(`@media \(max-width:860px\)\{[^@]*#pnav\{[^}]*display:flex`).Match(css) {
+		t.Error("#pnav must be display:flex at max-width:860px")
 	}
 }
 
@@ -365,6 +446,7 @@ func TestUINoPrototypeFakes(t *testing.T) {
 		"$2,429", "1,464", `gl">B+<`, "38 of 142", "A fast week with costly reviews", // Task 11: the sample grade and counters
 		"const PROPS", "const LEARN", "REP_DAYS", "REP_ROLES", "const PRB", "const COMMITS", "LOG0", "LOGQ", // Task 11: the sample proposals, track, role split and day arrays
 		"function typeInto", "function learnModal", "function propModal", "Two of shimmer", "Opus · reads events", // Task 11: typed thinking, the fake modals and the pass line
+		"function addCss", "wght@", "Share+Tech+Mono", "'@iosevka'", "fall back until Task 12", // Task 12: the Google Fonts specs and the stylesheet loader
 	}
 	appFiles(t, func(rel string, b []byte) {
 		if strings.HasSuffix(rel, ".test.mjs") || strings.HasPrefix(rel, "vendor/") {

@@ -188,3 +188,16 @@ test("Task 11: the 390 pins fix the grade and hint heights on both pages", () =>
     assert.ok(x.why.trim() !== "");
   }
 });
+
+test("Task 12a: settings is hostile and ported; phone-nav masks #pnav at 390 only on every screen, with why and task", () => {
+  const by = Object.fromEntries(screens.map((x) => [x.id, x]));
+  assert.equal(by.settings.hostile, true);
+  assert.equal(by.settings.ported, true);
+  const m = masks.find((x) => x.id === "phone-nav");
+  assert.ok(m, "mask phone-nav");
+  assert.equal(m.sel, "#pnav");
+  assert.deepEqual(m.viewports, [390]);
+  assert.deepEqual([...m.screens].sort(), screens.map((s) => s.id).sort());
+  assert.equal(String(m.task), "12");
+  assert.match(m.why, /prototype has no phone nav/i);
+});

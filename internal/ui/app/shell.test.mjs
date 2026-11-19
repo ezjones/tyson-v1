@@ -57,3 +57,42 @@ test("clockText is the local time HH:MM:SS, zero padded", () => {
   assert.equal(m.clockText(new Date(2026, 10, 18, 23, 59, 59)), "23:59:59");
   assert.equal(m.clockText(new Date(2026, 10, 18, 0, 0, 0)), "00:00:00");
 });
+
+// Task 12a (settings, fonts): pure, exported; no DOM.
+test("FONTS and MONOS name vendored faces only: no remote spec, the nine and three the settings offer", () => {
+  assert.deepEqual(Object.keys(m.FONTS), ["titillium", "jura", "michroma", "oxanium", "chakra", "tektur", "syncopate", "rajdhani", "iosevka"]);
+  assert.deepEqual(Object.keys(m.MONOS), ["jetbrains", "iosevka", "sharetech"]);
+  const all = JSON.stringify([m.FONTS, m.MONOS]);
+  assert.doesNotMatch(all, /wght@|@iosevka|Share\+Tech|Chakra\+Petch/, "no Google Fonts spec survives");
+});
+
+test("loadFont is a no-op: the faces are in fonts.css", () => {
+  need("loadFont");
+  assert.equal(m.loadFont("Jura:wght@300"), undefined);
+  assert.equal(m.loadFont(null), undefined);
+});
+
+const PREF0 = { pal: "teal", sweep: "on", texture: "on", motion: "full", retro: "off", font: "titillium", mono: "jetbrains" };
+
+test("settingsBody is an html`` template with every control and exactly one selected per group", async () => {
+  need("settingsBody");
+  const { Tpl } = await import("./html.js");
+  const t = m.settingsBody(PREF0);
+  assert.ok(t instanceof Tpl);
+  const s = String(t);
+  assert.match(s, /^<h2>Settings<\/h2>/);
+  for (const k of ["pal", "font", "mono", "retro", "sweep", "texture", "motion"]) assert.ok(s.includes(`data-set="${k}:`), k);
+  assert.equal((s.match(/data-set="pal:/g) || []).length, 8);
+  assert.equal((s.match(/data-set="font:/g) || []).length, 9);
+  assert.equal((s.match(/data-set="mono:/g) || []).length, 3);
+  assert.match(s, /<button data-set="font:titillium" class="on" style="font-family:'Titillium Web'">Titillium<\/button>/);
+  assert.match(s, /<button data-set="pal:amber" class=""><i class="sw" style="background:#ee8a4c"><\/i>Amber<\/button>/);
+  assert.equal((s.match(/class="on"/g) || []).length, 7, "one on per group");
+  assert.match(String(m.settingsBody({ ...PREF0, pal: "amber", motion: "calm" })), /data-set="pal:amber" class="on"/);
+});
+
+test("settingsBody escapes a hostile preference (localStorage is not trusted)", () => {
+  const s = String(m.settingsBody({ ...PREF0, pal: '"><img src=x onerror=alert(1)>', font: "<script>x</script>" }));
+  assert.ok(!s.includes("<img"), s);
+  assert.ok(!s.includes("<script"), s);
+});
