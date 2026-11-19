@@ -164,13 +164,27 @@ test("Task 11: iso-spend masks the chart on learning only (by repo vs the protot
   for (const x of masks) if (x.screens.includes("learning-commits")) assert.doesNotMatch(x.sel, /#isof/, x.id + " must not mask the commits chart");
 });
 
-test("Task 11: learning-text masks the hint and switcher totals; learning-crop ends the 390 window shot at the track", () => {
+test("Task 11: learning-text masks the hint and switcher totals; learning-crop ends the 390 window shot below the chart", () => {
   const t = masks.find((x) => x.id === "learning-text");
   assert.equal(t.sel, "#isoby, .mrail .mt");
   assert.deepEqual([...t.screens].sort(), ["learning", "learning-commits"]);
   const c = masks.find((x) => x.id === "learning-crop");
-  assert.equal(c.sel, ".lhead");
+  assert.equal(c.sel, ".isow + .h");
   assert.equal(c.cropBelow, true);
   assert.deepEqual(c.viewports, [390]);
   for (const x of [t, c]) { assert.equal(String(x.task), "11"); assert.ok(x.why.trim() !== ""); }
+});
+
+test("Task 11: the 390 pins fix the grade and hint heights on both pages", () => {
+  const g = masks.find((x) => x.id === "learning-pin-grade");
+  const h = masks.find((x) => x.id === "learning-pin-hint");
+  assert.equal(g.sel, ".grade");
+  assert.equal(h.sel, "#isoby");
+  for (const x of [g, h]) {
+    assert.deepEqual(x.viewports, [390]);
+    assert.deepEqual([...x.screens].sort(), ["learning", "learning-commits"]);
+    assert.ok(Number.isInteger(x.pinHeight) && x.pinHeight > 0);
+    assert.equal(String(x.task), "11");
+    assert.ok(x.why.trim() !== "");
+  }
 });

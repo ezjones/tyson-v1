@@ -264,6 +264,10 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     await page.evaluate(() => document.fonts.ready.then(() => 1));
     await page.evaluate(() => window.__paritySweep());
     const applicable = masksFor(times[i]);
+    // A mask with "pinHeight" fixes the height of the section it hides on both pages: the section is covered, but its natural
+    // height (sample text vs the real empty frame) would push everything under it (the compared chart) to different offsets.
+    const pins = applicable.filter((m) => m.pinHeight).map((m) => `${m.sel}{height:${m.pinHeight}px!important;min-height:${m.pinHeight}px!important;box-sizing:border-box!important;overflow:hidden!important}`).join("\n");
+    await page.evaluate((css) => { let st = document.getElementById("__parityPins"); if (!st) { st = document.createElement("style"); st.id = "__parityPins"; document.head.appendChild(st); } st.textContent = css; }, pins);
     const info = await page.evaluate(probe, { masks: applicable.map((m) => ({ id: m.id, sel: m.sel })) });
     const frame = { t: times[i], png: await page.screenshot({ type: "png" }), info, wins: [] };
     if (vp.width < 860 && i === times.length - 1) {

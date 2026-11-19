@@ -174,7 +174,7 @@
       "work",
       "work-item"
     ],
-    "why": "The Triage tab: the prototype derives a list (open, on the Backlog, no label); the port keeps the tab empty (count —) until Pipeline (#52) brings real triage",
+    "why": "The Triage tab: the prototype derives a list (open, on the Backlog, no label); the port keeps the tab empty (count \u2014) until Pipeline (#52) brings real triage",
     "task": 10
   },
   {
@@ -208,7 +208,7 @@
   },
   {
     "id": "learning-crop",
-    "sel": ".lhead",
+    "sel": ".isow + .h",
     "screens": [
       "learning",
       "learning-commits"
@@ -217,7 +217,35 @@
       390
     ],
     "cropBelow": true,
-    "why": "At 390 the window shot ends where the learning track starts: below it the prototype stacks five sample rows, the port one line saying it comes with Measuring (#51), so the two windows differ in height by design",
+    "why": "At 390 the window shot ends where the From problems to changes section starts: its subtitle is worded for Learning (not Brain) and wraps to a different height, and below it the prototype stacks five sample rows, the port one line saying it comes with Measuring (#51), so the two windows differ in height by design",
+    "task": 11
+  },
+  {
+    "id": "learning-pin-grade",
+    "sel": ".grade",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "viewports": [
+      390
+    ],
+    "pinHeight": 339,
+    "why": "At 390 the sections stack, so the grade block's text height (the prototype's sample paragraph and list vs the port's two short lines) would shift the compared chart and the window shot to different offsets on the two pages. Both pages pin the covered section to the same height (339 px) so what lies under it lines up",
+    "task": 11
+  },
+  {
+    "id": "learning-pin-hint",
+    "sel": "#isoby",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "viewports": [
+      390
+    ],
+    "pinHeight": 57,
+    "why": "At 390 the sections stack, so the chart hint's wrapped height (the port's longer Learning wording and by-repo prefix) would shift the compared chart and the window shot to different offsets on the two pages. Both pages pin the covered section to the same height (57 px) so what lies under it lines up",
     "task": 11
   }
 ]
