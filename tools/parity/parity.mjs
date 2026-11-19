@@ -271,7 +271,10 @@ async function session(browser, side, origin, protoOrigin, fixture, screen, vp, 
     const applicable = masksFor(times[i]);
     // A mask with "pinHeight" fixes the height of the section it hides on both pages: the section is covered, but its natural
     // height (sample text vs the real empty frame) would push everything under it (the compared chart) to different offsets.
-    const pins = applicable.filter((m) => m.pinHeight).map((m) => `${m.sel}{height:${m.pinHeight}px!important;min-height:${m.pinHeight}px!important;box-sizing:border-box!important;overflow:hidden!important}`).join("\n");
+    // Scrollbars are hidden on both pages: the Windows GPU Chrome draws a thin classic scrollbar (10 px, a thumb sized by the
+    // window's content height) where headless SwiftShader draws none, so the same frames passed in one browser and failed in the
+    // other on content the masks already declare different. Scroll chrome is the browser's, not the page's.
+    const pins = ["*{scrollbar-width:none!important}"].concat(applicable.filter((m) => m.pinHeight).map((m) => `${m.sel}{height:${m.pinHeight}px!important;min-height:${m.pinHeight}px!important;box-sizing:border-box!important;overflow:hidden!important}`)).join("\n");
     await page.evaluate((css) => { let st = document.getElementById("__parityPins"); if (!st) { st = document.createElement("style"); st.id = "__parityPins"; document.head.appendChild(st); } st.textContent = css; }, pins);
     const info = await page.evaluate(probe, { masks: applicable.map((m) => ({ id: m.id, sel: m.sel })) });
     const frame = { t: times[i], png: await page.screenshot({ type: "png" }), info, wins: [] };
