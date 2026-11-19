@@ -43,8 +43,7 @@
     ],
     "ported": true,
     "hostile": true,
-    "asserts": [],
-    "dropUplink": true
+    "asserts": []
   },
   {
     "id": "loop-step",

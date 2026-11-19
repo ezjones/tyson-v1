@@ -55,7 +55,8 @@ parity_run() {
 }
 if (( full )) || parity_needed; then
   stage parity-unit parity_unit
-  if (( full )); then stage parity parity_run --strict; else stage parity parity_run; fi
+  # --full is the deterministic reference: headless SwiftShader (Windows GPU Chrome differs by one frame, learning-commits@390x844@7000, #91)
+  if (( full )); then PARITY_CDP= stage parity parity_run --strict; else stage parity parity_run; fi
 else
   echo "gate: parity skipped (no UI change since main)"
 fi

@@ -133,18 +133,13 @@ export function hostileFailures(p) {
 
 // ---- the empty leg ----
 const BAD_WORDS = /\bNaN\b|\bundefined\b|\bnull\b|\[object/g;
-// probe: {text, wins, emptyWb}. A window body with no text at all (emptyWb) is reported by the run, not failed: the area
-// tasks (6-12) give each empty frame its words, and tighten this then.
+// probe: {text, wins, emptyWb}. Any window body with no text at all (emptyWb) is a failure: every window says something honest when empty.
 export function emptyFailures(p) {
   const why = [];
   const bad = [...new Set(p.text.match(BAD_WORDS) || [])];
   if (bad.length) why.push("page text has " + bad.join(", "));
   if (!p.wins) why.push("no visible window: the chrome is gone");
-  // Tasks 8 and 9: the two detail windows have honest empty text, so a blank body is a failure
-  for (const id of p.emptyWb || []) {
-    if (id === "w-detail") why.push("w-detail has a blank body: it must say No loops yet. or Pick a loop.");
-    if (id === "w-bdetail") why.push("w-bdetail has a blank body: it must say No builds yet. or Pick a build.");
-  }
+  for (const id of p.emptyWb || []) why.push(`${id} has a blank body: it must say something honest when empty`);
   return why;
 }
 
@@ -192,3 +187,7 @@ export const cropsWindows = (screen) => screen.protoLacks !== true;
 export function viewportsFor(screen, all) {
   return Array.isArray(screen.viewports) ? all.filter((v) => screen.viewports.includes(v.width)) : all;
 }
+
+// Under --strict every leg must run: PARITY_LEGS may not skip one.
+export const REQUIRED_LEGS = ["fixture", "live", "soak", "drop", "empty", "hostile"];
+export const missingLegs = (strict, legs) => (strict ? REQUIRED_LEGS.filter((l) => !legs.has(l)) : []);

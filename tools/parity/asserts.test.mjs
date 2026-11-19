@@ -27,8 +27,8 @@ test("screens.json: home asserts the dock's order and the empty-frame labels", (
   ]);
 });
 
-test("screens.json: the drop leg's loops screen asserts the uplink text", () => {
-  assert.equal(screens.find((s) => s.id === "loops").dropUplink, true);
+test("screens.json: the uplink assertion is not an opt-in", () => {
+  assert.equal(screens.find((s) => s.id === "loops").dropUplink, undefined);
 });
 
 test("masks.json: Task 6's named masks", () => {
@@ -82,5 +82,4 @@ test("masks.json: Task 8's log mask; screens.json: the log screen sits after loo
   assert.ok(log.why.trim() !== "");
   const ids = screens.map((s) => s.id);
   assert.equal(ids.indexOf("log"), ids.indexOf("loop-step") + 1);
-  assert.equal(screens.find((s) => s.id === "loops").dropUplink, true, "the drop leg still asserts the uplink");
 });

@@ -19,7 +19,7 @@ test("screens: the plan's ten plus the Log (Task 8), unique ids, well-formed", (
     assert.ok(Array.isArray(s.times) && s.times.length === 3, s.id);
     assert.equal(typeof s.hostile, "boolean", s.id);
     assert.ok(Array.isArray(s.asserts), s.id);
-    if (s.dropUplink !== undefined) assert.equal(typeof s.dropUplink, "boolean", s.id);
+    assert.equal(s.dropUplink, undefined, s.id);
     if (s.cap !== undefined) assert.ok(typeof s.why === "string" && s.why.trim() !== "", s.id + " cap needs why");
   }
 });

@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { LIMITS, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, assertFailures, actionMissNote, cropsWindows, maskApplies, navLabel, viewportsFor, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
+import { LIMITS, missingLegs, applyPatch, brainFromCommits, coverage, duplicates, emptyFailures, fontsCSS, frameName, frameVerdict, hostileData, hostileFailures, assertFailures, actionMissNote, cropsWindows, maskApplies, navLabel, viewportsFor, parseArgs, parseCommits, rewriteBoard, soakFailures, withMaskLeg } from "./lib.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
@@ -360,7 +360,7 @@ const soakAfter = (origin) => async ({ page, run, settle }) => {
 };
 
 // The drop: the stream ends once; the page says so, comes back, and no loop row is doubled.
-const dropAfter = (origin, uplink) => async ({ page, run, settle }) => {
+const dropAfter = (origin) => async ({ page, run, settle }) => {
   const why = [];
   const up = () => page.evaluate(() => (document.querySelector(".uplink") || { textContent: "" }).textContent);
   const rows = () => page.evaluate(() => [...document.querySelectorAll(".lrow .lw")].map((e) => e.textContent));
@@ -371,10 +371,8 @@ const dropAfter = (origin, uplink) => async ({ page, run, settle }) => {
   for (let i = 0; i < 60 && !seen; i++) { await page.clock.runFor(100); await sleep(100); seen = /reconnecting/i.test(await up()); }
   let back = false;
   for (let i = 0; i < 80 && !back; i++) { await page.clock.runFor(250); await sleep(100); back = /stable/i.test(await up()); }
-  if (uplink) {
-    if (!seen) why.push("uplink never showed ● reconnecting after the drop");
-    if (!back) why.push("uplink did not return to ● stable");
-  }
+  if (!seen) why.push("uplink never showed ● reconnecting after the drop");
+  if (!back) why.push("uplink did not return to ● stable");
   await run(1500);
   // The reconnected stream delivers: an emit changes a row.
   await post(origin, "/__stub/emit");
@@ -386,7 +384,7 @@ const dropAfter = (origin, uplink) => async ({ page, run, settle }) => {
   if (after.length !== before.length) why.push(`${before.length} loop rows before the drop, ${after.length} after`);
   const stub = await page.evaluate(() => /stub step/.test(document.body.innerText));
   if (!stub) why.push("after the reconnect an emit changed nothing on the page: the stream is dead");
-  return { why, seen, back, uplink };
+  return { why, seen, back };
 };
 
 // ---- comparing (inside Chromium, with diff.mjs) ----
@@ -470,6 +468,8 @@ async function main() {
   console.log(`parity: ${cdp ? "Chrome over CDP " + cdp : "headless SwiftShader"} (${mode.reason})`);
   if (!cdp && !existsSync(chromium.executablePath())) fail("parity: playwright chromium missing at " + chromium.executablePath() + " (expected the cached chromium_headless_shell-1228)");
   const legs = new Set((process.env.PARITY_LEGS || "fixture,live,soak,drop,empty,hostile").split(",").map((x) => x.trim()).filter(Boolean));
+  const skipped = missingLegs(args.strict, legs);
+  if (skipped.length) fail("parity: --strict needs every leg; PARITY_LEGS skips " + skipped.join(", "));
   buildServe();
   const protoDir = path.join(ROOT, "docs/design/tyson-os");
   const serve = await startServe(protoDir);
@@ -580,11 +580,9 @@ async function main() {
       const sc = byId("loops");
       if (sc) extra.push(async () => {
         const sv = await liveServe(["-data", dir]);
-        const uplink = sc.dropUplink === true;
-        const sess = await withBrowser((b) => session(b, "page", sv.page, serve.proto, fixture, { ...sc, times: [] }, VP0, noMasks, { live: true, after: dropAfter(sv.page, uplink) }));
+        const sess = await withBrowser((b) => session(b, "page", sv.page, serve.proto, fixture, { ...sc, times: [] }, VP0, noMasks, { live: true, after: dropAfter(sv.page) }));
         const why = [...new Set(sess.errors)].map((e) => "page: " + e).concat(sess.extra.why);
-        const note = uplink ? "" : ` (uplink text ${sess.extra.seen ? "seen" : "not seen"}: not asserted until screens.json dropUplink is true)`;
-        return line(!why.length, "drop", "loops@1440x900", why.length ? why.join("; ") : "stream dropped once, rows not doubled" + note);
+        return line(!why.length, "drop", "loops@1440x900", why.length ? why.join("; ") : "stream dropped once, rows not doubled");
       });
     }
     if (legs.has("empty")) for (const sc of screens.filter((x) => x.ported)) {
@@ -593,8 +591,7 @@ async function main() {
         const sess = await withBrowser((b) => session(b, "page", sv.page, serve.proto, fixture, { ...sc, times: [] }, VP0, noMasks, { live: true, after: async ({ page, run }) => { await run(3000); return page.evaluate(chromeProbe); } }));
         sv.stop();
         const why = [...new Set(sess.errors)].map((e) => "page: " + e).concat(emptyFailures(sess.extra));
-        const blank = sess.extra.emptyWb.length ? `(note: blank window body: ${sess.extra.emptyWb.join(", ")})` : "";
-        return line(!why.length, "empty", `${sc.id}@1440x900`, why.length ? why.join("; ") : blank);
+        return line(!why.length, "empty", `${sc.id}@1440x900`, why.join("; "));
       });
     }
     if (legs.has("hostile")) {
