@@ -440,6 +440,7 @@ func TestUINoPrototypeFakes(t *testing.T) {
 		"const PROPS", "const LEARN", "REP_DAYS", "REP_ROLES", "const PRB", "const COMMITS", "LOG0", "LOGQ", // Task 11: the sample proposals, track, role split and day arrays
 		"function typeInto", "function learnModal", "function propModal", "Two of shimmer", "Opus · reads events", // Task 11: typed thinking, the fake modals and the pass line
 		"function addCss", "wght@", "Share+Tech+Mono", "'@iosevka'", "fall back until Task 12", // Task 12: the Google Fonts specs and the stylesheet loader
+		"function chatAnswer", "function voice", "breakerToastOld", "BRIEF_HTML", // Task 13: dead prototype code
 	}
 	appFiles(t, func(rel string, b []byte) {
 		if strings.HasSuffix(rel, ".test.mjs") || strings.HasPrefix(rel, "vendor/") {
