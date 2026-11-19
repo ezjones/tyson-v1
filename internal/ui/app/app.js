@@ -593,9 +593,6 @@ setInterval(()=>{secs++;const h=Math.floor(secs/3600)%24,m=Math.floor(secs/60)%6
  if(state.mode==='tile'){state.ws=1;state.full=null}
  /* hash routes (router.js): a hash picks a pane and selects by id; a pane switch or a selection writes the hash back with replaceState */
 function setLog(on){if(LOGV===on)return;LOGV=on;const e=document.getElementById('w-loops');if(e)refresh('loops',e)}
-function goWs(n,after){
- if(state.mode==='float'){state.wss[n].forEach(k=>state.apps[k].open=1);state.ws=n;render();focus(win(state.wss[n][0]));after&&after();syncHash();return}
- switchWs(n,after)}
 function route(first){
  const t=deepLink(location.hash,{loops:S.loops,builds:BALL,items:BD});
  const apply=()=>{
@@ -742,6 +739,9 @@ function worldScene(canvas){
 }
 
 
+function goWs(n,after){
+ if(state.mode==='float'){state.wss[n].forEach(k=>state.apps[k].open=1);state.ws=n;render();focus(win(state.wss[n][0]));after&&after();syncHash();return}
+ switchWs(n,after)}
 /* ── page transition: panels fold, a sweep crosses, the page name flashes, new panels open in turn ── */
 let switching=false;
 function switchWs(n,after){
