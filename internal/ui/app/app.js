@@ -40,7 +40,7 @@ export function settingsBody(pref){
  <span class="lab">Scan line</span>${seg('sweep',[['on','On'],['off','Off']])}
  <p>The faint line that runs down each pane.</p>
  <span class="lab">Page change</span>${seg('pagex',[['off','Instant'],['on','Sweep']])}
- <p>Sweep: switching pages folds the panes, a band wipes across and the new panes open in turn.</p>
+ <p>Instant: the new page's panes open straight away. Sweep: the old panes fold first and a band wipes across.</p>
  <span class="lab">Background</span>${seg('texture',[['on','Dots and scanlines'],['off','Plain']])}
  <span class="lab">Motion</span>${seg('motion',[['full','Full'],['calm','Calm']])}
  <p>Calm: details and pages simply fade in. Nothing flies, cascades, sweeps or powers on, and looping animations stop.</p></div>`}
@@ -746,7 +746,11 @@ function goWs(n,after){
 let switching=false;
 function switchWs(n,after){
  if(n===state.ws||switching){after&&after();return}
- if(RM||state.mode!=='tile'||CALM()||PREF.pagex!=='on'){state.ws=n;state.full=null;render();syncHash();if(CALM()&&!RM)visible().forEach(k=>{const e=document.getElementById('w-'+k);e&&e.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})});after&&after();return}
+ if(RM||state.mode!=='tile'||CALM()){state.ws=n;state.full=null;render();syncHash();if(CALM()&&!RM)visible().forEach(k=>{const e=document.getElementById('w-'+k);e&&e.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})});after&&after();return}
+ /* Instant: no fold and no band; the new panes still open in turn */
+ if(PREF.pagex!=='on'){state.ws=n;state.full=null;render();syncHash();
+  visible().forEach((k,i)=>{const e=win(k);e.animate([{clipPath:'inset(50% 0 50% 0)',opacity:0,transform:'translateY(8px)'},{clipPath:'inset(0 0 0 0)',opacity:1,transform:'none'}],{duration:600,delay:i*143,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'});setTimeout(()=>countUp(e),26+i*143)});
+  after&&after();return}
  switching=true;
  const outs=visible().map(k=>document.getElementById('w-'+k)).filter(Boolean);
  outs.forEach((e,i)=>e.animate([{clipPath:'inset(0 0 0 0)',opacity:1},{clipPath:'inset(50% 0 50% 0)',opacity:.2}],{duration:390,delay:i*52,easing:'cubic-bezier(.65,0,.35,1)',fill:'forwards'}));
