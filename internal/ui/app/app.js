@@ -39,6 +39,8 @@ export function settingsBody(pref){
  <p>One layer over everything: glow, scanlines, a phosphor grain, darker corners and a slow rolling band.</p>
  <span class="lab">Scan line</span>${seg('sweep',[['on','On'],['off','Off']])}
  <p>The faint line that runs down each pane.</p>
+ <span class="lab">Page change</span>${seg('pagex',[['off','Instant'],['on','Sweep']])}
+ <p>Sweep: switching pages folds the panes, a band wipes across and the new panes open in turn.</p>
  <span class="lab">Background</span>${seg('texture',[['on','Dots and scanlines'],['off','Plain']])}
  <span class="lab">Motion</span>${seg('motion',[['full','Full'],['calm','Calm']])}
  <p>Calm: details and pages simply fade in. Nothing flies, cascades, sweeps or powers on, and looping animations stop.</p></div>`}
@@ -744,7 +746,7 @@ function goWs(n,after){
 let switching=false;
 function switchWs(n,after){
  if(n===state.ws||switching){after&&after();return}
- if(RM||state.mode!=='tile'||CALM()){state.ws=n;state.full=null;render();syncHash();if(CALM()&&!RM)visible().forEach(k=>{const e=document.getElementById('w-'+k);e&&e.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})});after&&after();return}
+ if(RM||state.mode!=='tile'||CALM()||PREF.pagex!=='on'){state.ws=n;state.full=null;render();syncHash();if(CALM()&&!RM)visible().forEach(k=>{const e=document.getElementById('w-'+k);e&&e.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'})});after&&after();return}
  switching=true;
  const outs=visible().map(k=>document.getElementById('w-'+k)).filter(Boolean);
  outs.forEach((e,i)=>e.animate([{clipPath:'inset(0 0 0 0)',opacity:1},{clipPath:'inset(50% 0 50% 0)',opacity:.2}],{duration:390,delay:i*52,easing:'cubic-bezier(.65,0,.35,1)',fill:'forwards'}));
@@ -992,7 +994,7 @@ function E(c,w,h,t,v,sm){const cx=w/2,cy=h/2,R=Math.min(w,h)*(sm?.42:.38),N=sm?1
    if(!RM)requestAnimationFrame(frame)})()}
 })();
 /* ── settings: palette, scan sweep, background texture, motion ── */
-const PREF={pal:'teal',sweep:'on',texture:'on',motion:'full',retro:'off',font:'titillium',mono:'jetbrains'};
+const PREF={pal:'teal',sweep:'on',pagex:'off',texture:'on',motion:'full',retro:'off',font:'titillium',mono:'jetbrains'};
 function CALM(){return PREF.motion==='calm'}
 try{Object.assign(PREF,JSON.parse(localStorage.getItem('tyson-prefs')||'{}'))}catch(e){}
 function applyPrefs(){const b=document.body;['p-amber','p-graphite','p-arc','p-blueprint','p-nebula','p-void','p-glass'].forEach(c=>b.classList.remove(c));if(PREF.pal!=='teal')b.classList.add('p-'+PREF.pal);
