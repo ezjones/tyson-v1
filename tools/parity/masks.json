@@ -176,5 +176,24 @@
     ],
     "why": "The Triage tab: the prototype derives a list (open, on the Backlog, no label); the port keeps the tab empty (count —) until Pipeline (#52) brings real triage",
     "task": 10
+  },
+  {
+    "id": "learning-frames",
+    "sel": ".grade, .ctr, .bcols, .lrn, .lhead + .lnote",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "why": "The frames that wait on Measuring (#51): the prototype draws a grade, eight counters, proposals, patterns, judges and the learning track from samples; the port keeps each frame and says when it comes",
+    "task": 11
+  },
+  {
+    "id": "iso-spend",
+    "sel": "#isof",
+    "screens": [
+      "learning"
+    ],
+    "why": "The Spend chart: the prototype draws sample spend by role; the port draws the last 7 days of real spend by repo (none in the fixture), so the columns, labels and legend differ on purpose",
+    "task": 11
   }
 ]

@@ -183,8 +183,10 @@
       7000
     ],
     "ported": true,
-    "hostile": false,
-    "asserts": []
+    "hostile": true,
+    "asserts": [],
+    "cap": 0.7,
+    "why": "everything but the chart frame waits on Measuring (#51): the grade, counters, proposals, patterns, judges and the learning track are masked (learning-frames) and so is the by-repo chart (iso-spend)"
   },
   {
     "id": "learning-commits",
@@ -200,7 +202,7 @@
       7000
     ],
     "ported": true,
-    "hostile": false,
+    "hostile": true,
     "asserts": []
   },
   {

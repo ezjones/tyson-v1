@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snapFromAPI, boardFromAPI, jobsFromAPI, stepEntry, createLive, reselect, boardTabs, moveTargets, BST } from "./live.js";
+import { snapFromAPI, boardFromAPI, jobsFromAPI, stepEntry, createLive, reselect, boardTabs, moveTargets, BST, brainSets, dayLabel, money } from "./live.js";
 
 // Synthetic shapes only (docs/input-shapes.md and the hub's JSON keys); no network, no real timers.
 
@@ -436,4 +436,104 @@ test("moveTargets: the item's own board's statuses minus its own, in BST order, 
 test("moveTargets: fixture mode (no statuses for the board) offers the prototype's list", () => {
   assert.deepEqual(moveTargets(undefined, undefined, "Ready"), ["In progress", "Waiting on you", "Backlog", "Parked", "Done"]);
   assert.deepEqual(moveTargets({}, "fx", "Backlog"), ["Ready", "In progress", "Waiting on you", "Parked", "Done"]);
+});
+
+// ---- Task 11: Learning ----
+const D = (day, n) => ({ day, n });
+const C = (day, cost) => ({ day, cost });
+const BR = {
+  commits: { days: 30, repos: [
+    { repo: "zeta", days: [D("2026-11-16", 2), D("2026-11-17", 0), D("2026-11-18", 5)] },
+    { repo: "alpha", days: [D("2026-11-17", 3), D("2026-11-18", 1)] },
+  ] },
+  spend: { days: 7, repos: [
+    { repo: "zeta", days: [C("2026-11-17", 1.5), C("2026-11-18", 2.25)] },
+    { repo: "alpha", days: [C("2026-11-18", 100.5)] },
+  ] },
+};
+
+test("brainSets: commits are 30-day totals by repo, rows in API order, days oldest first", () => {
+  const { commits } = brainSets(BR);
+  assert.equal(commits.name, "Commits");
+  assert.equal(commits.by, "by repo · last 30 days");
+  assert.deepEqual(commits.rows.map((r) => r[0]), ["zeta", "alpha"], "API order, not sorted");
+  assert.ok(commits.rows.every((r) => /^#[0-9a-f]{6}$/i.test(r[1])), "palette colours");
+  assert.notEqual(commits.rows[0][1], commits.rows[1][1]);
+  assert.deepEqual(commits.days, ["2026-11-16", "2026-11-17", "2026-11-18"]);
+  assert.deepEqual(commits.series, [[2, 0, 5], [0, 3, 1]], "a repo with no entry for a day counts 0");
+  assert.equal(commits.total, 11);
+  assert.equal(commits.totalText, "11");
+  assert.equal(commits.sub, "2 repos · all branches");
+  assert.equal(commits.unit, "");
+});
+
+test("brainSets: spend is the 7-day total by repo with a $ unit", () => {
+  const { spend } = brainSets(BR);
+  assert.equal(spend.name, "Spend");
+  assert.equal(spend.by, "by repo · last 7 days");
+  assert.deepEqual(spend.rows.map((r) => r[0]), ["zeta", "alpha"]);
+  assert.deepEqual(spend.days, ["2026-11-17", "2026-11-18"]);
+  assert.deepEqual(spend.series, [[1.5, 2.25], [0, 100.5]]);
+  assert.equal(spend.total, 104.25);
+  assert.equal(spend.totalText, "$104");
+  assert.equal(spend.unit, "$");
+});
+
+test("brainSets: the API's days field is the window (the last N days of the union)", () => {
+  const b = { commits: { days: 2, repos: [{ repo: "r", days: [D("2026-11-16", 9), D("2026-11-17", 1), D("2026-11-18", 2)] }] }, spend: { days: 7, repos: [] } };
+  const { commits } = brainSets(b);
+  assert.deepEqual(commits.days, ["2026-11-17", "2026-11-18"]);
+  assert.deepEqual(commits.series, [[1, 2]]);
+  assert.equal(commits.total, 3);
+  assert.equal(commits.by, "by repo · last 2 days");
+});
+
+test("brainSets: the scale rounds the biggest column up to a tidy max with ticks below it", () => {
+  const b = { commits: { days: 29, repos: [{ repo: "r", days: [D("2026-10-20", 254), D("2026-10-21", 3)] }] }, spend: { days: 7, repos: [] } };
+  const { commits } = brainSets(b);
+  assert.equal(commits.max, 260);
+  assert.deepEqual(commits.ticks, [100, 200]);
+});
+
+test("brainSets: problems is an empty frame with the exact words", () => {
+  const { problems } = brainSets(BR);
+  assert.equal(problems.name, "Problems");
+  assert.deepEqual(problems.rows, []);
+  assert.deepEqual(problems.series, []);
+  assert.deepEqual(problems.days, []);
+  assert.equal(problems.totalText, "—");
+  assert.equal(problems.empty, "Problems comes with Measuring (#51).");
+});
+
+test("brainSets: zero days, no repos, null or junk give $0 / 0, empty rows, a usable scale and no NaN", () => {
+  for (const b of [null, undefined, {}, { commits: null, spend: 3 }, { commits: { days: 30, repos: [] }, spend: { days: 7, repos: [] } }, { commits: { days: "x", repos: "no" }, spend: { repos: [null, 4, { repo: 1, days: "z" }] } }]) {
+    const s = brainSets(b);
+    assert.equal(s.spend.totalText, "$0");
+    assert.equal(s.commits.totalText, "0");
+    assert.equal(s.spend.total, 0);
+    assert.equal(s.commits.total, 0);
+    assert.deepEqual(s.commits.days, []);
+    assert.deepEqual(s.commits.ticks, []);
+    assert.ok(s.commits.max > 0 && s.spend.max > 0);
+    assert.doesNotMatch(JSON.stringify(s), /NaN|null|undefined|Infinity/);
+  }
+});
+
+test("brainSets: bad numbers count 0 and bad days are skipped; repo names stay text for the renderer to escape", () => {
+  const b = { commits: { days: 30, repos: [{ repo: '<img src=x onerror="1">', days: [D("2026-11-18", "7"), D("2026-11-19", NaN), D("junk", 5), D("2026-11-20", -4), D("2026-11-21", 2)] }] }, spend: {} };
+  const { commits } = brainSets(b);
+  assert.equal(commits.rows[0][0], '<img src=x onerror="1">');
+  assert.deepEqual(commits.days, ["2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21"]);
+  assert.deepEqual(commits.series, [[0, 0, 0, 2]]);
+  assert.equal(commits.total, 2);
+});
+
+test("money and dayLabel: plain, locale-free formats", () => {
+  assert.equal(money(0), "$0");
+  assert.equal(money(50), "$50");
+  assert.equal(money(12.5), "$12.50");
+  assert.equal(money(1234.4), "$1,234");
+  assert.equal(dayLabel("2026-10-20"), "Oct 20");
+  assert.equal(dayLabel("2026-11-05"), "Nov 5");
+  assert.equal(dayLabel("junk"), "");
 });

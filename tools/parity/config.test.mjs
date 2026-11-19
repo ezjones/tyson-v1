@@ -129,3 +129,36 @@ test("Task 10: the triage-tab mask covers the Triage tab on work and work-item, 
   assert.match(m.why, /Triage/);
   assert.equal(m.leg, undefined, "applies on fixture and live");
 });
+
+test("Task 11: learning and learning-commits are hostile and ported; learning has the 0.7 cap with why", () => {
+  const by = Object.fromEntries(screens.map((x) => [x.id, x]));
+  for (const id of ["learning", "learning-commits"]) {
+    assert.equal(by[id].hostile, true, id + " hostile");
+    assert.equal(by[id].ported, true, id + " ported");
+  }
+  assert.equal(by.learning.cap, 0.7);
+  assert.match(by.learning.why, /#51/);
+  assert.equal(by["learning-commits"].cap, undefined, "learning-commits keeps the default cap");
+});
+
+test("Task 11: learning-frames masks the frames that wait on #51 on both Learning screens", () => {
+  const m = masks.find((x) => x.id === "learning-frames");
+  assert.ok(m, "mask learning-frames");
+  assert.equal(m.sel, ".grade, .ctr, .bcols, .lrn, .lhead + .lnote");
+  assert.deepEqual([...m.screens].sort(), ["learning", "learning-commits"]);
+  assert.equal(String(m.task), "11");
+  assert.match(m.why, /#51/);
+  assert.equal(m.leg, undefined, "applies on fixture and live");
+});
+
+test("Task 11: iso-spend masks the chart on learning only (by repo vs the prototype's by role); commits has no chart mask", () => {
+  const m = masks.find((x) => x.id === "iso-spend");
+  assert.ok(m, "mask iso-spend");
+  assert.equal(m.sel, "#isof");
+  assert.deepEqual(m.screens, ["learning"]);
+  assert.equal(String(m.task), "11");
+  assert.match(m.why, /by repo/);
+  assert.match(m.why, /by role/);
+  assert.equal(m.leg, undefined);
+  for (const x of masks) if (x.screens.includes("learning-commits")) assert.doesNotMatch(x.sel, /iso/, x.id + " must not mask the commits chart");
+});

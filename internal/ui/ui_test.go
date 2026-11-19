@@ -362,6 +362,9 @@ func TestUINoPrototypeFakes(t *testing.T) {
 		"function rigScene",                                                                 // Task 9: the unused rotating-cube scene (towersScene draws #rig)
 		"No board snapshot in this build", "On the real board this writes the Status field", // Task 10: the fake move toast and the old empty text
 		"New issues nobody has sorted", "x.l=['sorted']", // Task 10: the derived Triage list and the label the fake move invented
+		"$2,429", "1,464", "B+", "38 of 142", "A fast week with costly reviews", // Task 11: the sample grade and counters
+		"const PROPS", "const LEARN", "REP_DAYS", "REP_ROLES", "const PRB", "const COMMITS", "LOG0", "LOGQ", // Task 11: the sample proposals, track, role split and day arrays
+		"function typeInto", "function learnModal", "function propModal", "Two of shimmer", "Opus · reads events", // Task 11: typed thinking, the fake modals and the pass line
 	}
 	appFiles(t, func(rel string, b []byte) {
 		if strings.HasSuffix(rel, ".test.mjs") || strings.HasPrefix(rel, "vendor/") {
