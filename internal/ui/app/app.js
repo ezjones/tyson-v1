@@ -2,7 +2,7 @@ import * as THREE from "./vendor/three/three.module.min.js";
 import { newRenderer, track, disposeIn } from "./gl.js";
 import { reselect, needsGroups, stepMark, emptyDetail, emptyBuild, logRows, boardTabs, moveTargets, brainSets, dayLabel, money } from "./live.js";
 import { parse, selectionFor, hashFor } from "./router.js";
-import { html, mount, mountAppend, attrURL, Tpl } from "./html.js";
+import { html, mount, mountAppend, attrURL } from "./html.js";
 import { runnerState, postRunner, moveItem } from "./actions.js";
 
 export const STORAGE_KEY = "tysonos10";
@@ -46,7 +46,6 @@ export function settingsBody(pref){
 export function start(data, live) {
 const SNAP = data.SNAP, BOARD = data.BOARD, STEPS = data.STEPS, JOBS = data.JOBS, NEEDS = data.NEEDS;
 const $=s=>document.querySelector(s);
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const HAS3=typeof THREE!=='undefined';
 const SK=new WeakMap(),CAMS={}; /* SK: the input key a 3D canvas was built from; CAMS: the world's camera, kept across rebuilds */
@@ -89,7 +88,7 @@ const shortWf=w=>(w||'').replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g,'$1');
 const shortModel=m=>(m||'').replace('claude-','').replace(/-\d.*$/,'');
 const words=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight'][n]||String(n);
 /* the load-time constants of the prototype, recomputed by derive() at start and on each redraw */
-let NEED=0,OLD=0,RUN=[],IDLE=[],LAND=[],STOP=[],BALL=[],ORG={},LANES=[],BD=[],BRIEF_HTML='',BRIEF='',NAV=[];
+let NEED=0,OLD=0,RUN=[],IDLE=[],LAND=[],STOP=[],BALL=[],ORG={},LANES=[],BD=[],NAV=[];
 let SEL=0,BSEL=0,STEPSEL=null,ISEL=-1;
 /* selection is kept by id so a reorder or a refetch keeps what was picked: loop id, run id, board+"/"+item id */
 let SELID=null,BSELID=null,ISELID=null;
@@ -226,7 +225,7 @@ R.issues=()=>{
  <div class="bfil"><input id="bq" placeholder="Search titles" value="${BF.q}" aria-label="Search issues"><span class="segc">${['all',...repos.slice(0,9)].map(r=>html`<button class="${r===BF.repo?'on':''}" data-brepo="${r}">${r}</button>`)}</span></div>
  <div class="ilist">${ilist(L)}</div>`};
 /* an issue body: lines starting # are headings, `code` is code, the rest is text */
-const inlineCode=t=>t.split(/`([^`]+)`/).map((p,i)=>i%2?html`<code>${p}</code>`:p);
+const inlineCode=t=>t.split(new RegExp("\\x60([^\\x60]+)\\x60")).map((p,i)=>i%2?html`<code>${p}</code>`:p);
 const ibody=b=>String(b||'').split('\n').map((ln,i)=>{const h=/^#+ (.*)$/.exec(ln);return html`${i?'\n':''}${h?html`<b class="bh">${inlineCode(h[1])}</b>`:inlineCode(ln)}`});
 const MERR={}; /* a refused move: the error, in place, for the item it was about (by id) */
 R.issue=()=>{const x=BD[ISEL];if(!x)return html`<p class="lnote">Pick an issue on the left.</p>`;const st=stOf(x),c=bClr(st);
@@ -381,8 +380,6 @@ function derive(){
  ORG={};BALL.forEach(b=>{ORG[b.repo]=b.org});Object.values(S.details).forEach(d=>{const m=d.issue&&d.issue.url&&d.issue.url.match(/github\.com\/([^/]+)\/([^/]+)\//);if(m)ORG[m[2]]=m[1]});
  LANES=[...RUN,...IDLE].map(l=>({n:l.repo,s:scopeOf(l),hex:parseInt(colorOf(l).slice(1),16),idle:l.state!=='running'}));
  BD=(typeof BOARD!=='undefined'?BOARD.items:[]);
- BRIEF_HTML=`<b>${words(RUN.length)} loops</b> are running: ${RUN.map(l=>`${l.repo} ${scopeOf(l)}, with the <b>${roleOf(l)}</b> on ${l.item}`).join('; and ')}. ${IDLE.map(l=>`${l.repo} ${scopeOf(l)} is idle, waiting on you for <b>${l.item}</b>. `).join('')}<b>${words(LAND.length)} branches</b> are ready to land. ${(S.builds.active||[]).length?`${S.builds.active[0].runner} is busy with ${S.builds.active[0].repo}'s ${shortWf(S.builds.active[0].workflow)}. `:''}${(()=>{const f=(S.builds.history||[]).find(b=>b.state==='failed');return f?`The last red build was ${f.repo}'s ${shortWf(f.workflow).split(' ')[0]} gate, ${ago(f.updated)} ago.`:''})()}`;
- BRIEF=BRIEF_HTML.replace(/<[^>]+>/g,'');
  /* selection by id: the index follows the id; a vanished id falls back to the prototype's first pick */
  const was=SELID;
  SEL=reselect(S.loops.map(l=>l.id),SELID,Math.max(0,S.loops.findIndex(l=>l.state==='running')));
@@ -458,10 +455,10 @@ function tile(){
 function liveBar(){const el=$('#live');if(!el)return;
  const said=l=>{const f=((S.details[l.id]||{}).feed||[]).filter(x=>x[2]==='say');return f.length?f[f.length-1][3]:((l.stage&&l.stage.doing)||'')};
  const lp=RUN.map(l=>{const d=S.details[l.id]||{},ag=(d.agents||[]).filter(a=>a.state==='working'||a.state==='waiting');
-  return `<button class="lv" data-loop="${S.loops.indexOf(l)}" style="--c:${colorOf(l)}" title="Open this loop"><span class="l1"><span class="dot"></span><b>${esc(l.repo)}</b>${l.item?`<span class="is">${esc(l.item.replace(/^[\w.-]+#/,'#'))}</span>`:''}<span class="tm">step ${l.step} · ${ago(l.since||S.at)}</span><span class="ags">${ag.map(a=>`<i title="${esc(a.who)} · ${esc(a.state)}" class="${a.state}" style="--r:${ROLEC[a.who]||'#8a8d93'}"></i>`).join('')}</span></span><span class="l2">${esc(said(l))}</span></button>`}).join('');
+  return html`<button class="lv" data-loop="${S.loops.indexOf(l)}" style="--c:${colorOf(l)}" title="Open this loop"><span class="l1"><span class="dot"></span><b>${l.repo}</b>${l.item?html`<span class="is">${l.item.replace(/^[\w.-]+#/,'#')}</span>`:''}<span class="tm">step ${l.step} · ${ago(l.since||S.at)}</span><span class="ags">${ag.map(a=>html`<i title="${a.who} · ${a.state}" class="${a.state}" style="--r:${ROLEC[a.who]||'#8a8d93'}"></i>`)}</span></span><span class="l2">${said(l)}</span></button>`});
  const bp=(S.builds.active||[]).map(b=>{const past=(S.builds.history||[]).filter(h=>h.repo===b.repo&&h.workflow===b.workflow&&h.state!=='running'),typ=past.length?past.reduce((a,h)=>a+(h.updated-h.started),0)/past.length:20*60000,el2=S.at-b.started,pc=Math.min(97,Math.round(el2/typ*100));
-  return `<button class="lv bd" data-build="${BALL.indexOf(b)}" style="--c:${BC.running}" title="Open this build"><span class="l1"><span class="dot"></span><b>${esc(b.repo)}</b><span class="wh">${esc(shortWf(b.workflow))}</span><span class="tm">${esc(b.runner||'')} · ${dur(b.started,S.at)}</span></span><span class="l2"><span class="pb"><i style="width:${pc}%"></i></span><span class="tm">${pc}% of a usual ${dur(0,typ)}</span></span></button>`}).join('');
- el.innerHTML=`${lp||'<span class="tm">no loop running</span>'}${bp?`<span class="sep"></span>${bp}`:''}`}
+  return html`<button class="lv bd" data-build="${BALL.indexOf(b)}" style="--c:${BC.running}" title="Open this build"><span class="l1"><span class="dot"></span><b>${b.repo}</b><span class="wh">${shortWf(b.workflow)}</span><span class="tm">${b.runner||''} · ${dur(b.started,S.at)}</span></span><span class="l2"><span class="pb"><i style="width:${pc}%"></i></span><span class="tm">${pc}% of a usual ${dur(0,typ)}</span></span></button>`});
+ mount(el,html`${lp.length?lp:html`<span class="tm">no loop running</span>`}${bp.length?html`<span class="sep"></span>${bp}`:''}`)}
 function bar(){
  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.mode===state.mode));
  document.querySelectorAll('#lay button').forEach(b=>b.classList.toggle('on',b.dataset.lay===state.layout));
@@ -508,7 +505,7 @@ addEventListener('resize',()=>{if(state.mode==='tile')tile()});
 /* ── modal + toasts ── */
 let lastEl=null;
 function modal(m){const md=$('#modal');mount(md,html`<span class="cd a"></span><span class="cd b"></span><span class="cd c"></span><span class="cd d"></span><div class="tb" style="cursor:default"><span class="nm">${m.title}</span>${m.ex?html`<span class="pill">${m.ex}</span>`:''}<span class="ctl"><button data-mclose="1" aria-label="Close">×</button></span></div><div class="mb"></div>`);
- if(m.body instanceof Tpl)mount(md.querySelector('.mb'),m.body);else md.querySelector('.mb').innerHTML=m.body;
+ mount(md.querySelector('.mb'),m.body);
  $('#scrim').classList.add('on');md._src=lastEl;
  reveal(md,lastEl,m.title);md.querySelector('[data-mclose]').focus()}
 function mclose(){const md=$('#modal');if(!$('#scrim').classList.contains('on'))return;if(CONFIRM){const c=CONFIRM;CONFIRM=null;c(false)}const a=md.getBoundingClientRect(),src=md._src;$('#scrim').classList.remove('on');if(src&&src.isConnected)morph(a,src.getBoundingClientRect(),{dur:360})}
@@ -546,7 +543,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.close)close(t.dataset.close);
  else if(t.dataset.min)close(t.dataset.min);
  else if(t.dataset.q){const [gr,i]=t.dataset.q.split('|');needModal(gr,+i)}
- else if(t.dataset.lane){const l=LANES[+t.dataset.lane];if(l.task)open('task');else modal({title:l.n,ex:l.s,body:`<h2>${l.n} · ${l.s}</h2><dl class="kv"><dt>state</dt><dd>${l.lbl||'stopped'}</dd><dt>this run</dt><dd>${l.cost} · ${l.sub}</dd></dl><div class="acts"><button class="btn solid">Attach</button><button class="btn">Stop after this step</button><button class="btn ghost" data-mclose="1">Close</button></div>`})}
+ else if(t.dataset.lane){const l=LANES[+t.dataset.lane];if(l.task)open('task');else modal({title:l.n,ex:l.s,body:html`<h2>${l.n} · ${l.s}</h2><dl class="kv"><dt>state</dt><dd>${l.lbl||'stopped'}</dd><dt>this run</dt><dd>${l.cost} · ${l.sub}</dd></dl><div class="acts"><button class="btn solid">Attach</button><button class="btn">Stop after this step</button><button class="btn ghost" data-mclose="1">Close</button></div>`})}
  else if(t.dataset.loop!==undefined)selectLoop(+t.dataset.loop,t);
  else if(t.dataset.build!==undefined)selectBuild(+t.dataset.build,t);
  else if(t.dataset.bcard!==undefined){const i=+t.dataset.bcard;BSEL=i;BSELID=BALL[i]?String(BALL[i].id):null;switchWs(3,()=>selectBuild(i))}
@@ -812,8 +809,8 @@ function redraw(kinds){
   if(e.style.display==='none')STALE.add(k);else paneRefresh(k,e)});
  const nk=JSON.stringify(NAV)+uplinkLink(live?live.status:'live')+uplinkRunners(S.builds.runners);if(nk!==navKey){navKey=nk;dock()}}
 if(live)setInterval(()=>redraw(null),60000);
-/* a pane body: a template is mounted, a string (panes not yet ported) is set */
-function put(el,v){if(v instanceof Tpl)mount(el,v);else el.innerHTML=v}
+/* a pane body is always a template */
+function put(el,v){mount(el,v)}
 function rerender(k){const e=document.getElementById('w-'+k);if(!e)return null;const wb=e.querySelector('.wb');disposeIn(wb);put(wb,R[k]());return e}
 function retitle(e,k){e.querySelector('.tb .nm').textContent=titleOf(k);e.setAttribute('aria-label',titleOf(k))}
 function curSel(){
