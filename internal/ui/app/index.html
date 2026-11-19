@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -6,19 +6,20 @@
 <title>TYSON//OS</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/css/base.css">
-<link rel="stylesheet" href="/static/css/shell.css">
-<link rel="stylesheet" href="/static/css/wm.css">
-<link rel="stylesheet" href="/static/css/loops.css">
-<link rel="stylesheet" href="/static/css/detail.css">
-<link rel="stylesheet" href="/static/css/home.css">
-<link rel="stylesheet" href="/static/css/brain.css">
-<link rel="stylesheet" href="/static/css/palettes.css">
-<link rel="stylesheet" href="/static/css/motion.css">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/main.js"></script>
 </head>
 <body>
-<div id="crt"></div>
-<div id="app">TYSON//OS</div>
-<script type="module" src="/static/main.js"></script>
+<div id="crt" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bloom" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="2.4" result="b"/><feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 .75 0" result="g"/><feBlend in="SourceGraphic" in2="g" mode="screen"/></filter></svg>
+<div id="intro"><div class="ic"><span id="mark-big"></span><div><h1>TYSON</h1><span class="sub">ONLINE</span></div></div></div>
+<header id="bar">
+  <button class="brand" data-home="1" aria-label="Go home"><span id="mark"></span>TYSON</button>
+  <nav id="pnav" aria-label="Pages"><button data-ws="1">Home</button><button data-ws="2">Work</button><button data-ws="3">Loops</button><button data-ws="4">Builds</button><button data-ws="5">Learning</button><button data-act="settings">Settings</button></nav>
+</header>
+<nav id="dock" aria-label="Sections"></nav>
+<main id="desk"></main>
+<div id="scrim"><div class="modal" role="dialog" aria-modal="true" id="modal"></div></div>
+<div id="toasts"></div>
 </body>
 </html>

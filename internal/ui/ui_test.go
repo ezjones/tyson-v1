@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -34,11 +35,13 @@ func appFiles(t *testing.T, fn func(rel string, data []byte)) {
 	}
 }
 
-func TestUINoInnerHTMLOutsideHelper(t *testing.T) {
-	bad := []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"}
+// budget counts markup-rule violations; every file must have zero.
+type budget struct{ sinks, untagged, quoted, esc, href int }
+
+func TestUIMarkupThroughHelper(t *testing.T) {
 	seenHelper := false
 	appFiles(t, func(rel string, b []byte) {
-		if !strings.HasSuffix(rel, ".js") && !strings.HasSuffix(rel, ".mjs") && !strings.HasSuffix(rel, ".html") {
+		if !strings.HasSuffix(rel, ".js") && !strings.HasSuffix(rel, ".mjs") {
 			return
 		}
 		if strings.HasPrefix(rel, "vendor/") || strings.HasSuffix(rel, ".test.mjs") {
@@ -48,14 +51,42 @@ func TestUINoInnerHTMLOutsideHelper(t *testing.T) {
 			seenHelper = true
 			return
 		}
-		for _, w := range bad {
-			if strings.Contains(string(b), w) {
-				t.Errorf("%s contains %q; only html.js may", rel, w)
-			}
+		got := scanMarkup(string(b))
+		if want := (budget{}); got != want {
+			t.Errorf("%s markup violations %+v, budget %+v (sinks, untagged, quoted, esc, href)", rel, got, want)
 		}
 	})
 	if !seenHelper {
 		t.Error("app/html.js is missing")
+	}
+}
+
+func TestScanMarkup(t *testing.T) {
+	cases := []struct {
+		name, src string
+		want      budget
+	}{
+		{"innerHTML", "x.innerHTML=1", budget{sinks: 1}},
+		{"untagged template", "const a = `<b>${x}</b>`", budget{untagged: 1}},
+		{"tagged template", "const a = html`<b>${x}</b>`", budget{}},
+		{"quoted markup", "const a = '<i>'", budget{quoted: 1}},
+		{"plain template", "const a = `a < b ${x}`", budget{}},
+		{"untagged href", "const a = html`<a href=\"${u}\">x</a>`", budget{href: 1}},
+		{"attrURL href", "const a = html`<a href=\"${attrURL(u)}\">x</a>`", budget{}},
+		{"esc call", "const a = esc(x); const b = this.esc(y); const c = desc(z)", budget{esc: 1}},
+		{"nested tagged in untagged host", "const a = `${xs.map(x => html`<i>${x}</i>`)}`", budget{}},
+		{"comment ignored", "// x.innerHTML = '<b>'\n/* eval( */", budget{}},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "f.js")
+		if err := os.WriteFile(p, []byte(c.src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(p)
+		if got := scanMarkup(string(b)); got != c.want {
+			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
+		}
 	}
 }
 
@@ -70,7 +101,7 @@ func TestUINoOutsideURLs(t *testing.T) {
 		if strings.HasPrefix(rel, "vendor/") && strings.HasPrefix(base, "LICENSE") {
 			return
 		}
-		if strings.HasPrefix(rel, "fonts/") && base == "OFL.txt" {
+		if strings.HasPrefix(rel, "fonts/") && (base == "OFL.txt" || base == "LICENSE.txt") {
 			return // license text
 		}
 		if strings.HasPrefix(rel, "vendor/") && strings.HasSuffix(rel, ".js") {
@@ -200,12 +231,92 @@ func TestUIFontsCSSResolves(t *testing.T) {
 		dirs[filepath.Dir(m[1])] = true
 	}
 	for d := range dirs {
-		if _, err := os.Stat(filepath.Join("app/fonts", d, "OFL.txt")); err != nil {
-			t.Errorf("%s: %v", d, err)
+		_, e1 := os.Stat(filepath.Join("app/fonts", d, "OFL.txt"))
+		_, e2 := os.Stat(filepath.Join("app/fonts", d, "LICENSE.txt"))
+		if e1 != nil && e2 != nil {
+			t.Errorf("%s: no OFL.txt or LICENSE.txt", d)
 		}
 	}
 	if !strings.Contains(string(css), "font-display: swap") {
 		t.Error("fonts.css lacks font-display: swap")
+	}
+}
+
+// TestUIFontsVendored: the faces the settings offer (Task 12) are all vendored, weight by weight, latin woff2.
+func TestUIFontsVendored(t *testing.T) {
+	css, err := os.ReadFile("app/fonts/fonts.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"Michroma":  {"400"},
+		"Tektur":    {"400", "600"},
+		"Syncopate": {"400", "700"},
+		"Iosevka":   {"200", "300", "400", "600"},
+	}
+	for fam, ws := range want {
+		for _, w := range ws {
+			re := regexp.MustCompile(`font-family:\s*"` + fam + `";[^}]*font-weight:\s*` + w + `;[^}]*url\("([^"]+\.woff2)"\)`)
+			m := re.FindStringSubmatch(string(css))
+			if m == nil {
+				t.Errorf("fonts.css has no @font-face for %s %s", fam, w)
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join("app/fonts", m[1]))
+			if err != nil || len(b) < 1000 || string(b[:4]) != "wOF2" {
+				t.Errorf("%s %s: %s is not a woff2 file (%v)", fam, w, m[1], err)
+			}
+		}
+	}
+	js, err := os.ReadFile("app/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`function loadFont\(spec\)\{[^}]*\}`).Match(js) || strings.Contains(string(js), "createElement('link')") {
+		t.Error("loadFont must stay a no-op and no stylesheet link is created")
+	}
+}
+
+// TestUIPhoneNav: the text nav in #bar (Task 12): present in the markup, hidden above 860 px, shown at or below.
+func TestUIPhoneNav(t *testing.T) {
+	idx, err := os.ReadFile("app/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)<header id="bar">(.*?)</header>`).FindStringSubmatch(string(idx))
+	if m == nil {
+		t.Fatal("no header#bar")
+	}
+	nav := regexp.MustCompile(`(?s)<nav id="pnav"[^>]*>(.*?)</nav>`).FindStringSubmatch(m[1])
+	if nav == nil {
+		t.Fatal("no nav#pnav inside #bar")
+	}
+	btn := regexp.MustCompile(`<button ([^>]*)>([^<]*)</button>`).FindAllStringSubmatch(nav[1], -1)
+	var labels []string
+	for _, b := range btn {
+		labels = append(labels, b[2])
+	}
+	if strings.Join(labels, ",") != "Home,Work,Loops,Builds,Learning,Settings" {
+		t.Errorf("pnav entries %v", labels)
+	}
+	for i, b := range btn {
+		hook := fmt.Sprintf(`data-ws="%d"`, i+1)
+		if i == 5 {
+			hook = `data-act="settings"`
+		}
+		if !strings.Contains(b[1], hook) {
+			t.Errorf("pnav %s lacks %s", labels[i], hook)
+		}
+	}
+	css, err := os.ReadFile("app/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`#pnav\{[^}]*display:none`).Match(css) {
+		t.Error("#pnav must be display:none by default")
+	}
+	if !regexp.MustCompile(`@media \(max-width:860px\)\{[^@]*#pnav\{[^}]*display:flex`).Match(css) {
+		t.Error("#pnav must be display:flex at max-width:860px")
 	}
 }
 
@@ -295,4 +406,79 @@ func TestUIStaticDirectoriesAre404(t *testing.T) {
 			t.Errorf("%s = %d, want 404", p, w.Code)
 		}
 	}
+}
+
+// TestUIFixtureNotServed: the prototype's data files never ship with the page;
+// fixture data reaches it only through an injected init script in the parity run.
+func TestUIFixtureNotServed(t *testing.T) {
+	h := Handler()
+	for _, p := range []string{"/fixture/data.js", "/static/data.js", "/static/board.js", "/static/steps.js", "/static/jobs.js"} {
+		if w := get(h, p); w.Code != 404 {
+			t.Errorf("%s = %d, want 404", p, w.Code)
+		}
+	}
+	appFiles(t, func(rel string, b []byte) {
+		switch filepath.Base(rel) {
+		case "data.js", "board.js", "steps.js", "jobs.js":
+			t.Errorf("app/%s must not exist", rel)
+		}
+	})
+}
+
+// TestUINoPrototypeFakes: the prototype's literal fakes (#50 §8) are gone from the page's own files.
+// Each area task appends the strings it removed. (docs/design holds the prototype and is not under app/.)
+func TestUINoPrototypeFakes(t *testing.T) {
+	fakes := []string{
+		"13 NEED YOU", "13 need you", "ask me anything", "runner2 · 1 runner on", "10*3600", "breakerToast",
+		"Ruling: a ‘not a card’", "ERR 845", "twemoji", "Q.decide",
+		"||'acme'",                        // Task 8: issueUrl guessed the org of a repo it could not find
+		"r.switch?'on':'off'", "on:x.switch", // Task 9: the runner pill read the switch flag, not runnerState
+		"function rigScene",                                                                 // Task 9: the unused rotating-cube scene (towersScene draws #rig)
+		"No board snapshot in this build", "On the real board this writes the Status field", // Task 10: the fake move toast and the old empty text
+		"New issues nobody has sorted", "x.l=['sorted']", // Task 10: the derived Triage list and the label the fake move invented
+		"$2,429", "1,464", `gl">B+<`, "38 of 142", "A fast week with costly reviews", // Task 11: the sample grade and counters
+		"const PROPS", "const LEARN", "REP_DAYS", "REP_ROLES", "const PRB", "const COMMITS", "LOG0", "LOGQ", // Task 11: the sample proposals, track, role split and day arrays
+		"function typeInto", "function learnModal", "function propModal", "Two of shimmer", "Opus · reads events", // Task 11: typed thinking, the fake modals and the pass line
+		"function addCss", "wght@", "Share+Tech+Mono", "'@iosevka'", "fall back until Task 12", // Task 12: the Google Fonts specs and the stylesheet loader
+		"landings held",                                                          // review 1: no breaker exists, the world readout says gate red N of M
+		"function chatAnswer", "function voice", "breakerToastOld", "BRIEF_HTML", // Task 13: dead prototype code
+	}
+	appFiles(t, func(rel string, b []byte) {
+		if strings.HasSuffix(rel, ".test.mjs") || strings.HasPrefix(rel, "vendor/") {
+			return
+		}
+		for _, f := range fakes {
+			if strings.Contains(string(b), f) {
+				t.Errorf("app/%s still contains the prototype fake %q", rel, f)
+			}
+		}
+	})
+}
+
+// TestUIRoutesThroughRouter: app.js reads routes through router.js, writes the hash with
+// history.replaceState (a pane switch is not a history entry), and the old route names are gone.
+func TestUIRoutesThroughRouter(t *testing.T) {
+	appFiles(t, func(rel string, b []byte) {
+		src := string(b)
+		switch rel {
+		case "app.js":
+			if !strings.Contains(src, "history.replaceState") {
+				t.Error("app.js never calls history.replaceState: a pane switch must update the hash")
+			}
+			if !strings.Contains(src, "selectionFor") && !strings.Contains(src, "deepLink") {
+				t.Error("app.js does not select by route through router.js")
+			}
+			for _, bad := range []string{"'#/backlog", "'#/brain", "\"#/backlog", "\"#/brain", "r.name==='backlog'", "r.name==='brain'"} {
+				if strings.Contains(src, bad) {
+					t.Errorf("app.js still names the old route %s", bad)
+				}
+			}
+		case "router.js":
+			for _, want := range []string{"\"work\"", "\"learning\"", "backlog", "flow", "brain"} {
+				if !strings.Contains(src, want) {
+					t.Errorf("router.js lacks %s", want)
+				}
+			}
+		}
+	})
 }

@@ -1,0 +1,278 @@
+[
+  {
+    "id": "clock",
+    "sel": "#fc",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "log",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings",
+      "deeplink"
+    ],
+    "why": "Fleet clock: the prototype counts from 10:19:00, the page shows local time",
+    "task": 6
+  },
+  {
+    "id": "intro-sub",
+    "sel": "#intro .sub",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "log",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings",
+      "deeplink"
+    ],
+    "why": "Intro line: the prototype's literal counts vs the real counts (ONLINE before the first load). On the 390 px frame at 3000 ms the intro is still fading out, so the line is still visible then",
+    "task": 6,
+    "times": [
+      1000,
+      3000
+    ]
+  },
+  {
+    "id": "toasts",
+    "sel": "#toasts",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "log",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings",
+      "deeplink"
+    ],
+    "why": "The prototype pops a breaker toast after the intro; no breaker exists, so none is shown. The mask includes the toast's drop shadow (pad 32 px of its 0 20px 60px black shadow), which darkens what lies under it",
+    "pad": 32,
+    "task": 6
+  },
+  {
+    "id": "sidebar-order",
+    "sel": "#dock .nv",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "log",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings",
+      "deeplink"
+    ],
+    "why": "Declared deviation (the user, 2026-11-18): sidebar is Home, Work, Loops, Builds, Learning with Work = Backlog and Learning = Brain",
+    "task": 6,
+    "viewports": [
+      1440
+    ]
+  },
+  {
+    "id": "title-work",
+    "sel": "#w-issues .tb",
+    "screens": [
+      "work",
+      "work-item"
+    ],
+    "why": "Declared deviation: the Backlog window is titled Work",
+    "task": 6
+  },
+  {
+    "id": "title-learning",
+    "sel": "#w-brain .tb",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "why": "Declared deviation: the Brain window is titled Learning",
+    "task": 6
+  },
+  {
+    "id": "agentcard",
+    "sel": ".agentcard .ac2, .uplink",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "log",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings",
+      "deeplink"
+    ],
+    "why": "Honest data: agent card says chat comes with #51; uplink shows the real stream state and runners",
+    "task": 6
+  },
+  {
+    "id": "needs",
+    "sel": "#w-brief .now > :is(.h, .alrt, .q, .qmore, .lnote), #w-brief #needsw > :is(.h, .alrt, .q, .qmore, .lnote)",
+    "screens": [
+      "home",
+      "settings"
+    ],
+    "why": "Needs-you groups: the fixture has no /api/needs issues and the prototype's groups are samples; the breaker card is the empty one. cropBelow: a window shot ends where this section starts, because the section's height differs (sample groups vs the real empty frame) and nothing lies under it; everything it hides is already masked. The page wraps the section in a display:contents #needsw, so its children are matched there as well",
+    "task": 7,
+    "cropBelow": true
+  },
+  {
+    "id": "brief-reveal",
+    "sel": "#w-brief",
+    "screens": [
+      "home"
+    ],
+    "viewports": [
+      390
+    ],
+    "times": [
+      3000
+    ],
+    "why": "At 390 px and 3000 ms the brief window is still opening: its entrance animation clips inset(50% 0 50% 0) to inset(0), a percentage of the window's own height, and the window is far taller in the prototype (13 sample Needs groups, masked) than on the page, so the visible slice of the world feed differs while the same animation runs on both. Later frames match without it",
+    "task": 7
+  },
+  {
+    "id": "log",
+    "sel": "#w-loops .wb",
+    "screens": [
+      "log"
+    ],
+    "why": "The whole Log view: the prototype has no log screen, so its Loops window (same place on both pages) is covered on both sides",
+    "task": 8
+  },
+  {
+    "id": "runner-pill",
+    "sel": ".rn2 .pill",
+    "screens": [
+      "builds",
+      "build-other"
+    ],
+    "why": "The runner pill: the prototype draws on/off from the switch flag (the bug the port fixes); the page draws runnerState (on, off, draining, error) as a button when the runner is switchable, so the box differs on purpose; build-other shows the same Builds window at 1440, so its pill is covered too (the live leg draws runnerState from the stub runners, 0.387 block without the mask)",
+    "task": 9
+  },
+  {
+    "id": "triage-tab",
+    "sel": "[data-bst=\"Triage\"]",
+    "screens": [
+      "work",
+      "work-item"
+    ],
+    "why": "The Triage tab: the prototype derives a list (open, on the Backlog, no label); the port keeps the tab empty (count \u2014) until Pipeline (#52) brings real triage",
+    "task": 10
+  },
+  {
+    "id": "learning-frames",
+    "sel": ".grade, .ctr, .bcols, .lrn, .lhead + .lnote",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "why": "The frames that wait on Measuring (#51): the prototype draws a grade, eight counters, proposals, patterns, judges and the learning track from samples; the port keeps each frame and says when it comes",
+    "task": 11
+  },
+  {
+    "id": "iso-spend",
+    "sel": "#isof",
+    "screens": [
+      "learning"
+    ],
+    "why": "The Spend chart: the prototype draws sample spend by role; the port draws the last 7 days of real spend by repo (none in the fixture), so the columns, labels and legend differ on purpose",
+    "task": 11
+  },
+  {
+    "id": "learning-text",
+    "sel": "#isoby, .mrail .mt",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "why": "Two small texts the port words on purpose: the chart hint says Learning, not Brain, and each switcher button shows its real 7-day or 30-day total (the prototype's samples)",
+    "task": 11
+  },
+  {
+    "id": "learning-crop",
+    "sel": ".isow + .h",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "viewports": [
+      390
+    ],
+    "cropBelow": true,
+    "why": "At 390 the window shot ends where the From problems to changes section starts: its subtitle is worded for Learning (not Brain) and wraps to a different height, and below it the prototype stacks five sample rows, the port one line saying it comes with Measuring (#51), so the two windows differ in height by design",
+    "task": 11
+  },
+  {
+    "id": "learning-pin-grade",
+    "sel": ".grade",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "viewports": [
+      390
+    ],
+    "pinHeight": 339,
+    "why": "At 390 the sections stack, so the grade block's text height (the prototype's sample paragraph and list vs the port's two short lines) would shift the compared chart and the window shot to different offsets on the two pages. Both pages pin the covered section to the same height (339 px) so what lies under it lines up",
+    "task": 11
+  },
+  {
+    "id": "learning-pin-hint",
+    "sel": "#isoby",
+    "screens": [
+      "learning",
+      "learning-commits"
+    ],
+    "viewports": [
+      390
+    ],
+    "pinHeight": 57,
+    "why": "At 390 the sections stack, so the chart hint's wrapped height (the port's longer Learning wording and by-repo prefix) would shift the compared chart and the window shot to different offsets on the two pages. Both pages pin the covered section to the same height (57 px) so what lies under it lines up",
+    "task": 11
+  },
+  {
+    "id": "phone-nav",
+    "sel": "#pnav",
+    "screens": [
+      "home",
+      "loops",
+      "loop-step",
+      "log",
+      "builds",
+      "build-other",
+      "work",
+      "work-item",
+      "learning",
+      "learning-commits",
+      "settings"
+    ],
+    "viewports": [
+      390
+    ],
+    "why": "the prototype has no phone nav: the page shows a text nav (Home, Work, Loops, Builds, Learning, Settings) in the top bar at 390 px, where the prototype's dock is hidden",
+    "task": 12
+  }
+]

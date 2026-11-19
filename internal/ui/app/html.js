@@ -58,3 +58,12 @@ export function mount(el, tpl) {
   if (!(tpl instanceof Tpl)) throw new Error("mount needs an html`` template");
   el.innerHTML = tpl.s;
 }
+
+const WHERE = ["beforebegin", "afterbegin", "beforeend", "afterend"];
+
+/** mountAppend(el, tpl, where): the only insertAdjacentHTML in the page. */
+export function mountAppend(el, tpl, where) {
+  if (!(tpl instanceof Tpl)) throw new Error("mountAppend needs an html`` template");
+  if (!WHERE.includes(where)) throw new Error("mountAppend: unknown position " + where);
+  el.insertAdjacentHTML(where, tpl.s);
+}

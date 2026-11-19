@@ -34,5 +34,31 @@ stage vet go vet ./...
 stage staticcheck go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 stage build env CGO_ENABLED=0 go build -o /dev/null ./cmd/tyson
 stage test go test -count=1 ./...
+# The parity check (tools/parity, plan 2026-11-18-tyson-os-port.md, Task 1): the real page against the prototype.
+# The quick tier skips it when nothing it looks at changed since main; --full always runs it, strictly.
+PARITY_PATHS=(internal/ui tools/parity docs/design/tyson-os)
+parity_needed() {
+  local base
+  base=$(git merge-base HEAD main 2>/dev/null) || return 0
+  git diff --quiet "$base" -- "${PARITY_PATHS[@]}" || return 0
+  [[ -z "$(git ls-files --others --exclude-standard -- "${PARITY_PATHS[@]}")" ]] || return 0
+  return 1
+}
+need_modules() { [[ -d tools/parity/node_modules/playwright-core ]] || { echo "run: npm ci --prefix tools/parity --ignore-scripts"; return 1; }; }
+parity_unit() { need_modules && (cd tools/parity && node --test); }
+# parity.mjs picks its browser itself (tools/parity/chrome.mjs): its own Windows GPU Chrome on :9223 when it starts,
+# else headless SwiftShader; 12 browsers over CDP, 4 headless. PARITY_CDP (url, or empty for headless) and
+# PARITY_BROWSERS pass straight through the environment.
+parity_run() {
+  need_modules || return 1
+  node tools/parity/parity.mjs --out "$logs/parity" "$@"
+}
+if (( full )) || parity_needed; then
+  stage parity-unit parity_unit
+  # --full is the deterministic reference: headless SwiftShader (Windows GPU Chrome differs by one frame, learning-commits@390x844@7000, #91)
+  if (( full )); then PARITY_CDP= stage parity parity_run --strict; else stage parity parity_run; fi
+else
+  echo "gate: parity skipped (no UI change since main)"
+fi
 (( full )) && stage race env CGO_ENABLED=1 go test -race -count=1 ./...
 echo "gate: passed ($SECONDS s), logs in $logs"

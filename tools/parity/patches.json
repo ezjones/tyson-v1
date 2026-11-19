@@ -1,0 +1,9 @@
+[
+  {
+    "id": "runner-win-switchable",
+    "path": "SNAP.builds.runners.2.switch",
+    "value": true,
+    "why": "SNAP.builds.runners[name=runner-win].switch = true: the prototype labels a non-switchable runner switched off, the bug the port fixes; with the patch both pages draw the same label",
+    "task": 9
+  }
+]
