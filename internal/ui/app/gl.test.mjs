@@ -43,3 +43,12 @@ test("isLive: a tracked canvas is live until disposeIn frees it; disposeIn retur
   assert.equal(isLive(a), false);
   assert.equal(disposeIn(fakeRoot(a)), 0);
 });
+
+test("isLive is false for an untracked (2D) canvas, so the 2D headScene loop must not gate on it", async () => {
+  const { readFileSync } = await import("node:fs");
+  assert.equal(isLive({}), false);
+  const src = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const frame = src.split("\n").find((l) => l.includes("(function frame()"));
+  assert.ok(frame, "headScene frame loop exists");
+  assert.ok(!frame.includes("isLive"), "2D frame loop must use canvas.isConnected only");
+});
