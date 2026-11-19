@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { track, disposeIn, liveCount } from "./gl.js";
+import { track, disposeIn, liveCount, isLive } from "./gl.js";
 
 // Fake canvases and renderers; no WebGL, no DOM.
 const fakeRoot = (...inside) => ({ contains: (c) => inside.includes(c) });
@@ -33,4 +33,13 @@ test("tracking the same canvas again replaces the old renderer", () => {
   assert.equal(liveCount(), base + 1);
   disposeIn(fakeRoot(a));
   assert.equal(liveCount(), base);
+});
+
+test("isLive: a tracked canvas is live until disposeIn frees it; disposeIn returns how many it freed", () => {
+  const a = { id: "a" };
+  track(a, fakeRenderer());
+  assert.equal(isLive(a), true);
+  assert.equal(disposeIn(fakeRoot(a)), 1);
+  assert.equal(isLive(a), false);
+  assert.equal(disposeIn(fakeRoot(a)), 0);
 });
