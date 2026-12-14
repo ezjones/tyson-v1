@@ -278,7 +278,7 @@ test("needsGroups: Decide is always the Pipeline placeholder", () => {
   for (const n of [0, 3, 7]) {
     const g = needsGroups({ loops: Array.from({ length: n }, (_, i) => waitLoop(i)), issues: [] }, [], AT);
     assert.deepEqual(g.map((x) => x.title), ["Decide", "Waiting on you", "Ready to land"]);
-    assert.equal(g[0].empty, "Comes with Pipeline (#52).");
+    assert.equal(g[0].empty, "No rulings pending.");
     assert.deepEqual(g[0].items, []);
   }
 });

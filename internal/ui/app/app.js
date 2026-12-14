@@ -106,8 +106,8 @@ const POS=[6,35.3,64.6,94];
 /* ── renderers ── */
 const R={};
 const EMPTY_TRI=html`<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8 L33 30 L7 30 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M20 15v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="20" cy="26.5" r="1.3" fill="currentColor"/></svg>`;
-/* the breaker card with no breaker to read: same box, no motion, dim */
-const emptyBreaker=()=>html`<div class="alrt empty"><div class="ah"><span class="atri">${EMPTY_TRI}</span><div class="at"><span class="a1">Breaker</span><span class="a2">Nothing held</span></div><span class="acode">NO DATA</span></div><p class="abody">Comes with Pipeline (#52).</p></div>`;
+/* the breaker card when no landings are held: calm armed state */
+const emptyBreaker=()=>{const n=new Set(S.loops.map(l=>l.repo).filter(Boolean)).size;const scope=n?`across ${n} ${n===1?'repo':'repos'}`:'across your repos';return html`<div class="alrt empty"><div class="ah"><span class="atri">${EMPTY_TRI}</span><div class="at"><span class="a1">Breaker</span><span class="a2">All gates clear</span></div><span class="acode">ARMED</span></div><p class="abody">Watching full gates ${scope}. Landings pause automatically if consecutive runs fail on the same test.</p></div>`;};
 const needsPane=()=>html`<span hidden></span>${Hh('Needs you',NEED)}${R.needs(3)}`;
 R.brief=()=>html`<div class="now"><div class="feed world" id="worldf"><canvas id="world" aria-label="3D view of every repo, loop and build; drag to rotate, scroll to zoom"></canvas><div class="fstat" id="fstat"></div><span class="tag">FLEET · LIVE</span><span class="tag2" id="fc">${clockText(new Date())}</span></div>
 <div id="needsw" style="display:contents">${needsPane()}</div></div>`;

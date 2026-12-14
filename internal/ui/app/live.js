@@ -51,7 +51,7 @@ export function needsGroups(needs, loops, at) {
     landRefs.push({ kind: "loop", id: l.id, old: false });
   }
   return [
-    group("Decide", [], [], "Comes with Pipeline (#52)."),
+    group("Decide", [], [], "No rulings pending."),
     group("Waiting on you", wait, waitRefs, "Nothing waits on you."),
     group("Ready to land", land, landRefs, "Nothing to land."),
   ];
