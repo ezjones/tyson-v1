@@ -4,7 +4,7 @@ The original sci-fi **TYSON//OS** edition — a single-binary Go daemon, 3D/HUD 
 
 > Looking for the newer edition? See **[tyson-v2](https://github.com/ezjones/tyson-v2)** (**Tyson Factory**), which introduces a tactile hardware-inspired UI, a pure-Go SQLite telemetry & scoring engine (`tyson.db`), smart local/remote quality-gate dispatching (`tyson gate`), and native Go CLI commands for GitHub Project boards and repo config.
 
-![TYSON//OS Demo](docs/screenshots/demo.gif)
+https://github.com/user-attachments/assets/0ba2d467-c780-4c41-8b67-ff4f5407f87d
 
 ## Screenshots
 
