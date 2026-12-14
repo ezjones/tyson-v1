@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 
-	"github.com/ezjones/tyson-loop/internal/commits"
-	"github.com/ezjones/tyson-loop/internal/monitor"
+	"github.com/ezjones/tyson-v1/internal/commits"
+	"github.com/ezjones/tyson-v1/internal/monitor"
 )
 
 // BrainSource supplies the Brain page: commits per day from read-only git and

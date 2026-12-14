@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/wrap"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/wrap"
 )
 
 var runIDRe = regexp.MustCompile(`^\d{8}-\d{6}$`)

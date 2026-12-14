@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/paths"
 )
 
 // writeSession writes a session file whose first line is a custom-title.

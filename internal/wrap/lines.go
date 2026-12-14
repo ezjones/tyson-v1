@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ezjones/tyson-loop/internal/runlog"
+	"github.com/ezjones/tyson-v1/internal/runlog"
 )
 
 const stepLoopPrefix = "step-loop: "

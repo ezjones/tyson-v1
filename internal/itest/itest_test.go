@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/api"
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/issues"
-	"github.com/ezjones/tyson-loop/internal/monitor"
-	"github.com/ezjones/tyson-loop/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/api"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/issues"
+	"github.com/ezjones/tyson-v1/internal/monitor"
+	"github.com/ezjones/tyson-v1/internal/paths"
 )
 
 // ghFake answers gh with fixtures; anything else is an error.
@@ -290,25 +290,23 @@ func TestEndToEnd(t *testing.T) {
 	dirC := m.run("stashbox", runC, startLine("stashbox", runC, "canvas"), beginLine(1, "stashbox#3"))
 	m.write(filepath.Join(dirC, "step-1.json"), "")
 
-	// (d) mediakit running alive#22: hosted by alive, transcript under alive's slug.
+	// (d) mediakit running mediakit#22: own engine, transcript under its checkout slug.
 	mp := m.repo("mediakit")
-	alive := m.repo("alive")
 	runD := m.runID(15 * time.Minute)
 	dirD := m.runDir("mediakit", runD)
 	m.write(filepath.Join(dirD, "step-1.json"), "")
-	m.write(filepath.Join(dirD, "STEP"), "300\n")
 	ps = append(ps,
-		fp{pid: 300, ppid: 1, argv: []string{"bash", filepath.Join(mp, "tools", "step-loop.sh"), "alive#22"}, cwd: mp},
-		fp{pid: 301, ppid: 300, argv: []string{"claude", "-p", "--name", "step-loop " + runD + " #1 alive#22"}, cwd: alive})
-	m.session(alive, "sd", "step-loop "+runD+" #1 alive#22",
-		m.say(3*time.Minute, "D-ONLY-LINE planning alive#22")+
+		fp{pid: 300, ppid: 1, argv: []string{"bash", filepath.Join(mp, "tools", "step-loop.sh"), "mediakit#22"}, cwd: mp},
+		fp{pid: 301, ppid: 300, argv: []string{"claude", "-p", "--name", "step-loop " + runD + " #1 mediakit#22"}, cwd: mp})
+	m.session(mp, "sd", "step-loop "+runD+" #1 mediakit#22",
+		m.say(3*time.Minute, "D-ONLY-LINE planning mediakit#22")+
 			m.tool(time.Minute, "tu5", "Bash", map[string]any{"command": "cat .dev.vars"})+
 			m.result(time.Minute, "tu5", "TOKEN="+secret))
 
-	// (e) betaweb/feedback: hc loop, exited 2, item 12 waits on you; the
-	// note is positional, a triage file is in the run folder.
+	// (e) betaweb/feedback: hc loop, exited 2, item 12 waits on you; a triage file is in the run folder.
 	runE := m.runID(3 * time.Hour)
 	bw := m.repo("betaweb")
+	m.write(filepath.Join(bw, "tools", "loop.conf"), "OWNER=acme\n")
 	dirE := m.runDir("betaweb", runE)
 	m.write(filepath.Join(dirE, "triage-120000.md"), testdata(t, "triage-120000.md"))
 	m.write(filepath.Join(dirE, "step-1.json"), `{"session_id":"se","total_cost_usd":0.5,"result":"ok\nLOOP: CONTINUE"}`)
@@ -365,7 +363,7 @@ func TestEndToEnd(t *testing.T) {
 		order = append(order, l.ID+":"+l.State)
 		byID[l.ID] = l
 	}
-	wantOrder := "betaweb/feedback:needs-you mediakit/alive#22:running shimmer/canvas:running " +
+	wantOrder := "betaweb/feedback:needs-you mediakit/mediakit#22:running shimmer/canvas:running " +
 		"noteapp/canvas:waiting stashbox/canvas:crashed rcache/canvas:stopped pulsecheck/canvas:done"
 	if got := strings.Join(order, " "); got != wantOrder {
 		t.Errorf("/api/loops order\n got %s\nwant %s", got, wantOrder)
@@ -382,13 +380,10 @@ func TestEndToEnd(t *testing.T) {
 	if got := stage("shimmer/canvas"); got != "reviewer" {
 		t.Errorf("(a) stage = %q, want reviewer", got)
 	}
-	if got := stage("mediakit/alive#22"); got != "coordinator" {
+	if got := stage("mediakit/mediakit#22"); got != "coordinator" {
 		t.Errorf("(d) stage = %q, want coordinator", got)
 	}
-	if got := byID["mediakit/alive#22"].Host; got != "alive" {
-		t.Errorf("(d) host = %q, want alive", got)
-	}
-	if got := byID["mediakit/alive#22"].Item; got != "alive#22" {
+	if got := byID["mediakit/mediakit#22"].Item; got != "mediakit#22" {
 		t.Errorf("(d) item = %q", got)
 	}
 	if e := byID["betaweb/feedback"]; e.Item != "betaweb#12" || e.Note != "keep the form copy short" {
@@ -414,8 +409,8 @@ func TestEndToEnd(t *testing.T) {
 	if !strings.Contains(string(bodies[detailPath("shimmer/canvas")]), "‹redacted: .dev.vars›") {
 		t.Errorf("(a) feed does not show the redacted secret file: %+v", da.Feed)
 	}
-	if !strings.Contains(string(bodies[detailPath("mediakit/alive#22")]), "D-ONLY-LINE") {
-		t.Error("(d) detail lacks the feed of the transcript under the alive slug")
+	if !strings.Contains(string(bodies[detailPath("mediakit/mediakit#22")]), "D-ONLY-LINE") {
+		t.Error("(d) detail lacks the feed of the transcript under its checkout slug")
 	}
 	for _, p := range []string{detailPath("shimmer/canvas"), detailPath("shimmer/canvas") + "?step=1"} {
 		if strings.Contains(string(bodies[p]), "G-OLD-LINE") {

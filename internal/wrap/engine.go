@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/ptyx"
+	"github.com/ezjones/tyson-v1/internal/ptyx"
 )
 
 // Config is one wrapper run.

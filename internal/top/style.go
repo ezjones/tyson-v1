@@ -2,7 +2,7 @@ package top
 
 import (
 	"charm.land/lipgloss/v2"
-	"github.com/ezjones/tyson-loop/internal/palette"
+	"github.com/ezjones/tyson-v1/internal/palette"
 )
 
 // Every colour comes from internal/palette.

@@ -16,20 +16,20 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/engine"
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/issues"
-	"github.com/ezjones/tyson-loop/internal/model"
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
-	"github.com/ezjones/tyson-loop/internal/runfolder"
-	"github.com/ezjones/tyson-loop/internal/runlog"
-	"github.com/ezjones/tyson-loop/internal/transcript"
-	"github.com/ezjones/tyson-loop/internal/wrap"
+	"github.com/ezjones/tyson-v1/internal/engine"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/issues"
+	"github.com/ezjones/tyson-v1/internal/model"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/runfolder"
+	"github.com/ezjones/tyson-v1/internal/runlog"
+	"github.com/ezjones/tyson-v1/internal/transcript"
+	"github.com/ezjones/tyson-v1/internal/wrap"
 )
 
 const (
-	defaultOwner  = "acme"
+	defaultOwner  = ""
 	runWindow     = 7 * 24 * time.Hour
 	endedShown    = 24 * time.Hour
 	feedKeep      = 500 // lines kept per step
@@ -706,11 +706,13 @@ func (m *Monitor) Poll(ctx context.Context) error {
 		if _, done := waits[c.repoDir]; done {
 			continue
 		}
-		w, err := m.iss.Waiting(ctx, ownerOf(c.repoDir), c.repo)
-		if err != nil {
-			w = nil
+		if owner := ownerOf(c.repoDir); owner != "" {
+			w, err := m.iss.Waiting(ctx, owner, c.repo)
+			if err != nil {
+				w = nil
+			}
+			waits[c.repoDir] = w
 		}
-		waits[c.repoDir] = w
 	}
 
 	liveKeys := map[string]bool{}
@@ -754,10 +756,12 @@ func (m *Monitor) Poll(ctx context.Context) error {
 	for _, c := range shown {
 		c.rec.issue = model.Issue{Ref: c.loop.Item}
 		if rn, n, ok := splitItem(c.loop.Item); ok {
-			is, err := m.iss.Summary(ctx, ownerOf(filepath.Join(m.roots.GitRepos, rn)), rn, n)
-			if err == nil {
-				c.rec.issue = is
-				m.descs[c.loop.Item] = is.Desc
+			if owner := ownerOf(filepath.Join(m.roots.GitRepos, rn)); owner != "" {
+				is, err := m.iss.Summary(ctx, owner, rn, n)
+				if err == nil {
+					c.rec.issue = is
+					m.descs[c.loop.Item] = is.Desc
+				}
 			}
 		}
 	}
@@ -774,9 +778,11 @@ func (m *Monitor) Poll(ctx context.Context) error {
 		if r, _, ok := splitItem(c.loop.Item); ok {
 			rn = r
 		}
-		if p, err := m.iss.Progress(ctx, ownerOf(filepath.Join(m.roots.GitRepos, rn)), rn, plan); err == nil && p.Total > 0 {
-			c.rec.loop.Progress = &p
-			c.loop.Progress = &p
+		if owner := ownerOf(filepath.Join(m.roots.GitRepos, rn)); owner != "" {
+			if p, err := m.iss.Progress(ctx, owner, rn, plan); err == nil && p.Total > 0 {
+				c.rec.loop.Progress = &p
+				c.loop.Progress = &p
+			}
 		}
 	}
 

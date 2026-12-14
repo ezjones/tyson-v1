@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
 )
 
 var frozenRe = regexp.MustCompile(`^(.*)/\.superpowers/loop/(\d{8}-\d{6})/engine/step-loop\.sh$`)

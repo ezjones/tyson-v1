@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-v1/internal/model"
 )
 
 // fake is a Runner that counts calls and answers from a map keyed by the

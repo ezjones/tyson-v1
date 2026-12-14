@@ -3,9 +3,9 @@ package monitor
 import (
 	"testing"
 
-	"github.com/ezjones/tyson-loop/internal/model"
-	"github.com/ezjones/tyson-loop/internal/runfolder"
-	"github.com/ezjones/tyson-loop/internal/runlog"
+	"github.com/ezjones/tyson-v1/internal/model"
+	"github.com/ezjones/tyson-v1/internal/runfolder"
+	"github.com/ezjones/tyson-v1/internal/runlog"
 )
 
 func noFind(string) (string, bool) { return "", false }

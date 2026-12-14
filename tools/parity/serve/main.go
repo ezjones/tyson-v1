@@ -16,8 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ezjones/tyson-loop/internal/api"
-	"github.com/ezjones/tyson-loop/internal/ui"
+	"github.com/ezjones/tyson-v1/internal/api"
+	"github.com/ezjones/tyson-v1/internal/ui"
 )
 
 func main() {

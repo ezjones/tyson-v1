@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
 )
 
 const self = "/opt/tyson/bin/tyson"
@@ -101,7 +101,7 @@ func TestStartArgvShared(t *testing.T) {
 		t.Errorf("labels = %v", p.Labels)
 	}
 	if p.Env["PATH"] != "/usr/local/go/bin:/usr/bin" || p.Env["WSL_INTEROP"] != "/run/WSL/42_interop" ||
-		p.Env["HOME"] != r.Home || p.Env["XDG_RUNTIME_DIR"] != r.RuntimeDir || p.Env["USER"] != "ez" {
+		p.Env["HOME"] != r.Home || p.Env["XDG_RUNTIME_DIR"] != r.RuntimeDir || p.Env["USER"] != "dev" {
 		t.Errorf("env = %v", p.Env)
 	}
 	if _, err := os.Stat(filepath.Join(r.StateDir, "loops", "shimmer-canvas", "note")); err == nil {
@@ -149,7 +149,7 @@ func TestStartNoteStyles(t *testing.T) {
 		t.Fatalf("runs = %d", len(runs))
 	}
 	mid := strings.TrimPrefix(runs[0].Name, "ty-")
-	if len(mid) > 26 || !strings.HasPrefix(mid, "mediakit-alive-22-crafted") {
+	if len(mid) > 26 || !strings.HasPrefix(mid, "mediakit-alive-22-core-lib") {
 		t.Errorf("mediakit id = %q", mid)
 	}
 	nf := filepath.Join(r.StateDir, "loops", mid, "note")
@@ -159,7 +159,7 @@ func TestStartNoteStyles(t *testing.T) {
 	if !reflect.DeepEqual(runs[0].Argv, want) {
 		t.Errorf("mediakit argv = %q\nwant %q", runs[0].Argv, want)
 	}
-	if runs[0].Labels["tyson.family"] != "mediakit" {
+	if runs[0].Labels["tyson.family"] != "own" {
 		t.Errorf("family = %q", runs[0].Labels["tyson.family"])
 	}
 	if b, err := os.ReadFile(nf); err != nil || string(b) != "go slow" {
@@ -170,7 +170,7 @@ func TestStartNoteStyles(t *testing.T) {
 	}
 	bid := "betaweb-feedback-fixes"
 	wantBW := []string{self, "engine", "--loop", bid, "--log-dir", filepath.Join(r.ShareDir, "logs", bid),
-		"--note-file", filepath.Join(r.StateDir, "loops", bid, "note"), "--note-style", "positional",
+		"--note-file", filepath.Join(r.StateDir, "loops", bid, "note"), "--note-style", "flag",
 		"--", filepath.Join(bw, "tools", "step-loop.sh"), "feedback-fixes"}
 	if !reflect.DeepEqual(runs[1].Argv, wantBW) {
 		t.Errorf("betaweb argv = %q\nwant %q", runs[1].Argv, wantBW)
@@ -182,12 +182,15 @@ func TestStartNoteStyles(t *testing.T) {
 
 func TestFamilies(t *testing.T) {
 	r := testRoots(t)
-	hf := mkRepo(t, r, "hyperframes", false)
+	hf := mkRepo(t, r, "atlas", false)
 	fam, script, style, err := Family(hf)
 	if err != nil || fam != "own" || style != "flag" || script != filepath.Join(hf, "tools", "step-loop.sh") {
-		t.Errorf("hyperframes = %q %q %q %v", fam, script, style, err)
+		t.Errorf("own = %q %q %q %v", fam, script, style, err)
 	}
-	other := mkRepo(t, r, "stranger", false)
+	other := filepath.Join(r.GitRepos, "stranger")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, _, err := Family(other); err == nil || !strings.Contains(err.Error(), "stranger") {
 		t.Errorf("unknown repo error = %v", err)
 	}
@@ -288,23 +291,6 @@ func TestLoopIDLength(t *testing.T) {
 	}
 	if ResolveID("shimmer/Canvas") != "shimmer-canvas" || ResolveID("shimmer-canvas") != "shimmer-canvas" {
 		t.Errorf("ResolveID = %q %q", ResolveID("shimmer/Canvas"), ResolveID("shimmer-canvas"))
-	}
-}
-
-func TestCraftedRefused(t *testing.T) {
-	r := testRoots(t)
-	dir := mkRepo(t, r, "core-lib", false)
-	mkfile(t, filepath.Join(dir, "tools", "crafted.conf"), "x=1\n")
-	if _, _, _, err := Family(dir); err == nil || !strings.Contains(err.Error(), "run it from mediakit") {
-		t.Fatalf("Family err = %v", err)
-	}
-	f, c := newClient(t)
-	if _, err := Start(context.Background(), hcRunner{c}, nil, r, nil, opts(dir, "all")); err == nil ||
-		!strings.Contains(err.Error(), "run it from mediakit") {
-		t.Errorf("Start err = %v", err)
-	}
-	if len(f.Runs()) != 0 {
-		t.Error("Run was called")
 	}
 }
 
@@ -529,25 +515,4 @@ func TestCurrentRunMatchesStop(t *testing.T) {
 	}
 }
 
-func TestFamilyMediakitWithCraftedConf(t *testing.T) {
-	for _, conf := range []string{"crafted.conf", filepath.Join("tools", "crafted.conf")} {
-		dir := filepath.Join(t.TempDir(), "mediakit")
-		mkfile(t, filepath.Join(dir, "tools", "step-loop.sh"), "#!/bin/sh\n")
-		mkfile(t, filepath.Join(dir, conf), "x=1\n")
-		fam, script, style, err := Family(dir)
-		if err != nil || fam != "mediakit" || style != "flag" || script != filepath.Join(dir, "tools", "step-loop.sh") {
-			t.Errorf("%s: Family = %q %q %q %v", conf, fam, script, style, err)
-		}
-	}
-}
 
-func TestFamilyCraftedRepoRefused(t *testing.T) {
-	for _, conf := range []string{"crafted.conf", filepath.Join("tools", "crafted.conf")} {
-		dir := filepath.Join(t.TempDir(), "alive")
-		mkfile(t, filepath.Join(dir, "tools", "step-loop.sh"), "#!/bin/sh\n")
-		mkfile(t, filepath.Join(dir, conf), "x=1\n")
-		if _, _, _, err := Family(dir); err == nil || !strings.Contains(err.Error(), "mediakit") {
-			t.Errorf("%s: Family err = %v", conf, err)
-		}
-	}
-}

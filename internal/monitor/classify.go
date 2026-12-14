@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/engine"
-	"github.com/ezjones/tyson-loop/internal/model"
-	"github.com/ezjones/tyson-loop/internal/procscan"
-	"github.com/ezjones/tyson-loop/internal/runfolder"
-	"github.com/ezjones/tyson-loop/internal/runlog"
-	"github.com/ezjones/tyson-loop/internal/transcript"
-	"github.com/ezjones/tyson-loop/internal/wrap"
+	"github.com/ezjones/tyson-v1/internal/engine"
+	"github.com/ezjones/tyson-v1/internal/model"
+	"github.com/ezjones/tyson-v1/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/runfolder"
+	"github.com/ezjones/tyson-v1/internal/runlog"
+	"github.com/ezjones/tyson-v1/internal/transcript"
+	"github.com/ezjones/tyson-v1/internal/wrap"
 )
 
 // Input is everything Classify, Stage and AgentRows read. It is gathered by

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/board"
+	"github.com/ezjones/tyson-v1/internal/board"
 )
 
 // BoardMover moves a board item to a Status; *board.Poller implements it.

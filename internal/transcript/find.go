@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/paths"
 )
 
 // firstLineMax bounds the line-1 read; a longer first line is "no title".

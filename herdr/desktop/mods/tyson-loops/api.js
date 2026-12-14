@@ -65,7 +65,7 @@ export function agentsFor(loop, step) {
 
 export const issueUrl = (item) => {
   const [repo, n] = String(item ?? "").split("#");
-  return repo && n ? `https://github.com/acme/${repo}/issues/${n}` : "";
+  return repo && repo.includes("/") && n ? `https://github.com/${repo}/issues/${n}` : "";
 };
 
 export const issueDesc = (item) => DESCS.get(item) ?? "";

@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ezjones/tyson-loop/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/hc"
 )
 
 // ErrUnavailable from Taken or Live means "no loops there": the runner's

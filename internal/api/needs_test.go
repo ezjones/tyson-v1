@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/board"
-	"github.com/ezjones/tyson-loop/internal/issues"
-	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-v1/internal/board"
+	"github.com/ezjones/tyson-v1/internal/issues"
+	"github.com/ezjones/tyson-v1/internal/model"
 )
 
 type fakeIssues struct {

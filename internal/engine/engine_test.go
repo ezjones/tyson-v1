@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
 )
 
 func testRoots(t *testing.T) paths.Roots {
@@ -110,14 +110,14 @@ func TestFamiliesOrder(t *testing.T) {
 	for _, f := range Families() {
 		names = append(names, f.Name())
 	}
-	if strings.Join(names, ",") != "shared,mediakit,own" {
+	if strings.Join(names, ",") != "shared,own" {
 		t.Errorf("order = %v", names)
 	}
 }
 
 func TestRelativeArgv(t *testing.T) {
 	roots := testRoots(t)
-	repo := mkdir(t, roots.GitRepos, "betaweb")
+	repo := mkdir(t, roots.GitRepos, "beacon")
 	p := procscan.Proc{PID: 5, Argv: []string{"bash", "tools/step-loop.sh", "feedback-fixes"}, Cwd: repo, Start: time.Now()}
 	var got Family
 	for _, f := range Families() {
@@ -127,7 +127,7 @@ func TestRelativeArgv(t *testing.T) {
 		}
 	}
 	if got == nil || got.Name() != "own" {
-		t.Fatalf("relative betaweb argv: matched %v", got)
+		t.Fatalf("relative beacon argv: matched %v", got)
 	}
 	info, err := got.Describe(p, procscan.NewTree([]procscan.Proc{p}), roots)
 	if err != nil || info.RepoDir != repo || info.Scope != "feedback-fixes" {
@@ -142,105 +142,53 @@ func TestRelativeArgv(t *testing.T) {
 	}
 }
 
-func mediakitProc(roots paths.Roots, pid int, args ...string) procscan.Proc {
-	repo := filepath.Join(roots.GitRepos, "mediakit")
-	return procscan.Proc{PID: pid, PPID: 1, Argv: append([]string{"bash", filepath.Join(repo, "tools", "step-loop.sh")}, args...),
-		Cwd: repo, Start: time.Now().Add(-time.Hour)}
-}
-
-func TestMediakitScopesAndNote(t *testing.T) {
+func TestOwnEngineScopesAndNote(t *testing.T) {
 	roots := testRoots(t)
-	mkdir(t, roots.GitRepos, "mediakit")
-	p := mediakitProc(roots, 20, "--note", "x", "alive#22", "core-lib")
+	repo := mkdir(t, roots.GitRepos, "beacon")
 	f := Families()[1]
-	if f.Name() != "mediakit" || f.HasRunLog() || !f.Match(p) {
-		t.Fatalf("mediakit family: %s", f.Name())
+	if f.Name() != "own" || f.HasRunLog() {
+		t.Fatalf("own family: %s", f.Name())
 	}
-	info, err := f.Describe(p, procscan.NewTree([]procscan.Proc{p}), roots)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Note != "x" || info.Scope != "alive#22 core-lib" || info.Host != "alive" || info.Repo != "mediakit" || info.Family != "mediakit" {
-		t.Errorf("info = %+v", info)
-	}
-	for item, want := range map[string]string{
-		"clipper#3": "vidtool", "alive#22": "alive", "audiokit#1": "audiokit",
-		"mediakit#44": "mediakit", "core-lib#2": "mediakit", "": "mediakit",
+	for _, argv := range [][]string{
+		{"bash", filepath.Join(repo, "tools", "step-loop.sh"), "--note", "n1", "beacon#12"},
+		{"bash", filepath.Join(repo, "tools", "step-loop.sh"), "#12", "n1"},
+		{"bash", filepath.Join(repo, "tools", "step-loop.sh"), "ready", "careful with the db"},
 	} {
-		if got := f.Workdir(info, item); got != filepath.Join(roots.GitRepos, want) {
-			t.Errorf("Workdir(%q) = %s, want %s", item, got, want)
+		h := procscan.Proc{PID: 41, Argv: argv, Cwd: repo, Start: time.Now()}
+		if !f.Match(h) {
+			t.Fatalf("own %v not matched", argv)
+		}
+		hi, err := f.Describe(h, procscan.NewTree([]procscan.Proc{h}), roots)
+		if err != nil || hi.Family != "own" || hi.Repo != "beacon" || hi.Note == "" || hi.Scope == "" {
+			t.Errorf("own %v -> %+v, %v", argv, hi, err)
 		}
 	}
-	// a legacy positional note is any argv that is not a scope
-	p2 := mediakitProc(roots, 21, "mediakit#6", "keep it small please")
-	info2, _ := f.Describe(p2, procscan.NewTree([]procscan.Proc{p2}), roots)
-	if info2.Scope != "mediakit#6" || info2.Note != "keep it small please" || info2.Host != "" {
-		t.Errorf("info2 = %+v", info2)
-	}
 }
 
-func TestMediakitRunBetweenSteps(t *testing.T) {
+func TestOwnRunBetweenSteps(t *testing.T) {
 	roots := testRoots(t)
-	repo := mkdir(t, roots.GitRepos, "mediakit")
+	repo := mkdir(t, roots.GitRepos, "foundry")
 	loop := filepath.Join(repo, ".superpowers", "loop")
 	old := mkdir(t, loop, "20261001-010101")
 	mkdir(t, loop, "20261114-130000", "step-1")
 	past := time.Now().Add(-48 * time.Hour)
 	os.Chtimes(old, past, past)
-	p := mediakitProc(roots, 30, "mediakit#6")
+	p := procscan.Proc{PID: 30, PPID: 1, Argv: []string{"bash", filepath.Join(repo, "tools", "step-loop.sh"), "foundry#6"},
+		Cwd: repo, Start: time.Now().Add(-time.Hour)}
 	f := Families()[1]
 	tree := procscan.NewTree([]procscan.Proc{p})
 
-	// no STEP file, no step child: the newest run dir modified after the start
+	// no step child: the newest run dir modified after the start
 	info, err := f.Describe(p, tree, roots)
 	if err != nil || info.Run != "20261114-130000" || info.RunDir != filepath.Join(loop, "20261114-130000") {
 		t.Fatalf("between steps: %+v, %v", info, err)
 	}
-	// a STEP file holding the pid wins over a newer dir
+	// a child's step name wins over newer dirs
 	mkdir(t, loop, "20261114-140000")
-	write(t, filepath.Join(loop, "20261114-130000", "STEP"), "30\n")
-	info, _ = f.Describe(p, tree, roots)
-	if info.Run != "20261114-130000" {
-		t.Errorf("STEP file run = %q", info.Run)
-	}
-	// a child's step name wins over the STEP-less dirs
-	os.Remove(filepath.Join(loop, "20261114-130000", "STEP"))
-	child := procscan.Proc{PID: 31, PPID: 30, Argv: []string{"claude", "-p", "go", "--name", "step-loop 20261114-125959 #1 mediakit#444"}}
+	child := procscan.Proc{PID: 31, PPID: 30, Argv: []string{"claude", "-p", "go", "--name", "step-loop 20261114-125959 #1 foundry#444"}}
 	info, _ = f.Describe(p, procscan.NewTree([]procscan.Proc{p, child}), roots)
 	if info.Run != "20261114-125959" || info.RunDir != filepath.Join(loop, "20261114-125959") {
 		t.Errorf("child step run = %q (%s)", info.Run, info.RunDir)
-	}
-}
-
-func TestBetawebPositionalNote(t *testing.T) {
-	roots := testRoots(t)
-	bw := mkdir(t, roots.GitRepos, "betaweb")
-	p := procscan.Proc{PID: 40, Argv: []string{"bash", filepath.Join(bw, "tools", "step-loop.sh"), "ready", "careful with the db"}, Cwd: bw, Start: time.Now().Add(-time.Hour)}
-	f := Families()[2]
-	if f.Name() != "own" || f.HasRunLog() || !f.Match(p) {
-		t.Fatalf("own family: %s", f.Name())
-	}
-	info, err := f.Describe(p, procscan.NewTree([]procscan.Proc{p}), roots)
-	if err != nil || info.Scope != "ready" || info.Note != "careful with the db" || info.Repo != "betaweb" || info.Family != "own" {
-		t.Errorf("betaweb info = %+v, %v", info, err)
-	}
-	hf := mkdir(t, roots.GitRepos, "hyperframes")
-	for _, argv := range [][]string{
-		{"bash", filepath.Join(hf, "tools", "step-loop.sh"), "--note", "n1", "hyperframes#12"},
-		{"bash", filepath.Join(hf, "tools", "step-loop.sh"), "#12", "n1"},
-	} {
-		h := procscan.Proc{PID: 41, Argv: argv, Cwd: hf, Start: time.Now()}
-		if !f.Match(h) {
-			t.Fatalf("hyperframes %v not matched", argv)
-		}
-		hi, _ := f.Describe(h, procscan.NewTree([]procscan.Proc{h}), roots)
-		if hi.Note != "n1" || !strings.HasSuffix(hi.Scope, "12") {
-			t.Errorf("hyperframes %v -> %+v", argv, hi)
-		}
-	}
-	other := procscan.Proc{PID: 42, Argv: []string{"bash", filepath.Join(roots.GitRepos, "shimmer", "tools", "step-loop.sh"), "all"}}
-	if f.Match(other) {
-		t.Error("own must not match a repo that is not betaweb or hyperframes")
 	}
 }
 

@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/procscan"
 )
 
 // tmuxRec is an injected tmux: it records every argv and answers from handle.

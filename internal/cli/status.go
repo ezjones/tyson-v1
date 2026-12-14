@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-v1/internal/model"
 )
 
 // DefaultHost is the Host header sent over the socket; the hub answers to it

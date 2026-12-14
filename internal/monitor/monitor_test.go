@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/issues"
-	"github.com/ezjones/tyson-loop/internal/model"
-	"github.com/ezjones/tyson-loop/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/issues"
+	"github.com/ezjones/tyson-v1/internal/model"
+	"github.com/ezjones/tyson-v1/internal/paths"
 )
 
 // ghFake answers gh with fixtures; anything else is an error.
@@ -663,7 +663,8 @@ func TestLoopHasProgress(t *testing.T) {
 // legacyRunningScope is legacyRunning over the given scope.
 func legacyRunningScope(t *testing.T, scope string) (*machine, string) {
 	m := newMachine(t)
-	m.repo("shimmer")
+	repo := m.repo("shimmer")
+	m.write(filepath.Join(repo, "tools", "loop.conf"), "OWNER=acme\n")
 	id := m.runID(20 * time.Minute)
 	dir := m.run("shimmer", id, startLine("shimmer", id, scope), beginLine(1, "shimmer#3"))
 	m.write(filepath.Join(dir, "step-1.json"), "")

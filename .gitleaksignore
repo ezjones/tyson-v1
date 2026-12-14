@@ -1,0 +1,6 @@
+# gitleaks fingerprints of known false positives.
+# Synthetic fixture of a .dev.vars tool result, invented to test that the hub redacts it.
+da4460c83af92e25acd93bfa0d4e8aa38bd0b7fa:internal/itest/testdata/dev-vars-tool-result.txt:generic-api-key:1
+
+# Invented canary constant that the integration test checks never reaches the hub JSON.
+da4460c83af92e25acd93bfa0d4e8aa38bd0b7fa:internal/itest/itest_test.go:generic-api-key:207

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ezjones/tyson-loop/internal/runlog"
+	"github.com/ezjones/tyson-v1/internal/runlog"
 )
 
 // Synthetic lines copied from the shapes in docs/input-shapes.md section 3.

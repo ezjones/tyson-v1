@@ -9,16 +9,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
 )
 
 // Info describes one loop.
 type Info struct {
-	Family   string // shared, mediakit or own
+	Family   string // shared or own
 	Repo     string // the main checkout's base name
 	RepoDir  string
-	Host     string // the Crafted repo of a mediakit item
+	Host     string // optional host repo for cross-repo items
 	Run      string
 	RunDir   string
 	Scope    string
@@ -42,8 +42,8 @@ type Family interface {
 	Workdir(info Info, item string) string
 }
 
-// Families returns shared, mediakit and own. The first match wins.
-func Families() []Family { return []Family{sharedFamily{}, mediakitFamily{}, ownFamily{}} }
+// Families returns shared and own. The first match wins.
+func Families() []Family { return []Family{sharedFamily{}, ownFamily{}} }
 
 // byName finds a family by its Name.
 func byName(name string) Family {

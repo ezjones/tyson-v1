@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
 )
 
 type ownFamily struct{}
@@ -15,12 +15,8 @@ func (ownFamily) Name() string    { return "own" }
 func (ownFamily) HasRunLog() bool { return false }
 
 func (ownFamily) Match(p procscan.Proc) bool {
-	d, ok := ownScript(p)
-	if !ok {
-		return false
-	}
-	b := filepath.Base(d)
-	return b == "betaweb" || b == "hyperframes"
+	_, ok := ownScript(p)
+	return ok
 }
 
 func (ownFamily) Describe(p procscan.Proc, t *procscan.Tree, roots paths.Roots) (Info, error) {
@@ -31,26 +27,16 @@ func (ownFamily) Describe(p procscan.Proc, t *procscan.Tree, roots paths.Roots) 
 	p = norm(p)
 	info := Info{Family: "own", Repo: filepath.Base(d), RepoDir: d, PID: p.PID, Started: p.Start}
 	args := p.Argv[2:]
-	if info.Repo == "betaweb" {
-		// positional: scope, then note
-		if len(args) > 0 {
-			info.Scope = args[0]
-		}
-		if len(args) > 1 {
-			info.Note = args[1]
-		}
-	} else {
-		for i := 0; i < len(args); i++ {
-			a := args[i]
-			switch {
-			case a == "--note" && i+1 < len(args):
-				i++
-				info.Note = args[i]
-			case info.Scope == "" && (scopeRe.MatchString(a) || hashScope(a)):
-				info.Scope = a
-			case !strings.HasPrefix(a, "--") && info.Note == "":
-				info.Note = a
-			}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--note" && i+1 < len(args):
+			i++
+			info.Note = args[i]
+		case info.Scope == "" && (scopeRe.MatchString(a) || hashScope(a)):
+			info.Scope = a
+		case !strings.HasPrefix(a, "--") && info.Note == "":
+			info.Note = a
 		}
 	}
 	info.Run, info.RunDir = ownRun(p, t, d, false)
@@ -62,8 +48,8 @@ func hashScope(a string) bool {
 }
 
 func (ownFamily) Workdir(info Info, item string) string {
-	if info.Repo == "hyperframes" {
-		return info.RepoDir // steps run in the checkout
+	if strings.Contains(info.Scope, "#") {
+		return info.RepoDir
 	}
 	return planWorkdir(info)
 }

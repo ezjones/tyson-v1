@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-v1/internal/model"
 )
 
 // ErrBudget means the gh call budget is spent and nothing is cached.

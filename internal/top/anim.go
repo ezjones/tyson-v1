@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/ezjones/tyson-loop/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/cli"
 )
 
 // animEvery is the animation tick; the periods below are counted in ticks.

@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/url"
 
-	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-v1/internal/model"
 )
 
 // Watch prints the detail header of loop id and its feed, then follows the

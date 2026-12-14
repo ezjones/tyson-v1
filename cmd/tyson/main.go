@@ -20,21 +20,21 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/api"
-	"github.com/ezjones/tyson-loop/internal/board"
-	"github.com/ezjones/tyson-loop/internal/builds"
-	"github.com/ezjones/tyson-loop/internal/cli"
-	"github.com/ezjones/tyson-loop/internal/commits"
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/install"
-	"github.com/ezjones/tyson-loop/internal/issues"
-	"github.com/ezjones/tyson-loop/internal/launch"
-	"github.com/ezjones/tyson-loop/internal/monitor"
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
-	"github.com/ezjones/tyson-loop/internal/top"
-	"github.com/ezjones/tyson-loop/internal/ui"
-	"github.com/ezjones/tyson-loop/internal/wrap"
+	"github.com/ezjones/tyson-v1/internal/api"
+	"github.com/ezjones/tyson-v1/internal/board"
+	"github.com/ezjones/tyson-v1/internal/builds"
+	"github.com/ezjones/tyson-v1/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/commits"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/install"
+	"github.com/ezjones/tyson-v1/internal/issues"
+	"github.com/ezjones/tyson-v1/internal/launch"
+	"github.com/ezjones/tyson-v1/internal/monitor"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/top"
+	"github.com/ezjones/tyson-v1/internal/ui"
+	"github.com/ezjones/tyson-v1/internal/wrap"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -90,7 +90,7 @@ func runHub(args []string, stderr io.Writer) int {
 	port := fs.Int("port", 7433, "TCP port on 127.0.0.1 and the tailnet address")
 	var allow hostFlags
 	fs.Var(&allow, "allow-host", "extra Host name to answer to, e.g. a MagicDNS name (repeatable)")
-	orgs := fs.String("orgs", "acmeorg", "comma-separated GitHub orgs whose Actions runs the Builds panel shows")
+	orgs := fs.String("orgs", "", "comma-separated GitHub orgs whose Actions runs the Builds panel shows")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

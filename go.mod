@@ -1,4 +1,4 @@
-module github.com/ezjones/tyson-loop
+module github.com/ezjones/tyson-v1
 
 go 1.26.0
 

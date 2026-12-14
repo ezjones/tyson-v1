@@ -155,7 +155,7 @@ func TestLoadIgnore(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := "# a comment\n\n  docs_atlas  \nshine # trailing\na/b\n..\n.\ntwo words\n"
+	body := "# a comment\n\n  docs_atlas  \nshimmer # trailing\na/b\n..\n.\ntwo words\n"
 	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}

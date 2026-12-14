@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/board"
+	"github.com/ezjones/tyson-v1/internal/board"
 )
 
 type fakeBoard struct {

@@ -2,4 +2,7 @@
 /tyson
 .superpowers/
 .playwright-mcp/
+.claude/
+.remember/
 tools/parity/node_modules/
+tools/parity/serve/serve

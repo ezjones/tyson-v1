@@ -5,9 +5,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/runfolder"
-	"github.com/ezjones/tyson-loop/internal/runlog"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/runfolder"
+	"github.com/ezjones/tyson-v1/internal/runlog"
 )
 
 // spendDays is the window of Spend: today and the six days before it, the

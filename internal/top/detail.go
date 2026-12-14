@@ -8,8 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/ezjones/tyson-loop/internal/cli"
-	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-v1/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/model"
 )
 
 // detailView is the rendered detail: its lines, and where the step chips are.

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/ezjones/tyson-loop/internal/cli"
-	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-v1/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/model"
 )
 
 func step(t *testing.T, m Model, msg tea.Msg) (Model, tea.Cmd) {

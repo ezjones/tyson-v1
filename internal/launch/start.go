@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
 )
 
 // Options are the inputs of Start.
@@ -31,28 +31,17 @@ type Options struct {
 }
 
 // Family names a repo's engine. The script is always tools/step-loop.sh.
-// Families are Task 10's strings: shared, mediakit and own.
+// Families are shared (with tools/loop.conf) and own (custom tools/step-loop.sh).
 func Family(repoDir string) (family, script, noteStyle string, err error) {
 	repo := filepath.Base(repoDir)
 	script = filepath.Join(repoDir, "tools", "step-loop.sh")
-	// mediakit is the crafted engine's own home, so it keeps its crafted.conf.
-	for _, p := range []string{filepath.Join(repoDir, "crafted.conf"), filepath.Join(repoDir, "tools", "crafted.conf")} {
-		if _, e := os.Stat(p); e == nil && repo != "mediakit" {
-			return "", "", "", fmt.Errorf("%s is a crafted repo; run it from mediakit", repo)
-		}
-	}
 	if _, e := os.Stat(filepath.Join(repoDir, "tools", "loop.conf")); e == nil {
 		return "shared", script, "positional", nil
 	}
-	switch repo {
-	case "mediakit":
-		return "mediakit", script, "flag", nil
-	case "betaweb":
-		return "own", script, "positional", nil
-	case "hyperframes":
+	if _, e := os.Stat(script); e == nil {
 		return "own", script, "flag", nil
 	}
-	return "", "", "", fmt.Errorf("%s has no tools/loop.conf and is not a known own-engine repo", repo)
+	return "", "", "", fmt.Errorf("%s has no tools/loop.conf or tools/step-loop.sh", repo)
 }
 
 const idMax = 26

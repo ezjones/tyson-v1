@@ -1,38 +1,62 @@
-# tyson-loop
+# tyson-v1
 
-One place to run, watch and keep every tyson loop going, across repos: a Go daemon (`tyson hub`) that owns the
-loops, a web page for the phone, a herdr desktop view, and a CLI.
+The original sci-fi **TYSON//OS** edition — one place to run, watch, and manage autonomous coding loops across repositories: a Go daemon (`tyson hub`), a 3D/HUD sci-fi web dashboard, a terminal UI (`tyson top`), a CLI, and a `herdr` desktop view.
 
-- Design: `docs/superpowers/specs/2026-11-14-tyson-loop-design.md`
-- Edge cases found in the running loops: `docs/edge-cases.md`
-- herdr desktop mockup (sample data): `herdr/desktop/`
+![TYSON//OS Demo](docs/screenshots/demo.gif)
 
-## Running it
+## Screenshots
 
-Build: `CGO_ENABLED=0 go build -o ~/.local/bin/tyson ./cmd/tyson`
+![TYSON//OS Home](docs/screenshots/home.png)
 
-hc must already be running (`hc server start` starts it). Then:
+| Loops | Work Board |
+| --- | --- |
+| ![Loops](docs/screenshots/loops.png) | ![Work](docs/screenshots/work.png) |
 
-- `tyson start <repo dir> <scope>` starts a loop; `tyson stop <id> --after-step` stops it after its current step;
-  `tyson attach <id>` attaches to its terminal.
-- `tyson hub` serves the read-only API and the TYSON//OS web page (`/`, assets under `/static/`) on port 7433. Old links `/?loop=<id>`, `/?view=log` and `/os` redirect to the new routes.
+| Builds & Runners | Learning (3D) |
+| --- | --- |
+| ![Builds](docs/screenshots/builds.png) | ![Learning](docs/screenshots/learning.png) |
 
-`~/.config/tyson/ignore.conf` (under `$XDG_CONFIG_HOME` if set) lists repo folder names to leave out, one per line (`#` starts a comment; bad lines are skipped and logged).
-An ignored repo is left out of the Backlog boards found from its `tools/loop.conf` and of the Brain commits and spend; a `boards.conf` line still adds a board explicitly, and Loops/Home are NOT filtered, because the hub is where loops are stopped.
+| Settings |
+| --- |
+| ![Settings](docs/screenshots/settings.png) |
 
-### Hub as a systemd user unit
+## Building
 
-    cp dist/tyson-hub.service ~/.config/systemd/user/ && systemctl --user enable --now tyson-hub
+```bash
+CGO_ENABLED=0 go build -o ~/.local/bin/tyson ./cmd/tyson
+```
 
-Installing and starting the unit is your call. A step never runs `systemctl`.
+## Running
+
+If using `hc` as the terminal runner, start it first (`hc server start`); alternatively pass `--runner tmux`.
+
+- `tyson start <repo dir> <scope>` — start a loop
+- `tyson stop <id> --after-step` — stop a loop cleanly after its current step
+- `tyson attach <id>` — attach to a running loop's terminal
+- `tyson top` — interactive terminal dashboard
+- `tyson hub [--orgs org1,org2]` — serve the API and TYSON//OS web dashboard on port `7433` (loopback, Unix socket, and optional Tailscale `100.64.0.0/10` interface)
+
+### Configuration
+
+Config files live under `~/.config/tyson/` (or `$XDG_CONFIG_HOME/tyson/`):
+
+- `ignore.conf` — repository folder names to exclude from board discovery, commits, and spend (one per line; `#` starts a comment). Active loops are never hidden so they can always be monitored and stopped.
+- `boards.conf` — explicit GitHub Project boards (`<owner>/<project-number>`, one per line).
+- `runners.conf` — self-hosted GitHub Actions runners (`<org> <name> <local|ssh> [user@host]`).
+
+### Running the hub as a systemd user unit
+
+```bash
+cp dist/tyson-hub.service ~/.config/systemd/user/
+systemctl --user enable --now tyson-hub
+```
 
 ### herdr desktop view
 
-`tyson install-herdr [--src .] [--dest d] [--dry-run]` copies the `tyson-loops` mod (without the sample `data.js`)
-and layout into the herdr app config. Without `--dest` it uses the single `/mnt/c/Users/*/.config/herdr-app`;
-with several matches it asks for `--dest`. `--dry-run` only prints the paths.
+`tyson install-herdr [--src .] [--dest <dir>] [--dry-run]` installs the `tyson-loops` mod and layout into your `herdr-app` config directory.
 
-### Phone
+## Testing
 
-Open `http://<tailnet>:7433/` on the phone. In WSL mirrored mode this may need a Hyper-V firewall inbound rule for
-the port, which only you can check.
+```bash
+go test -count=1 ./...
+```

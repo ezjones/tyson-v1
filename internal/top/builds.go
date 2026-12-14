@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/ezjones/tyson-loop/internal/builds"
-	"github.com/ezjones/tyson-loop/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/builds"
+	"github.com/ezjones/tyson-v1/internal/cli"
 )
 
 // buildsMsg is /api/builds, or the data of a "builds" event.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/model"
+	"github.com/ezjones/tyson-v1/internal/model"
 )
 
 func TestLoopIDFromInfo(t *testing.T) {

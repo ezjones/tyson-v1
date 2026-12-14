@@ -17,11 +17,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/board"
-	"github.com/ezjones/tyson-loop/internal/builds"
-	"github.com/ezjones/tyson-loop/internal/commits"
-	"github.com/ezjones/tyson-loop/internal/model"
-	"github.com/ezjones/tyson-loop/internal/monitor"
+	"github.com/ezjones/tyson-v1/internal/board"
+	"github.com/ezjones/tyson-v1/internal/builds"
+	"github.com/ezjones/tyson-v1/internal/commits"
+	"github.com/ezjones/tyson-v1/internal/model"
+	"github.com/ezjones/tyson-v1/internal/monitor"
 )
 
 const (

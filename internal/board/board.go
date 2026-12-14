@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/paths"
 )
 
 // ErrBudget means the hourly GraphQL call ceiling is reached.
@@ -29,7 +29,7 @@ var ErrBudget = errors.New("board: hourly gh call budget spent")
 var ErrPaused = errors.New("board: paused until the rate limit resets")
 
 const (
-	defaultOwner = "acme"
+	defaultOwner = ""
 	refreshEvery = 15 * time.Minute
 	hourlyCalls  = 300
 	minRemaining = 1000

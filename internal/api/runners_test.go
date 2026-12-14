@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ezjones/tyson-loop/internal/builds"
+	"github.com/ezjones/tyson-v1/internal/builds"
 )
 
 type fakeRC struct {

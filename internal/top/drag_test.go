@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/ezjones/tyson-loop/internal/builds"
-	"github.com/ezjones/tyson-loop/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/builds"
+	"github.com/ezjones/tyson-v1/internal/cli"
 )
 
 func press(x, y int) tea.MouseClickMsg { return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft} }

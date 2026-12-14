@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/ezjones/tyson-loop/internal/builds"
-	"github.com/ezjones/tyson-loop/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/builds"
+	"github.com/ezjones/tyson-v1/internal/cli"
 )
 
 var buildsNow = time.UnixMilli(1_000_000_000)

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/runlog"
+	"github.com/ezjones/tyson-v1/internal/runlog"
 )
 
 // Result is one step-N.json (or .rK / .wK) object.

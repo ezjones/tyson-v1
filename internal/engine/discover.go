@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/paths"
-	"github.com/ezjones/tyson-loop/internal/procscan"
-	"github.com/ezjones/tyson-loop/internal/runfolder"
-	"github.com/ezjones/tyson-loop/internal/wrap"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/procscan"
+	"github.com/ezjones/tyson-v1/internal/runfolder"
+	"github.com/ezjones/tyson-v1/internal/wrap"
 )
 
 // Live is one loop the hub sees.

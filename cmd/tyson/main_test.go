@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ezjones/tyson-loop/internal/api"
-	"github.com/ezjones/tyson-loop/internal/hc"
-	"github.com/ezjones/tyson-loop/internal/model"
-	"github.com/ezjones/tyson-loop/internal/monitor"
-	"github.com/ezjones/tyson-loop/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/api"
+	"github.com/ezjones/tyson-v1/internal/hc"
+	"github.com/ezjones/tyson-v1/internal/model"
+	"github.com/ezjones/tyson-v1/internal/monitor"
+	"github.com/ezjones/tyson-v1/internal/paths"
 )
 
 func TestVersion(t *testing.T) {

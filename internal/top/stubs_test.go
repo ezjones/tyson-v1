@@ -2,7 +2,7 @@ package top
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/ezjones/tyson-loop/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/cli"
 )
 
 func clientStub() cli.Client { return cli.Client{Sock: "/nonexistent"} }

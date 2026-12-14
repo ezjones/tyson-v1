@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/issues"
+	"github.com/ezjones/tyson-v1/internal/issues"
 )
 
 // needsEvery is how often an SSE connection recomputes the needs list; the

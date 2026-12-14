@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ezjones/tyson-loop/internal/cli"
+	"github.com/ezjones/tyson-v1/internal/cli"
 )
 
 func logEntry(i int, repo string) cli.Entry {

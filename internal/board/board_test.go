@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ezjones/tyson-loop/internal/paths"
+	"github.com/ezjones/tyson-v1/internal/paths"
 )
 
 var t0 = time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
@@ -160,7 +160,7 @@ func TestDiscover(t *testing.T) {
 	for _, x := range got {
 		keys = append(keys, x.Key())
 	}
-	want := "acme/16 acme/7 acme/5 mediakit/12"
+	want := "acme/16 acme/5 acme/7 mediakit/12"
 	if strings.Join(keys, " ") != want {
 		t.Fatalf("boards = %v, want %s", keys, want)
 	}
